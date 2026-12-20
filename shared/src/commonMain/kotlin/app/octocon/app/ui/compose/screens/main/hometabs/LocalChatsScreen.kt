@@ -167,7 +167,8 @@ fun LocalChatsScreen(
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
   LaunchedEffect(senderSearch) { delay(180); debouncedSenderSearch = senderSearch }
   LaunchedEffect(directSearch) { delay(180); debouncedDirectSearch = directSearch }
-  LaunchedEffect(groupSearch) { delay(180); debouncedGroupSearch = groupSearch }\n  LaunchedEffect(participantSearch) { delay(180); debouncedParticipantSearch = participantSearch }
+  LaunchedEffect(groupSearch) { delay(180); debouncedGroupSearch = groupSearch }
+  LaunchedEffect(participantSearch) { delay(180); debouncedParticipantSearch = participantSearch }
   LaunchedEffect(alters) {
     if (senderId == 0) senderId = alters.firstOrNull()?.id ?: 0
   }
