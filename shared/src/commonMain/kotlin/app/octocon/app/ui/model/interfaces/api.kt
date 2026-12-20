@@ -1280,8 +1280,19 @@ internal class ApiInterfaceImpl(
   override fun setPrimaryFront(alterID: Int?) {
     coroutineScope.launch(Dispatchers.IO) {
       localWriteMutex.withLock {
-        (_systemMe.value as? APIState.Success)?.data?.let { _systemMe.value = APIState.Success(it.copy(primaryFront = alterID)) }
-        val updated = (_fronts.value as? APIState.Success)?.data.orEmpty().map { it.copy(primary = it.front.alterID == alterID) }
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val activeAlterIds = current.asSequence()
+          .filter { it.front.timeEnd == null }
+          .map { it.front.alterID }
+          .toSet()
+        val selectedPrimary = alterID?.takeIf { it in activeAlterIds }
+        (_systemMe.value as? APIState.Success)?.data?.let {
+          _systemMe.value = APIState.Success(it.copy(primaryFront = selectedPrimary))
+        }
+        // Closed history records are never marked as current primary.
+        val updated = current.map { item ->
+          item.copy(primary = item.front.timeEnd == null && item.front.alterID == selectedPrimary)
+        }
         _fronts.value = APIState.Success(updated)
         persistLocalFrontsLocked(updated)
       }
@@ -1473,6 +1484,8 @@ internal class ApiInterfaceImpl(
         val closed = if (closeExisting) current.map { item ->
           if (item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
         } else current
+        val currentPrimary = (_systemMe.value as? APIState.Success)?.data?.primaryFront
+        val newIsPrimary = closeExisting
         val front = MyFront(
           id = "local-front-${now.toEpochMilliseconds()}-${localFrontSequence++}-${alterID}",
           alterID = alterID, timeStart = now, timeEnd = null, userID = "local-guest"
@@ -1481,11 +1494,14 @@ internal class ApiInterfaceImpl(
           id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color,
           name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned
         )
-        val updated = closed.map { it.copy(primary = it.front.alterID == alterID) } +
-          MyFrontItem(alter = bare, front = front, primary = true)
+        val updated = closed.map { item ->
+          item.copy(primary = item.front.timeEnd == null && item.front.alterID == currentPrimary && !closeExisting)
+        } + MyFrontItem(alter = bare, front = front, primary = newIsPrimary)
         _fronts.value = APIState.Success(updated)
-        (_systemMe.value as? APIState.Success)?.data?.let {
-          _systemMe.value = APIState.Success(it.copy(primaryFront = alterID))
+        if (closeExisting) {
+          (_systemMe.value as? APIState.Success)?.data?.let {
+            _systemMe.value = APIState.Success(it.copy(primaryFront = alterID))
+          }
         }
         persistLocalFrontsLocked(updated)
         platformUtilities.updateFrontNotification(
