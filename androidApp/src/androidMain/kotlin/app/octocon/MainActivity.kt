@@ -109,6 +109,7 @@ class MainActivity : AppCompatActivity() {
   private lateinit var context: Context
   private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
   private var pendingDebugAvatarFolderCallback: ((List<String>, String?) -> Unit)? = null
+  private var debugAvatarTreeUri: Uri? = null
   private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       val callback = pendingJsonDocumentCallback
@@ -138,6 +139,7 @@ class MainActivity : AppCompatActivity() {
         }.recoverCatching {
           contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        if (permission.isSuccess) debugAvatarTreeUri = treeUri
         if (permission.isFailure) {
           callback?.invoke(emptyList(), "Не удалось сохранить разрешение на чтение корневой папки: " + (permission.exceptionOrNull()?.message ?: "нет доступа"))
         } else {
@@ -553,52 +555,70 @@ class MainActivity : AppCompatActivity() {
 
     override fun prepareDebugAvatarSquareFromUri(uri: String): ByteArray {
       val sourceUri = Uri.parse(uri)
-      // Открываем SAF URI ровно один раз. Некоторые DocumentProvider не гарантируют,
-      // что повторное открытие того же document URI сразу после первого будет успешно.
-      val tempFile = cacheDir.resolve("debug_avatar_${UUID.randomUUID()}.tmp")
+      val fileName = runCatching {
+        android.provider.DocumentsContract.getDocumentId(sourceUri).substringAfterLast(':')
+      }.getOrNull()?.takeIf { it.isNotBlank() } ?: sourceUri.lastPathSegment ?: "неизвестный файл"
       try {
-        contentResolver.openInputStream(sourceUri)?.use { input ->
-          tempFile.outputStream().use { output ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-              val count = input.read(buffer)
-              if (count < 0) break
-              output.write(buffer, 0, count)
-            }
-          }
-        } ?: throw java.io.FileNotFoundException("Не удалось открыть URI из DocumentFile: $uri")
+        val treeUri = debugAvatarTreeUri
+          ?: throw SecurityException("Не сохранён URI выбранной папки")
+        val hasPersistedReadPermission = contentResolver.persistedUriPermissions.any {
+          it.uri == treeUri && it.isReadPermission
+        }
+        if (!hasPersistedReadPermission) {
+          throw SecurityException("Нет сохранённого read permission для папки: $treeUri")
+        }
 
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+        contentResolver.openInputStream(sourceUri)?.use { input ->
+          android.graphics.BitmapFactory.decodeStream(input, null, bounds)
+        } ?: throw java.io.FileNotFoundException("openInputStream вернул null для $fileName")
         check(bounds.outWidth > 0 && bounds.outHeight > 0) {
-          "Не удалось определить размеры изображения ${sourceUri.lastPathSegment}: ${bounds.outWidth}x${bounds.outHeight}"
+          "Не удалось определить размеры $fileName: ${bounds.outWidth}x${bounds.outHeight}"
         }
+
         var sample = 1
         while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
-        val source = try {
-          android.graphics.BitmapFactory.decodeFile(
-            tempFile.absolutePath,
+        val source = contentResolver.openInputStream(sourceUri)?.use { input ->
+          android.graphics.BitmapFactory.decodeStream(
+            input,
+            null,
             android.graphics.BitmapFactory.Options().apply {
               inSampleSize = sample
               inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
             }
-          ) ?: error("Не удалось декодировать изображение ${sourceUri.lastPathSegment}")
-        } catch (oom: OutOfMemoryError) {
-          throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
-        }
+          )
+        } ?: throw java.io.FileNotFoundException("Не удалось повторно открыть $fileName для декодирования")
+
         try {
           val side = minOf(source.width, source.height)
-          val square = android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+          val square = android.graphics.Bitmap.createBitmap(
+            source,
+            (source.width - side) / 2,
+            (source.height - side) / 2,
+            side,
+            side
+          )
           try {
             val output = java.io.ByteArrayOutputStream()
-            check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, output))
-            return output.toByteArray()
-          } finally { square.recycle() }
-        } catch (oom: OutOfMemoryError) {
-          throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
-        } finally { source.recycle() }
-      } finally {
-        tempFile.delete()
+            check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, output)) {
+              "Не удалось закодировать $fileName в WEBP"
+            }
+            output.toByteArray()
+          } finally {
+            square.recycle()
+          }
+        } finally {
+          source.recycle()
+        }
+      } catch (error: Throwable) {
+        val detail = "Файл: $fileName; класс: ${error::class.java.name}; message: ${error.message}"
+        runCatching {
+          filesDir.resolve("crash_log.txt").appendText(
+            "\n[Тест аватарок / DocumentFile] $detail\n${error.stackTraceToString().takeLast(16000)}\n"
+          )
+        }
+        Log.e("CipraconCrash", detail, error)
+        throw IllegalStateException(detail, error)
       }
     }
 
