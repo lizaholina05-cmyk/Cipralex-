@@ -304,6 +304,7 @@ internal class ApiInterfaceImpl(
         _polls.tryEmit(APIState.Success(emptyList()))
         _fronts.tryEmit(APIState.Success(emptyList()))
         _friends.tryEmit(APIState.Success(emptyList()))
+        _friendRequests.tryEmit(APIState.Success(FriendRequests()))
         _initComplete.tryEmit(true)
       }
     }
@@ -2051,6 +2052,7 @@ internal class ApiInterfaceImpl(
         val emptyValue: ResponseType = when (endpoint) {
           "systems/me/alters", "systems/me/tags", "systems/me/fronting",
           "friends", "journals", "polls" -> emptyList<Any>() as ResponseType
+          "friend-requests" -> FriendRequests() as ResponseType
           else -> return@launch
         }
         stateFlow.emit(APIState.Success(postProcessorFunction?.invoke(emptyValue) ?: emptyValue))
