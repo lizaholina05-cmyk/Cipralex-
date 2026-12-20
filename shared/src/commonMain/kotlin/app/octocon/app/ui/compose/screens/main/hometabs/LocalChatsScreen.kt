@@ -17,6 +17,7 @@ import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.ui.model.interfaces.ApiInterface
+import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.utils.PlatformUtilities
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
