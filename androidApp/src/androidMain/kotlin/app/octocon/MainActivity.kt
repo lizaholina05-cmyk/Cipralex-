@@ -566,7 +566,7 @@ class MainActivity : AppCompatActivity() {
       val fileName = runCatching {
         android.provider.DocumentsContract.getDocumentId(sourceUri).substringAfterLast(':')
       }.getOrNull()?.takeIf { it.isNotBlank() } ?: sourceUri.lastPathSegment ?: "неизвестный файл"
-      try {
+      return try {
         val treeUri = debugAvatarTreeUri
           ?: throw SecurityException("Не сохранён URI выбранной папки")
         val hasPersistedReadPermission = contentResolver.persistedUriPermissions.any {
