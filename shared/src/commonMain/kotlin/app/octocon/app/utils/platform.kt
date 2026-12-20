@@ -125,6 +125,7 @@ interface CommonPlatformUtilities {
   fun readLocalData(fileName: String): String? = null
   fun writeLocalData(fileName: String, contents: String) = Unit
   fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String? = null
+  fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? = null
   fun deleteLocalAvatar(avatarPath: String) = Unit
 
   fun exitApplication(exitApplicationType: ExitApplicationType)

@@ -289,7 +289,7 @@ fun FrontHistoryScreen(
                 horizontalArrangement = Arrangement.Center
               ) {
                 Text(
-                  "No front history for this month.",
+                  "История фронта за этот месяц отсутствует.",
                   style = MaterialTheme.typography.bodyMedium
                 )
               }

@@ -122,11 +122,9 @@ fun AlterListScreen(
     val frontData = fronts.ensureData
     if (hideAltersInTags) {
       val frontAlterIds = frontData.mapTo(mutableSetOf()) { it.alter.id }
-      alters.ensureData
-        .asSequence()
-        .map { it.id }
-        .filter { it !in frontAlterIds && tags.ensureData.any { tag -> tag.alters.contains(it) } }
-        .toList()
+      val taggedAlterIds = tags.ensureData.asSequence().flatMap { it.alters.asSequence() }.toHashSet()
+      alters.ensureData.asSequence().map { it.id }
+        .filter { it !in frontAlterIds && it in taggedAlterIds }.toList()
     } else {
       emptyList()
     }

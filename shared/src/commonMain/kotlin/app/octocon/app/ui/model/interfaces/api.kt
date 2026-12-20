@@ -296,18 +296,15 @@ internal class ApiInterfaceImpl(
       // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
       token.value = ""
       if (!_initComplete.value) {
-        _systemMe.tryEmit(
-          APIState.Success(
-            MySystem(
-              autoproxyMode = "off",
-              id = "local-guest",
-              lifetimeAlterCount = 0,
-              showSystemTag = false,
-              fields = emptyList(),
-              encryptionInitialized = false
-            )
-          )
+        val defaultSystem = MySystem(
+          autoproxyMode = "off", id = "local-guest", lifetimeAlterCount = 0,
+          showSystemTag = false, fields = emptyList(), encryptionInitialized = false
         )
+        val savedSystem = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-system.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<MySystem>(it) }.getOrNull() }
+        }
+        _systemMe.tryEmit(APIState.Success(savedSystem ?: defaultSystem))
         val savedAlters = withContext(Dispatchers.IO) {
           platformUtilities.readLocalData("octocon-local-alters.json")
             ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
@@ -1014,7 +1011,7 @@ internal class ApiInterfaceImpl(
       val localFronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
         .map { it.front }
         .filter { it.timeStart.toEpochMilliseconds() <= endAnchor * 1000 && (it.timeEnd?.toEpochMilliseconds() ?: Long.MAX_VALUE) >= startAnchor * 1000 }
-      val clustered = runCatching { clusterFrontData(localFronts, monthYearPair.second) }
+      val clustered = runCatching { clusterFrontData(localFronts, monthYearPair.second, monthYearPair.first) }
         .getOrElse { emptyList() }
       _frontHistory.tryEmit(_frontHistory.value.toMutableMap().apply {
         this[monthYearPair] = APIState.Success(clustered)
@@ -1044,7 +1041,7 @@ internal class ApiInterfaceImpl(
         _frontHistory.tryEmit(
           _frontHistory.value.toMutableMap().apply {
             this[monthYearPair] =
-              APIState.Success(clusterFrontData(response.data!!, monthYearPair.second))
+              APIState.Success(clusterFrontData(response.data!!, monthYearPair.second, monthYearPair.first))
           }
         )
       } else {
@@ -1587,47 +1584,47 @@ internal class ApiInterfaceImpl(
     }
   }
 
-  override fun createCustomField(name: String, type: CustomFieldType) =
-    sendAPIRequest(
-      Post,
-      "settings/fields",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(name),
-          "type" to globalSerializer.encodeToJsonElement(type.internalName)
-        )
-      )
-    )
+  private fun updateLocalSystem(transform: (MySystem) -> MySystem) {
+    val current = (_systemMe.value as? APIState.Success)?.data ?: return
+    val updated = transform(current)
+    _systemMe.tryEmit(APIState.Success(updated))
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching {
+          platformUtilities.writeLocalData("octocon-local-system.json", globalSerializer.encodeToString(updated))
+        }.onFailure { platformLog("Failed to save local system profile: ${it.message}") }
+      }
+    }
+  }
 
-  override fun deleteCustomField(id: String) =
-    sendAPIRequest(
-      Delete,
-      "settings/fields/$id"
-    )
+  override fun createCustomField(name: String, type: CustomFieldType) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    updateLocalSystem { system -> system.copy(fields = system.fields + CustomField(
+      id = "local-field-$now", name = cleanName, type = type,
+      securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE
+    )) }
+  }
 
-  override fun editCustomField(id: String, field: CustomField) =
-    sendAPIRequest(
-      HttpMethod.Patch,
-      "settings/fields/$id",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(field.name),
-          "security_level" to globalSerializer.encodeToJsonElement(field.securityLevel.internalName),
-          "locked" to globalSerializer.encodeToJsonElement(field.locked)
-        )
-      )
-    )
+  override fun deleteCustomField(id: String) {
+    updateLocalSystem { system -> system.copy(fields = system.fields.filterNot { it.id == id }) }
+  }
 
-  override fun relocateCustomField(id: String, index: Int) =
-    sendAPIRequest(
-      Post,
-      "settings/fields/$id/relocate",
-      buildRequestBody(
-        mapOf(
-          "index" to globalSerializer.encodeToJsonElement(index)
-        )
-      )
-    )
+  override fun editCustomField(id: String, field: CustomField) {
+    updateLocalSystem { system -> system.copy(fields = system.fields.map { if (it.id == id) field else it }) }
+  }
+
+  override fun relocateCustomField(id: String, index: Int) {
+    updateLocalSystem { system ->
+      val fields = system.fields.toMutableList()
+      val oldIndex = fields.indexOfFirst { it.id == id }
+      if (oldIndex < 0) return@updateLocalSystem system
+      val item = fields.removeAt(oldIndex)
+      fields.add(index.coerceIn(0, fields.size), item)
+      system.copy(fields = fields)
+    }
+  }
 
   override fun tryLinkDiscord(openUri: (String) -> Unit) {
     if (_systemMe.value !is APIState.Success) return
@@ -1699,42 +1696,26 @@ internal class ApiInterfaceImpl(
   }
 
   override fun updateUsername(username: String) {
-    if (_systemMe.value !is APIState.Success) return
-    sendAPIRequest(
-      Post,
-      "settings/username",
-      buildRequestBody(
-        mapOf(
-          "username" to globalSerializer.encodeToJsonElement(username)
-        )
-      )
-    )
+    val clean = username.trim().ifBlank { "local-guest" }
+    updateLocalSystem { it.copy(username = clean) }
   }
 
   override fun updateDescription(description: String?) {
-    if (_systemMe.value !is APIState.Success) return
-    sendAPIRequest(
-      Post,
-      "settings/description",
-      buildRequestBody(
-        mapOf(
-          "description" to globalSerializer.encodeToJsonElement(description)
-        )
-      )
-    )
+    updateLocalSystem { it.copy(description = description?.takeIf(String::isNotBlank)) }
   }
 
   override fun setSystemAvatar(bytes: ByteArray, fileName: String) {
-    launchIO {
-      app.octocon.app.api.setSystemAvatar(token.value, bytes, fileName).emitError()
+    coroutineScope.launch(Dispatchers.IO) {
+      val path = platformUtilities.storeLocalSystemAvatar(bytes, fileName)
+      if (path != null) withContext(Dispatchers.Main) {
+        updateLocalSystem { it.copy(avatarUrl = path) }
+      }
     }
   }
 
-  override fun removeSystemAvatar() =
-    sendAPIRequest(
-      Delete,
-      "settings/avatar"
-    )
+  override fun removeSystemAvatar() {
+    updateLocalSystem { it.copy(avatarUrl = null) }
+  }
 
   override fun importPluralKitJson(json: String) {
     coroutineScope.launch(Dispatchers.IO) {

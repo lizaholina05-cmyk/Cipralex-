@@ -129,6 +129,14 @@ class MainActivity : AppCompatActivity() {
       return "file://${file.absolutePath}"
     }
 
+    override fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String {
+      val extension = fileName.substringAfterLast('.', "jpg").lowercase()
+        .takeIf { it.matches(Regex("[a-z0-9]{1,5}")) } ?: "jpg"
+      val file = context.filesDir.resolve("system_avatar.$extension")
+      file.writeBytes(bytes)
+      return "file://${file.absolutePath}"
+    }
+
     override fun deleteLocalAvatar(avatarPath: String) {
       runCatching {
         val filename = avatarPath.substringAfterLast('/')

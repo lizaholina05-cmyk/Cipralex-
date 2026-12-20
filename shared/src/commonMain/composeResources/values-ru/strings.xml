@@ -95,4 +95,12 @@
     <string name="functionality">Функции</string>
     <string name="contents">Содержание</string>
     <string name="import_plural_kit_json">Импорт PluralKit JSON</string>
+
+    <string name="tap_to_set_avatar">Нажмите, чтобы установить аватар</string>
+    <string name="no_username">Имя пользователя не задано</string>
+    <string name="no_description">Нет описания</string>
+    <string name="alter_count">Количество альтеров:</string>
+    <string name="tap_to_show">Нажмите, чтобы показать</string>
+    <string name="note">Заметка</string>
+    <string name="name_avatar">Аватар пользователя %1$s</string>
 </resources>
