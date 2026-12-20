@@ -206,10 +206,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
     val visibleMessageGroups = remember(visibleMessages) { groupLocalChatMessages(visibleMessages) }
     Scaffold(
-      modifier = Modifier.fillMaxSize().then(
-        if (LocalNavigationType.current == NavigationType.BOTTOM_BAR) Modifier.padding(bottom = 80.dp)
-        else Modifier
-      ),
+      modifier = Modifier.fillMaxSize(),
       topBar = {
         TopAppBar(
           title = { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,10 +260,30 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
         Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
           Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (pendingMedia != null) {
-              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                ChatMediaPreview(pendingMedia!!.uri, Modifier.size(56.dp), 160)
-                IconButton(onClick = { pendingMedia = null }, modifier = Modifier.size(32.dp)) {
-                  Icon(Icons.Rounded.Close, "Убрать вложение")
+              Box(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                contentAlignment = Alignment.CenterStart
+              ) {
+                Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
+                  ChatMediaPreview(
+                    pendingMedia!!.uri,
+                    Modifier.fillMaxSize(),
+                    160,
+                    ContentScale.Crop,
+                    fixedBounds = true
+                  )
+                  Surface(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(23.dp)
+                      .clip(CircleShape).clickable { pendingMedia = null },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = .78f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surface)
+                  ) {
+                    Box(contentAlignment = Alignment.Center) {
+                      Icon(Icons.Rounded.Close, "Убрать вложение", tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(15.dp))
+                    }
+                  }
                 }
               }
             }
@@ -674,7 +691,8 @@ private fun ChatMediaPreview(
   uri: String,
   modifier: Modifier = Modifier,
   maxSide: Int = 480,
-  contentScale: ContentScale = ContentScale.Fit
+  contentScale: ContentScale = ContentScale.Fit,
+  fixedBounds: Boolean = false
 ) {
   val animated = uri.endsWith(".gif", true) || uri.endsWith(".webp", true)
   if (animated) {
@@ -686,7 +704,7 @@ private fun ChatMediaPreview(
     if (bitmap != null) {
       val ratio = bitmap!!.width.toFloat() / bitmap!!.height.toFloat()
       Image(bitmap!!, contentDescription = "Изображение в сообщении",
-        modifier = modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = 460.dp),
+        modifier = if (fixedBounds) modifier else modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = 460.dp),
         contentScale = contentScale)
     } else {
       Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
