@@ -120,14 +120,14 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
                 val sourceBytes = file.readBytes()
                 val squareBytes = component.platformUtilities.prepareDebugAvatarSquare(sourceBytes)
                 check(component.api.setLocalAvatarForDebug(alter.id, squareBytes)) {
-                  "Не удалось сохранить аватар альтера " + alter.id + " (файл: " + file.name + ")"
+                  "Не удалось сохранить аватар альтера " + alter.id + " (файл №" + (index % files.size + 1) + ")"
                 }
                 succeeded++
               } catch (cancel: CancellationException) {
                 throw cancel
               } catch (error: Throwable) {
                 failed++
-                val fileName = file.name.ifBlank { "изображение #${index + 1}" }
+                val fileName = "изображение №" + (index % files.size + 1)
                 val reason = when (error) {
                   is OutOfMemoryError -> "OOM: " + fileName + " — " + (error.message ?: "недостаточно памяти")
                   is SecurityException -> "Нет доступа: " + fileName + " — " + (error.message ?: "SecurityException")
