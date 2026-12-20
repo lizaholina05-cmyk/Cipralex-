@@ -1413,7 +1413,13 @@ internal class ApiInterfaceImpl(
 
   fun updateLocalTag(tag: MyTag) {
     val current = (_tags.value as? APIState.Success)?.data.orEmpty()
-    _tags.tryEmit(APIState.Success(current.map { if (it.id == tag.id) tag else it }))
+    val updated = if (current.any { it.id == tag.id }) {
+      current.map { if (it.id == tag.id) tag else it }
+    } else {
+      current + tag
+    }
+    _tags.tryEmit(APIState.Success(updated))
+    persistLocalTags()
   }
 
   override fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry) {
