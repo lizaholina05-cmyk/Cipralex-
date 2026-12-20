@@ -254,7 +254,7 @@ fun LocalChatsScreen(
                           Text("Закреплён", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                       }
-                      Text(last?.let { "\${it.senderName}: \${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
+                      Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
                         maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium)
                     }
