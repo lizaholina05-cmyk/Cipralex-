@@ -78,6 +78,26 @@ private val alphabet = listOf(
 )
 
 class MainActivity : AppCompatActivity() {
+  companion object {
+    @Volatile private var crashHandlerInstalled = false
+  }
+
+  private fun installCrashLogger() {
+    synchronized(MainActivity::class.java) {
+      if (crashHandlerInstalled) return
+      val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+      Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        val stackTrace = java.io.StringWriter().also { writer ->
+          throwable.printStackTrace(java.io.PrintWriter(writer))
+        }.toString()
+        val report = "\n=== ${java.time.Instant.now()} | thread=${thread.name} ===\n$stackTrace\n"
+        runCatching { filesDir.resolve("crash_log.txt").appendText(report) }
+        Log.e("CipraconCrash", "Uncaught exception on ${thread.name}: $stackTrace", throwable)
+        previousHandler?.uncaughtException(thread, throwable)
+      }
+      crashHandlerInstalled = true
+    }
+  }
   private lateinit var context: Context
   private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
   private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -427,6 +447,7 @@ class MainActivity : AppCompatActivity() {
 
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    installCrashLogger()
 
     WindowCompat.setDecorFitsSystemWindows(window, false)
 

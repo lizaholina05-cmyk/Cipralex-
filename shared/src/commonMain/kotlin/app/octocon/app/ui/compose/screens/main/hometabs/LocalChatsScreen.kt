@@ -293,7 +293,10 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             val own = message.senderAlterId == senderId
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
               verticalAlignment = Alignment.Bottom) {
-              if (!own) AlterChatAvatar(alters.firstOrNull { it.id == message.senderAlterId }, Modifier.size(30.dp))
+              AlterChatAvatar(
+                alters.firstOrNull { it.id == message.senderAlterId },
+                Modifier.size(32.dp).aspectRatio(1f).clip(MaterialTheme.shapes.medium)
+              )
               Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 5.dp).combinedClickable(
                 onClick = { reply = message.id },
                 onLongClick = { editing = message; editDraft = message.text }
@@ -320,7 +323,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                   }
                 }
               }
-              if (own) ChatAvatar(message.senderName, Modifier.size(30.dp))
+
             }
           }
         }
@@ -409,17 +412,17 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
     AlertDialog(
       onDismissRequest = { groupDialog = false },
       title = { Text("Новая группа") },
-      text = { Column(Modifier.heightIn(max = 560.dp)) {
+      text = { Column(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
         OutlinedTextField(value = groupName, onValueChange = { groupName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название группы") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
         OutlinedTextField(groupSearch, { groupSearch = it }, Modifier.fillMaxWidth(),
           placeholder = { Text("Поиск участников") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
         Text("Выбрано: ${groupMembers.size}", style = MaterialTheme.typography.labelMedium)
-        LazyColumn(Modifier.weight(1f, fill = false)) {
+        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 210.dp)) {
           items(filtered, key = { it.id }) { alter ->
             ListItem(
               headlineContent = { Text(alter.name ?: "Без имени") },
               supportingContent = { Text(alter.pronouns.orEmpty()) },
-              leadingContent = { ChatAvatar(alter.name ?: "?", Modifier.size(38.dp)) },
+              leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
               trailingContent = { Checkbox(alter.id in groupMembers, { checked ->
                 groupMembers = if (checked) groupMembers + alter.id else groupMembers - alter.id
               }) }
@@ -484,13 +487,13 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
     value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
   }
 
-  Box(modifier) {
+  Box(modifier.clip(MaterialTheme.shapes.medium)) {
     if (bitmap != null) {
       Image(
         bitmap = bitmap!!,
         contentDescription = "${alter.name ?: "Альтер"} avatar",
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+        modifier = Modifier.fillMaxSize()
       )
     } else {
       AlterCardPlaceholderImage(alter, Modifier.fillMaxSize())
