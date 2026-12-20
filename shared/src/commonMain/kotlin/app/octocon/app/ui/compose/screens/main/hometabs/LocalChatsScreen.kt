@@ -1,5 +1,6 @@
 package app.octocon.app.ui.compose.screens.main.hometabs
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,6 +129,15 @@ fun LocalChatsScreen(
   )
 
   LaunchedEffect(active?.id) { onChatOpenChanged(active != null) }
+  DisposableEffect(Unit) {
+    onDispose { onChatOpenChanged(false) }
+  }
+  BackHandler(enabled = active != null) {
+    active = null
+    onChatOpenChanged(false)
+    messageSearch = ""
+    messageSearchVisible = false
+  }
   LaunchedEffect(Unit) { store.load() }
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
   LaunchedEffect(senderSearch) { delay(180); debouncedSenderSearch = senderSearch }
@@ -160,7 +170,7 @@ fun LocalChatsScreen(
             messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
         }.sortedWith(compareByDescending<ChatEntity> { it.type == ChatType.GENERAL || it.isPinned }
           .thenByDescending { it.lastMessageAt })
-        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
           items(visibleChats, key = { it.id }) { chat ->
             val last = messages.lastOrNull { it.chatId == chat.id }
             val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
@@ -363,6 +373,7 @@ fun LocalChatsScreen(
             val message = group.messages.first()
             val mediaMessages = group.messages.filter { it.mediaUri != null }
             val hasMedia = mediaMessages.isNotEmpty()
+            val bubbleWidth: Modifier = if (hasMedia) Modifier.fillMaxWidth() else Modifier
             val own = message.senderAlterId == validSenderId
             val bubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp,
               bottomStart = if (own) 18.dp else 5.dp, bottomEnd = if (own) 5.dp else 18.dp)
@@ -384,11 +395,11 @@ fun LocalChatsScreen(
                 Text(message.senderName, style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 Surface(
-                  modifier = Modifier.fillMaxWidth().border(.7.dp, MaterialTheme.colorScheme.outlineVariant, bubbleShape),
+                  modifier = bubbleWidth.border(.7.dp, MaterialTheme.colorScheme.outlineVariant, bubbleShape),
                   shape = bubbleShape,
                   color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
-                  Column(Modifier.fillMaxWidth()) {
+                  Column(bubbleWidth) {
                     message.replyToId?.let { id ->
                       val parent = messages.firstOrNull { it.id == id }
                       Text("↳ ${parent?.senderName ?: "Ответ"}: ${parent?.text.orEmpty()}",

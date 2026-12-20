@@ -160,7 +160,7 @@ fun HomeTabsScreen(
   val navigationType = LocalNavigationType.current
 
   Box(
-    modifier = Modifier.nestedScroll(bottomBarNestedScrollConnection).fillMaxSize()
+    modifier = (if (localChatIsOpen) Modifier else Modifier.nestedScroll(bottomBarNestedScrollConnection)).fillMaxSize()
   ) {
     CompositionLocalProvider(
       LocalFABIsCollapsed provides bottomBarIsCollapsed,
