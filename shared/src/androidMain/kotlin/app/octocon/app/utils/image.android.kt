@@ -2,7 +2,13 @@ package app.octocon.app.utils
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
+import android.util.LruCache
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.mr0xf00.easycrop.core.images.ImageSrc
@@ -65,3 +71,54 @@ fun Bitmap.compressAsWebP(): ByteArray {
   this.compress(compressionFormat, 100, out)
   return out.toByteArray()
 }
+
+private object LocalAvatarBitmapCache {
+  private const val MAX_DECODED_SIDE = 256
+  private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+  }
+
+  suspend fun load(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
+    val context = BuildConfig.applicationContext ?: return@withContext null
+    val sourcePath = runCatching { Uri.parse(url).path }.getOrNull()
+      ?.takeIf { it.isNotBlank() } ?: return@withContext null
+    val source = File(sourcePath)
+    if (!source.isFile) return@withContext null
+
+    val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}"
+    val bitmap = synchronized(memory) { memory.get(key) } ?: run {
+      val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
+      val cached = File(cacheDir, "${key.hashCode().toUInt().toString(16)}.webp")
+      val decoded = if (cached.isFile) {
+        BitmapFactory.decodeFile(cached.absolutePath)
+      } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+        var sample = 1
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) {
+          sample *= 2
+        }
+        BitmapFactory.decodeFile(
+          source.absolutePath,
+          BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+          }
+        )?.also { small ->
+          runCatching {
+            cached.outputStream().use { output ->
+              small.compress(Bitmap.CompressFormat.WEBP, 82, output)
+            }
+          }
+        }
+      } ?: return@withContext null
+      synchronized(memory) { memory.put(key, decoded) }
+      decoded
+    }
+    bitmap.asImageBitmap()
+  }
+}
+
+actual suspend fun loadLocalAvatarImage(url: String): ImageBitmap? =
+  LocalAvatarBitmapCache.load(url)

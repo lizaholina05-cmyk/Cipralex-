@@ -18,3 +18,5 @@ expect fun cropImageNatively(
 )
 
 expect suspend fun ImageBitmap.compress(): ByteArray
+/** Loads a local avatar after bounded-size decoding on platforms that support it. */
+expect suspend fun loadLocalAvatarImage(url: String): ImageBitmap?

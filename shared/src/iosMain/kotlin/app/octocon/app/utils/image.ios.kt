@@ -45,6 +45,8 @@ import platform.darwin.NSInteger
 
 // actual val platformImageFilePickerType: FilePickerFileType = FilePickerFileType.Image
 
+actual suspend fun loadLocalAvatarImage(url: String): ImageBitmap? = null
+
 actual suspend fun platformFileToImageSrc(
   file: PlatformFile,
   platformUtilities: PlatformUtilities

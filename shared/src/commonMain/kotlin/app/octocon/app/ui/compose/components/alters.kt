@@ -76,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -86,6 +87,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -131,6 +134,7 @@ import app.octocon.app.utils.compose
 import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.fuse.Fuse
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.platformLog
 import app.octocon.app.utils.savedState
 import app.octocon.app.utils.sortBySimilarity
@@ -208,6 +212,11 @@ private fun InnerAlterCard(
 
   val showAlterIds by derive { settings.showAlterIds }
 
+  val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
+  val localAvatar by produceState<ImageBitmap?>(initialValue = null, localAvatarUrl) {
+    value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
+  }
+
   val name = alter.name ?: Res.string.unnamed_alter.compose
   val containerColor by animateColorAsState(
     if (isFronting) MaterialTheme.colorScheme.secondaryContainer
@@ -224,6 +233,17 @@ private fun InnerAlterCard(
   val innerImage = @Composable {
     if (alter.avatarUrl.isNullOrBlank()) {
       AlterCardPlaceholderImage(alter, imageModifier)
+    } else if (localAvatarUrl != null) {
+      if (localAvatar != null) {
+        Image(
+          bitmap = localAvatar!!,
+          contentDescription = "${alter.name} avatar",
+          contentScale = ContentScale.Crop,
+          modifier = imageModifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+        )
+      } else {
+        AlterCardPlaceholderImage(alter, imageModifier)
+      }
     } else {
       KamelImage(
         {

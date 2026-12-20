@@ -9,6 +9,8 @@ import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CoroutineScope
 import org.jetbrains.skia.Image
 
+actual suspend fun loadLocalAvatarImage(url: String): ImageBitmap? = null
+
 actual suspend fun platformFileToImageSrc(
   file: PlatformFile,
   platformUtilities: PlatformUtilities
