@@ -236,69 +236,6 @@ fun SettingsRootScreen(
             { SettingsSingletMode(if(isSinglet) CardGroupPosition.SINGLE else CardGroupPosition.END, settings) }
           )
 
-          if(DevicePlatform.isMobile) {
-            SettingsSection(
-              notifications,
-              settingsData,
-              {
-                SettingsShowPushNotifications(it, settings) { enabled ->
-                  setShowPushNotifications(enabled)
-                }
-              }
-            )
-          }
-
-          if(system.isSuccess) {
-            SettingsSection(
-              login_methods,
-              settingsData,
-              {
-                SettingsGoogleAccount(
-                  it,
-                  system.ensureData,
-                  tryLinkGoogle = api::tryLinkGoogle,
-                  tryUnlinkEmail = api::tryUnlinkEmail,
-                  openURL = platformUtilities::openURL
-                )
-              },
-              {
-                SettingsAppleAccount(
-                  it,
-                  system.ensureData,
-                  tryLinkApple = api::tryLinkApple,
-                  tryUnlinkApple = api::tryUnlinkApple,
-                  openURL = platformUtilities::openURL
-                )
-              },
-              {
-                SettingsDiscordAccount(
-                  it,
-                  system.ensureData,
-                  tryLinkDiscord = api::tryLinkDiscord,
-                  tryUnlinkDiscord = api::tryUnlinkDiscord,
-                  openURL = platformUtilities::openURL
-                )
-              },
-              {
-                SettingsLogOut(
-                  it,
-                  logOut = {
-                    component.logOut()
-                  }
-                )
-              }
-            )
-          }
-
-          if(!isSinglet) {
-            SettingsSection(
-              import_alters,
-              settingsData,
-              { SettingsImportSP(it, api::importSP, api) },
-              { SettingsImportPK(it, api::importPK, api) }
-            )
-          }
-
           SettingsSection(
             danger_zone,
             settingsData,

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Groups2
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Menu
@@ -64,7 +64,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.alters
-import octoconapp.shared.generated.resources.friends
+import octoconapp.shared.generated.resources.chats
 import octoconapp.shared.generated.resources.history
 import octoconapp.shared.generated.resources.journal
 import octoconapp.shared.generated.resources.menu
@@ -183,7 +183,7 @@ fun HomeTabsScreen(
             is HomeTabsComponent.Child.AltersChild -> AltersScreen(child.component)
             is HomeTabsComponent.Child.FrontHistoryChild -> FrontHistoryScreen(child.component)
             is HomeTabsComponent.Child.JournalChild -> JournalScreen(child.component)
-            is HomeTabsComponent.Child.FriendsChild -> FriendsScreen(child.component)
+            is HomeTabsComponent.Child.ChatsChild -> ChatsScreen()
           }
         }
       }
@@ -273,12 +273,12 @@ fun NavigationRail(
         component::navigateToJournal
       )
       OctoconNavigationRailItem(
-        Res.string.friends.compose,
-        rememberVectorPainter(Icons.Rounded.Favorite),
+        Res.string.chats.compose,
+        rememberVectorPainter(Icons.Rounded.Chat),
         lazyListCoroutineScope,
         lazyListState,
-        currentScreen is HomeTabsComponent.Child.FriendsChild,
-        component::navigateToFriends
+        currentScreen is HomeTabsComponent.Child.ChatsChild,
+        component::navigateToChats
       )
       Spacer(modifier = Modifier.weight(1f))
     }
@@ -333,12 +333,12 @@ fun BottomBar(
         component::navigateToJournal
       )
       OctoconNavigationBarItem(
-        Res.string.friends.compose,
-        rememberVectorPainter(Icons.Rounded.Favorite),
+        Res.string.chats.compose,
+        rememberVectorPainter(Icons.Rounded.Chat),
         lazyListCoroutineScope,
         lazyListState,
-        currentScreen is HomeTabsComponent.Child.FriendsChild,
-        component::navigateToFriends
+        currentScreen is HomeTabsComponent.Child.ChatsChild,
+        component::navigateToChats
       )
     }
   }

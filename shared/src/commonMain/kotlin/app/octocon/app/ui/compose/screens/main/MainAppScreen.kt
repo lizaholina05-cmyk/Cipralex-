@@ -60,7 +60,6 @@ fun MainAppScreen(
       ) {
         when (val child = it.instance) {
           is MainAppComponent.Child.HomeTabsChild -> HomeTabsScreen(child.component)
-          is MainAppComponent.Child.PollsChild -> PollsScreen(child.component)
           is MainAppComponent.Child.ProfileChild -> ProfileScreen(child.component)
           is MainAppComponent.Child.ResourcesChild -> ResourcesScreen(child.component)
           is MainAppComponent.Child.SettingsChild -> SettingsScreen(child.component)

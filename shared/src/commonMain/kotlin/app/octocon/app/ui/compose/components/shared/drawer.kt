@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Groups2
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Poll
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerState
@@ -62,21 +61,18 @@ import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.alters
 import octoconapp.shared.generated.resources.app_name
 import octoconapp.shared.generated.resources.back
-import octoconapp.shared.generated.resources.friends
 import octoconapp.shared.generated.resources.history
+import octoconapp.shared.generated.resources.chats
 import octoconapp.shared.generated.resources.home
 import octoconapp.shared.generated.resources.journal
-import octoconapp.shared.generated.resources.polls
 import octoconapp.shared.generated.resources.profile
 import octoconapp.shared.generated.resources.resources
 import octoconapp.shared.generated.resources.settings
 import octoconapp.shared.generated.resources.support_us
 import octoconapp.shared.generated.resources.tooltip_alters_desc
-import octoconapp.shared.generated.resources.tooltip_friends_desc
 import octoconapp.shared.generated.resources.tooltip_history_desc
 import octoconapp.shared.generated.resources.tooltip_home_desc
 import octoconapp.shared.generated.resources.tooltip_journal_desc
-import octoconapp.shared.generated.resources.tooltip_polls_desc
 import octoconapp.shared.generated.resources.tooltip_profile_desc
 import octoconapp.shared.generated.resources.tooltip_resources_desc
 import octoconapp.shared.generated.resources.tooltip_settings_desc
@@ -174,18 +170,18 @@ fun OctoconFixedNavigationDrawer(
             }
           }
           SpotlightTooltip(
-            title = Res.string.friends.compose,
-            description = Res.string.tooltip_friends_desc.compose,
+            title = Res.string.chats.compose,
+            description = Res.string.tooltip_home_desc.compose,
           ) {
             NavigationItem(
-              stack.active.instance is MainAppComponent.Child.HomeTabsChild && activeHomeTabsConfig == HomeTabsComponentImpl.Config.Friends,
+              stack.active.instance is MainAppComponent.Child.HomeTabsChild && activeHomeTabsConfig == HomeTabsComponentImpl.Config.Chats,
               {
-                component.navigateToFriends()
+                component.navigateToChats()
                 if(stack.active.instance !is MainAppComponent.Child.HomeTabsChild) {
                   component.navigateToHomeTabs()
                 }
               },
-              Res.string.friends.compose,
+              Res.string.chats.compose,
               Icons.Rounded.Person,
               null
             )
@@ -234,14 +230,14 @@ fun AndroidModalNavigationDrawer(
       ) {
         CommonNavigationDrawer(component, stack, toggleDrawer) {
           SpotlightTooltip(
-            title = if(isSinglet) Res.string.friends.compose else Res.string.home.compose,
-            description = if(isSinglet) Res.string.tooltip_friends_desc.compose else Res.string.tooltip_home_desc.compose,
+            title = if(isSinglet) Res.string.chats.compose else Res.string.home.compose,
+            description = if(isSinglet) Res.string.tooltip_home_desc.compose else Res.string.tooltip_home_desc.compose,
           ) {
             NavigationItem(
               stack.active.instance is MainAppComponent.Child.HomeTabsChild,
               { component.navigateToHomeTabs(); toggleDrawer(false) },
-              if(isSinglet) Res.string.friends.compose else Res.string.home.compose,
-              if(isSinglet) Icons.Rounded.Favorite else Icons.Rounded.Home,
+              if(isSinglet) Res.string.chats.compose else Res.string.home.compose,
+              if(isSinglet) Icons.Rounded.Chat else Icons.Rounded.Home,
               toggleDrawer
             )
           }
@@ -271,13 +267,13 @@ fun NonAndroidModalNavigationDrawer(
       ) {
         CommonNavigationDrawer(component, stack, toggleDrawer) {
           SpotlightTooltip(
-            title = if(isSinglet) Res.string.friends.compose else Res.string.home.compose,
-            description = if(isSinglet) Res.string.tooltip_friends_desc.compose else Res.string.tooltip_home_desc.compose,
+            title = if(isSinglet) Res.string.chats.compose else Res.string.home.compose,
+            description = if(isSinglet) Res.string.tooltip_home_desc.compose else Res.string.tooltip_home_desc.compose,
           ) {
             NavigationItem(
               stack.active.instance is MainAppComponent.Child.HomeTabsChild,
               { component.navigateToHomeTabs(); toggleDrawer(false) },
-              if (isSinglet) Res.string.friends.compose else Res.string.home.compose,
+              if (isSinglet) Res.string.chats.compose else Res.string.home.compose,
               if (isSinglet) Icons.Rounded.Favorite else Icons.Rounded.Home,
               toggleDrawer
             )
@@ -363,20 +359,6 @@ fun CommonNavigationDrawer(
     }
     Spacer(Modifier.height(24.dp))
     homeContents()
-    if(!isSinglet) {
-      SpotlightTooltip(
-        title = Res.string.polls.compose,
-        description = Res.string.tooltip_polls_desc.compose,
-      ) {
-        NavigationItem(
-          stack.active.instance is MainAppComponent.Child.PollsChild,
-          { component.navigateToPolls(); toggleDrawer?.invoke(false) },
-          Res.string.polls.compose,
-          Icons.Rounded.Poll,
-          toggleDrawer
-        )
-      }
-    }
     SpotlightTooltip(
       title = Res.string.resources.compose,
       description = Res.string.tooltip_resources_desc.compose,
