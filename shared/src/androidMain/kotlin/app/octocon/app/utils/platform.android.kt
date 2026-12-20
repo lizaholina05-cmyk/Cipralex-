@@ -32,6 +32,42 @@ actual interface PlatformUtilities : CommonPlatformUtilities {
     return writeDownsampledAvatar(File(context.filesDir, "avatars/system_$safeName"), bytes)
   }
 
+  override fun deleteLocalChatAvatar(chatId: String) {
+    runCatching {
+      val safeId = chatId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "chat" }
+      val root = File(context.filesDir, "avatars").canonicalFile
+      // Remove the canonical chat avatar and any derived small/cache variants.
+      root.listFiles()?.filter { file ->
+        file.name == "chat_${safeId}.webp" ||
+          file.name.startsWith("chat_${safeId}_") ||
+          file.name.startsWith("chat_${safeId}.")
+      }?.forEach { file ->
+        runCatching {
+          if (file.canonicalFile.parentFile == root) file.delete()
+        }
+      }
+      // Also remove legacy small-avatar folders if this build has one.
+      listOf("avatars_small", "avatar_cache").forEach { folderName ->
+        val cacheRoot = File(context.filesDir, folderName).canonicalFile
+        cacheRoot.listFiles()?.filter { it.name.contains(safeId) }?.forEach { file ->
+          runCatching {
+            if (file.canonicalFile.parentFile == cacheRoot) file.delete()
+          }
+        }
+      }
+    }
+  }
+
+  override fun deleteLocalChatMedia(uri: String) {
+    runCatching {
+      val raw = uri.removePrefix("file://")
+      val file = File(raw).canonicalFile
+      val mediaRoot = File(context.filesDir, "chat_media").canonicalFile
+      // Only delete files directly owned by chat_media; never follow arbitrary URIs.
+      if (file.parentFile == mediaRoot) file.delete()
+    }
+  }
+
   override fun deleteLocalAvatar(avatarPath: String) {
     val rawPath = avatarPath.removePrefix("file://")
     val file = File(rawPath).canonicalFile
