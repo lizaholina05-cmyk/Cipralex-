@@ -225,6 +225,24 @@ fun SettingsRootScreen(
           )
 
           SettingsSection(
+            Res.string.import_alters.compose,
+            settingsData,
+            {
+              SettingsButtonItem(
+                text = Res.string.import_plural_kit_json.compose,
+                buttonText = Res.string.import.compose,
+                cardGroupPosition = it,
+                onClick = {
+                  platformUtilities.openJsonDocument { content ->
+                    val importedCount = api.importPluralKitJson(content)
+                    if (importedCount > 0) platformUtilities.showAlert("Импортировано альтеров: $importedCount")
+                  }
+                }
+              )
+            }
+          )
+
+          SettingsSection(
             app_info,
             settingsData,
             { SettingsNavigationItem(

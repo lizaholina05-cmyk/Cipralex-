@@ -121,6 +121,7 @@ enum class ExitApplicationType {
 }
 
 interface CommonPlatformUtilities {
+  fun openJsonDocument(onDocumentContent: (String) -> Unit) = Unit
   fun readLocalData(fileName: String): String? = null
   fun writeLocalData(fileName: String, contents: String) = Unit
 

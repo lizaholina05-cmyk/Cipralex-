@@ -67,6 +67,15 @@ private val alphabet = listOf(
 
 class MainActivity : AppCompatActivity() {
   private lateinit var context: Context
+  private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
+  private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) {
+      val content = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+      if (content != null) pendingJsonDocumentCallback?.invoke(content)
+      else Toast.makeText(this, "Не удалось прочитать файл", Toast.LENGTH_SHORT).show()
+    }
+    pendingJsonDocumentCallback = null
+  }
 
   private val sharedPreferences by lazy { createSharedPreferences(context) }
 
@@ -92,6 +101,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun saveSettings(settings: Settings) {
       this@MainActivity.saveSettings(settings)
+    }
+
+    override fun openJsonDocument(onDocumentContent: (String) -> Unit) {
+      pendingJsonDocumentCallback = onDocumentContent
+      openJsonDocumentLauncher.launch(arrayOf("application/json", "text/json", "text/plain"))
     }
 
     override fun readLocalData(fileName: String): String? =

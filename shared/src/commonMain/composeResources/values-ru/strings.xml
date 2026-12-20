@@ -94,4 +94,5 @@
     <string name="style">Стиль</string>
     <string name="functionality">Функции</string>
     <string name="contents">Содержание</string>
+    <string name="import_plural_kit_json">Импорт PluralKit JSON</string>
 </resources>

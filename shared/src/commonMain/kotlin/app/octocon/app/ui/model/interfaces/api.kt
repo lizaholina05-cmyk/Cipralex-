@@ -12,6 +12,9 @@ import app.octocon.app.api.clusterFrontData
 import app.octocon.app.api.connectToPhoenixChannel
 import app.octocon.app.api.model.APIError
 import app.octocon.app.api.model.APIResponse
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.contentOrNull
 import app.octocon.app.api.model.BareAlter
 import app.octocon.app.api.model.AlterJournalEntry
 import app.octocon.app.api.model.CollatedFriendData
@@ -202,6 +205,7 @@ interface ApiInterface {
   fun setSystemAvatar(bytes: ByteArray, fileName: String)
   fun removeSystemAvatar()
 
+  fun importPluralKitJson(json: String): Int
   fun importSP(spToken: String)
   fun importPK(pkToken: String)
 
@@ -1692,6 +1696,110 @@ internal class ApiInterfaceImpl(
       Delete,
       "settings/avatar"
     )
+
+  override fun importPluralKitJson(json: String): Int {
+    return runCatching {
+      val root = globalSerializer.parseToJsonElement(json).jsonObject
+      val system = root["system"]?.jsonObject ?: root
+      fun text(obj: kotlinx.serialization.json.JsonObject, key: String): String? =
+        obj[key]?.jsonPrimitive?.contentOrNull
+      fun list(obj: kotlinx.serialization.json.JsonObject, key: String) =
+        obj[key]?.jsonArray ?: kotlinx.serialization.json.JsonArray(emptyList())
+      val members = list(system, "members").ifEmpty { list(root, "members") }
+      val groups = list(system, "groups").ifEmpty { list(root, "groups") }
+      val switches = list(system, "switches").ifEmpty { list(root, "switches") }
+      val altersNow = (_alters.value as? APIState.Success)?.data.orEmpty().toMutableList()
+      val tagsNow = (_tags.value as? APIState.Success)?.data.orEmpty().toMutableList()
+      val frontsNow = (_fronts.value as? APIState.Success)?.data.orEmpty().toMutableList()
+      val memberMap = platformUtilities.readLocalData("octocon-pk-member-map.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<Map<String, Int>>(it) }.getOrNull() }
+        .orEmpty().toMutableMap()
+      val imported = platformUtilities.readLocalData("octocon-pk-imported.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<Set<String>>(it) }.getOrNull() }
+        .orEmpty().toMutableSet()
+      var nextId = (altersNow.maxOfOrNull { it.id } ?: 0) + 1
+      var added = 0
+      members.forEach { item ->
+        val obj = item.jsonObject
+        val pkId = text(obj, "id") ?: return@forEach
+        if ("member:$pkId" in imported) return@forEach
+        val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
+        val rawColor = text(obj, "color")
+        val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        val id = memberMap[pkId] ?: nextId++
+        val now = kotlin.time.Clock.System.now()
+        val alter = MyAlter(
+          color = color, description = text(obj, "description"), fields = emptyList(),
+          id = id, name = name, pronouns = text(obj, "pronouns"),
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now, updatedAt = now, userID = "local-guest"
+        )
+        val oldIndex = altersNow.indexOfFirst { it.id == id }
+        if (oldIndex >= 0) altersNow[oldIndex] = alter else altersNow.add(alter)
+        memberMap[pkId] = id
+        imported.add("member:$pkId")
+        added++
+      }
+      groups.forEach { item ->
+        val obj = item.jsonObject
+        val pkId = text(obj, "id") ?: return@forEach
+        if ("group:$pkId" in imported) return@forEach
+        val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
+        val now = kotlin.time.Clock.System.now()
+        val groupMembers = list(obj, "members").mapNotNull { it.jsonPrimitive.contentOrNull?.let(memberMap::get) }
+        val rawColor = text(obj, "color")
+        val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        tagsNow.removeAll { it.id == "pk-group-$pkId" }
+        tagsNow.add(MyTag(
+          id = "pk-group-$pkId", name = name, color = color, description = text(obj, "description"),
+          userId = "local-guest", alters = groupMembers.distinct(),
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now, updatedAt = now
+        ))
+        imported.add("group:$pkId")
+      }
+      val switchData = switches.mapNotNull { item ->
+        val obj = item.jsonObject
+        val timestamp = text(obj, "timestamp") ?: text(obj, "created") ?: return@mapNotNull null
+        val instant = runCatching { Instant.parse(timestamp) }.getOrNull() ?: return@mapNotNull null
+        val ids = list(obj, "members").mapNotNull { it.jsonPrimitive.contentOrNull }
+        val pkId = text(obj, "id") ?: "$timestamp:\${ids.joinToString(",")}"
+        Triple(pkId, instant, ids)
+      }.sortedBy { it.second }
+      switchData.forEachIndexed { index, entry ->
+        if ("switch:\${entry.first}" in imported) return@forEachIndexed
+        val end = switchData.getOrNull(index + 1)?.second
+        entry.third.forEachIndexed memberLoop@{ memberIndex, pkId ->
+          val alterId = memberMap[pkId] ?: return@memberLoop
+          val alter = altersNow.find { it.id == alterId } ?: return@memberLoop
+          val front = MyFront(
+            id = "pk-front-\${entry.first}-$alterId", alterID = alterId,
+            timeStart = entry.second, timeEnd = end, userID = "local-guest"
+          )
+          frontsNow.removeAll { it.front.id == front.id }
+          frontsNow.add(MyFrontItem(
+            alter = BareAlter(id = alter.id, avatarUrl = null, color = alter.color, name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned),
+            front = front, primary = memberIndex == 0
+          ))
+        }
+        imported.add("switch:\${entry.first}")
+      }
+      _alters.tryEmit(APIState.Success(altersNow))
+      _tags.tryEmit(APIState.Success(tagsNow))
+      _fronts.tryEmit(APIState.Success(frontsNow))
+      _loadedAlters.value = altersNow.associate { it.id to APIState.Success(it) }
+      persistLocalAlters()
+      persistLocalTags()
+      persistLocalFronts()
+      platformUtilities.writeLocalData("octocon-pk-member-map.json", globalSerializer.encodeToString(memberMap))
+      platformUtilities.writeLocalData("octocon-pk-imported.json", globalSerializer.encodeToString(imported))
+      frontsNow.filter { it.primary }.lastOrNull()?.front?.alterID?.let(::setPrimaryFront)
+      added
+    }.getOrElse { error ->
+      platformUtilities.showAlert("Не удалось импортировать JSON: \${error.message ?: "ошибка формата"}")
+      0
+    }
+  }
 
   override fun importSP(spToken: String) =
     sendAPIRequest(

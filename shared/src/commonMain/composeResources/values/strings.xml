@@ -752,4 +752,5 @@
     <string name="tooltip_logout_desc">This action will log you out of the app and reset all of your local device settings. This will not delete your account or any data stored on the server.</string>
     <string name="chats">Chats</string>
     <string name="local_chat_coming_soon">Local group chat is being prepared.</string>
+    <string name="import_plural_kit_json">Import PluralKit JSON</string>
 </resources>
