@@ -79,7 +79,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
     confirmStart = false
     running = true
     progress = 0
-    total = alters.size
+    total = imageUris.size
     avatarJob = scope.launch {
       var succeeded = 0
       var failed = 0
@@ -99,28 +99,28 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
             }
           }
           elapsed = measureTime {
-            alters.forEachIndexed { index, alter ->
+            imageUris.forEachIndexed { index, imageUri ->
               currentCoroutineContext().ensureActive()
-              val imageUri = imageUris[index % imageUris.size]
+              val alter = alters[index % alters.size]
+              val fileName = imageUri.substringAfterLast('/').substringBefore('?').ifBlank { "изображение №${index + 1}" }
               try {
-                // URI получен непосредственно из child.uri объекта DocumentFile.
-                // Android читает его одним openInputStream и декодирует через временный файл.
+                // Android читает documentFile.uri напрямую через ContentResolver в Dispatchers.IO.
                 val squareBytes = component.platformUtilities.prepareDebugAvatarSquareFromUri(imageUri)
                 check(component.api.setLocalAvatarForDebug(alter.id, squareBytes)) {
-                  "Не удалось сохранить аватар альтера " + alter.id + " (файл №" + (index % imageUris.size + 1) + ")"
+                  "Не удалось сохранить аватар альтера " + alter.id + " для файла " + fileName
                 }
                 succeeded++
               } catch (cancel: CancellationException) {
                 throw cancel
               } catch (error: Throwable) {
                 failed++
-                val fileName = "изображение №" + (index % imageUris.size + 1) + " (" + imageUri + ")"
-                val reason = when (error) {
-                  is OutOfMemoryError -> "OOM: " + fileName + " — " + (error.message ?: "недостаточно памяти")
-                  is SecurityException -> "Нет доступа: " + fileName + " — " + (error.message ?: "SecurityException")
-                  is java.io.FileNotFoundException -> "Файл не найден: " + fileName + " — " + (error.message ?: "FileNotFoundException")
-                  else -> fileName + " — " + (error.message ?: error::class.simpleName ?: "неизвестная ошибка")
-                }
+                val writer = StringWriter()
+                error.printStackTrace(PrintWriter(writer))
+                val reason = "Файл: " + fileName +
+                  "; URI: " + imageUri +
+                  "; класс: " + error::class.qualifiedName +
+                  "; message: " + error.message +
+                  "\n" + writer.toString().takeLast(5000)
                 if (errorSamples.size < 8) errorSamples.add(reason)
                 runCatching { appendError("Альтер " + alter.id + ", " + reason, error) }
               } finally {
@@ -142,7 +142,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
           if (memoryAfter.isBlank()) memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
           report = buildString {
             appendLine("Тест: назначение изображений из выбранной папки (OpenDocumentTree / DocumentFile)")
-            appendLine("Альтеров: " + alters.size + "; найдено изображений: " + imageUris.size)
+            appendLine("Альтеров: " + alters.size + "; найдено изображений: " + imageUris.size + "; попыток чтения: " + (succeeded + failed))
             appendLine("Успешно: " + succeeded + "; с ошибкой: " + failed)
             if (errorSamples.isNotEmpty()) {
               appendLine("Первые ошибки:")
@@ -249,9 +249,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
       title = { Text("Заменить аватарки?") },
       text = {
         Text(
-          "Будут заменены аватарки всех " + alters.size + " альтеров. Найдено изображений в папке: " +
-            selectedImageUris.size + ". Если картинок меньше, они будут повторяться по кругу. " +
-            "Перед первой заменой текущие файлы и URL будут сохранены в avatars_backup. Продолжить?"
+          "Будет выполнена отдельная попытка для каждого из " + selectedImageUris.size + " файлов. Файлы назначаются альтерам по порядку (по кругу). Перед первой заменой текущие файлы и URL будут сохранены в avatars_backup. Продолжить?"
         )
       },
       confirmButton = { TextButton(onClick = { startTest(selectedImageUris) }) { Text("Заменить") } },
