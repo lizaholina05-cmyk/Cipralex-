@@ -90,6 +90,7 @@ import octoconapp.shared.generated.resources.import_failed_pk_body
 import octoconapp.shared.generated.resources.import_failed_sp_body
 import octoconapp.shared.generated.resources.import_pk_body
 import octoconapp.shared.generated.resources.import_pk_title
+import octoconapp.shared.generated.resources.import_plural_kit_json
 import octoconapp.shared.generated.resources.import_sp_body
 import octoconapp.shared.generated.resources.import_sp_title
 import octoconapp.shared.generated.resources.importing_data_body

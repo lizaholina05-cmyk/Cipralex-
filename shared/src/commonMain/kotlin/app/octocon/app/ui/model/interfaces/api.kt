@@ -1763,17 +1763,17 @@ internal class ApiInterfaceImpl(
         val timestamp = text(obj, "timestamp") ?: text(obj, "created") ?: return@mapNotNull null
         val instant = runCatching { Instant.parse(timestamp) }.getOrNull() ?: return@mapNotNull null
         val ids = list(obj, "members").mapNotNull { it.jsonPrimitive.contentOrNull }
-        val pkId = text(obj, "id") ?: "$timestamp:\${ids.joinToString(",")}"
+        val pkId = text(obj, "id") ?: "$timestamp:${ids.joinToString(",")}"
         Triple(pkId, instant, ids)
       }.sortedBy { it.second }
       switchData.forEachIndexed { index, entry ->
-        if ("switch:\${entry.first}" in imported) return@forEachIndexed
+        if ("switch:${entry.first}" in imported) return@forEachIndexed
         val end = switchData.getOrNull(index + 1)?.second
         entry.third.forEachIndexed memberLoop@{ memberIndex, pkId ->
           val alterId = memberMap[pkId] ?: return@memberLoop
           val alter = altersNow.find { it.id == alterId } ?: return@memberLoop
           val front = MyFront(
-            id = "pk-front-\${entry.first}-$alterId", alterID = alterId,
+            id = "pk-front-${entry.first}-$alterId", alterID = alterId,
             timeStart = entry.second, timeEnd = end, userID = "local-guest"
           )
           frontsNow.removeAll { it.front.id == front.id }
@@ -1782,7 +1782,7 @@ internal class ApiInterfaceImpl(
             front = front, primary = memberIndex == 0
           ))
         }
-        imported.add("switch:\${entry.first}")
+        imported.add("switch:${entry.first}")
       }
       _alters.tryEmit(APIState.Success(altersNow))
       _tags.tryEmit(APIState.Success(tagsNow))
@@ -1796,7 +1796,8 @@ internal class ApiInterfaceImpl(
       frontsNow.filter { it.primary }.lastOrNull()?.front?.alterID?.let(::setPrimaryFront)
       added
     }.getOrElse { error ->
-      platformUtilities.showAlert("Не удалось импортировать JSON: \${error.message ?: "ошибка формата"}")
+      val detail = error.message ?: "ошибка формата"
+      platformUtilities.showAlert("Не удалось импортировать JSON: $detail")
       0
     }
   }
