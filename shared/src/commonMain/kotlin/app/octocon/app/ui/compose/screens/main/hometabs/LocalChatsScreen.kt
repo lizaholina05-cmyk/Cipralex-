@@ -68,6 +68,8 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var directFirst by remember { mutableIntStateOf(-1) }
   var directSecond by remember { mutableIntStateOf(-1) }
   var groupMembers by remember { mutableStateOf(setOf<Int>()) }
+  var groupError by remember { mutableStateOf<String?>(null) }
+  var groupCreating by remember { mutableStateOf(false) }
   var senderId by remember { mutableIntStateOf(0) }
   var draft by remember { mutableStateOf("") }
   var reply by remember { mutableStateOf<String?>(null) }
@@ -295,7 +297,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               verticalAlignment = Alignment.Bottom) {
               AlterChatAvatar(
                 alters.firstOrNull { it.id == message.senderAlterId },
-                Modifier.size(32.dp).aspectRatio(1f).clip(MaterialTheme.shapes.medium)
+                Modifier.requiredSize(32.dp).aspectRatio(1f).clip(MaterialTheme.shapes.medium)
               )
               Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 5.dp).combinedClickable(
                 onClick = { reply = message.id },
@@ -357,7 +359,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
     title = { Text("Создать чат") },
     text = { Column {
       TextButton(onClick = { createDialog = false; directDialog = true; directFirst = -1; directSecond = -1; directSearch = "" }) { Text("Личный чат · два участника") }
-      TextButton(onClick = { createDialog = false; groupDialog = true; groupSearch = "" }) { Text("Новая группа") }
+      TextButton(onClick = { createDialog = false; groupDialog = true; groupSearch = ""; groupError = null }) { Text("Новая группа") }
     } },
     confirmButton = { TextButton(onClick = { createDialog = false }) { Text("Закрыть") } }
   )
@@ -417,6 +419,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
         OutlinedTextField(groupSearch, { groupSearch = it }, Modifier.fillMaxWidth(),
           placeholder = { Text("Поиск участников") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
         Text("Выбрано: ${groupMembers.size}", style = MaterialTheme.typography.labelMedium)
+        groupError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 210.dp)) {
           items(filtered, key = { it.id }) { alter ->
             ListItem(
@@ -430,15 +433,33 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
           }
         }
       } },
-      confirmButton = { TextButton(enabled = groupMembers.isNotEmpty(), onClick = {
-        scope.launch {
-          val chat = store.createGroup(groupName, groupMembers.toList())
-          active = chat
-          senderId = groupMembers.first()
-          store.markOpened(chat.id)
+      confirmButton = { TextButton(enabled = groupMembers.isNotEmpty() && !groupCreating, onClick = {
+        val availableParticipantIds = alters.asSequence().map { it.id }.toSet()
+        val participantIds = groupMembers.filter { it in availableParticipantIds }.distinct()
+        if (participantIds.isEmpty()) {
+          groupError = "Выберите хотя бы одного доступного участника."
+        } else {
+          groupCreating = true
+          groupError = null
+          scope.launch {
+            val result = runCatching { store.createGroup(groupName, participantIds) }
+            result.onSuccess { chat ->
+              // createGroup publishes to StateFlow only after chats.json is saved.
+              active = chats.firstOrNull { it.id == chat.id } ?: chat
+              senderId = participantIds.first()
+              runCatching { store.markOpened(chat.id) }
+              groupDialog = false
+              groupName = ""
+              groupMembers = emptySet()
+              groupSearch = ""
+            }.onFailure { error ->
+              groupError = error.message?.takeIf { it.isNotBlank() }
+                ?: "Не удалось сохранить группу. Попробуйте ещё раз."
+            }
+            groupCreating = false
+          }
         }
-        groupDialog = false; groupName = ""; groupMembers = emptySet()
-      }) { Text("Создать") } },
+      }) { Text(if (groupCreating) "Создание…" else "Создать") } },
       dismissButton = { TextButton(onClick = { groupDialog = false }) { Text("Отмена") } }
     )
   }
@@ -483,7 +504,7 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
   }
 
   val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
-  val bitmap by produceState<ImageBitmap?>(initialValue = null, localAvatarUrl) {
+  val bitmap by produceState<ImageBitmap?>(initialValue = null, alter.id, localAvatarUrl) {
     value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
   }
 

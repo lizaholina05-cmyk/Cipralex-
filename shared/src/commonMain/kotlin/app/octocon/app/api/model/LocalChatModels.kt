@@ -8,12 +8,12 @@ enum class ChatType { GENERAL, DIRECT, GROUP }
 @Serializable
 data class ChatEntity(
   val id: String,
-  val type: ChatType,
-  val title: String,
+  val type: ChatType = ChatType.GENERAL,
+  val title: String = "",
   val participantIds: List<Int> = emptyList(),
   val isPinned: Boolean = false,
   val avatarUri: String? = null,
-  val createdAt: Long,
+  val createdAt: Long = 0L,
   val lastMessageAt: Long = createdAt,
   val lastOpenedAt: Long = 0L,
   val lastMessagePreview: String = "",

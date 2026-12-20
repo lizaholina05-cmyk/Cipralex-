@@ -57,11 +57,31 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun createGroup(title: String, participantIds: List<Int>): ChatEntity = mutex.withLock {
+    val uniqueParticipantIds = participantIds.distinct()
+    require(uniqueParticipantIds.isNotEmpty()) { "Для создания группы нужен хотя бы один участник." }
+
     val now = currentTimeMillis()
-    val chat = ChatEntity("group-$now", ChatType.GROUP, title.trim().ifBlank { "Группа" },
-      participantIds.distinct(), createdAt = now)
-    _chats.value = _chats.value + chat
-    persistLocked()
+    var suffix = _chats.value.size
+    var chatId = "group-$now-$suffix"
+    while (_chats.value.any { it.id == chatId }) {
+      suffix += 1
+      chatId = "group-$now-$suffix"
+    }
+
+    val chat = ChatEntity(
+      id = chatId,
+      type = ChatType.GROUP,
+      title = title.trim().ifBlank { "Группа" },
+      participantIds = uniqueParticipantIds,
+      createdAt = now
+    )
+    val updatedChats = _chats.value + chat
+
+    // Persist first: a failed disk write must not publish a half-created chat.
+    withContext(Dispatchers.IO) {
+      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
+    }
+    _chats.value = updatedChats
     chat
   }
 
