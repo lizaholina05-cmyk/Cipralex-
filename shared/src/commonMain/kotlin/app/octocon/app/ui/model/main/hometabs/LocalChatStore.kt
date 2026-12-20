@@ -334,6 +334,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun setAvatar(chatId: String, uri: String?) = mutex.withLock {
+    platform.invalidateLocalChatAvatarCache(chatId)
     val versionedUri = uri?.substringBefore('?')?.plus("?v=" + currentTimeMillis())
     val updatedChats = _chats.value.map { chat -> if (chat.id == chatId) chat.copy(avatarUri = versionedUri) else chat }
     withContext(Dispatchers.IO) {
