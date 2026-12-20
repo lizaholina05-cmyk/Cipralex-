@@ -128,6 +128,8 @@ interface CommonPlatformUtilities {
   fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? = null
   fun storeLocalChatAvatar(chatId: String, bytes: ByteArray): String? = null
   fun deleteLocalAvatar(avatarPath: String) = Unit
+  fun readCrashLog(): String? = readLocalData("crash_log.txt")
+  fun clearCrashLog() = writeLocalData("crash_log.txt", "")
 
   fun exitApplication(exitApplicationType: ExitApplicationType)
 

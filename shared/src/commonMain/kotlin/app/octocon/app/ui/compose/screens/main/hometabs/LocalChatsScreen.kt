@@ -178,8 +178,13 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
     }
   } else {
     val chat = chats.firstOrNull { it.id == active!!.id } ?: active!!
-    val allowedSenderIds = if (chat.type == ChatType.DIRECT && chat.participantIds.isNotEmpty()) chat.participantIds else alters.map { it.id }
-    val sender = alters.firstOrNull { it.id == senderId }
+    val allowedSenderIds = when (chat.type) {
+      ChatType.GENERAL -> alters.map { it.id }
+      ChatType.GROUP, ChatType.DIRECT -> chat.participantIds.distinct()
+    }
+    val validSenderId = senderId.takeIf { it in allowedSenderIds } ?: allowedSenderIds.firstOrNull() ?: 0
+    if (senderId != validSenderId) senderId = validSenderId
+    val sender = alters.firstOrNull { it.id == validSenderId }
     val visibleMessages = messages.filter { it.chatId == chat.id &&
       (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
     Scaffold(
@@ -271,7 +276,12 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                 onClick = {
                   val current = sender
                   if (draft.isNotBlank() && current != null) scope.launch {
-                    store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                    if (current.id in allowedSenderIds) {
+                      store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                    } else {
+                      senderId = allowedSenderIds.firstOrNull() ?: 0
+                      senderSheet = true
+                    }
                     draft = ""; reply = null
                   } else if (current == null) senderSheet = true
                 },
@@ -296,7 +306,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
           verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
           items(visibleMessages, key = { it.id }) { message ->
-            val own = message.senderAlterId == senderId
+            val own = message.senderAlterId == validSenderId
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
               verticalAlignment = Alignment.Bottom) {
               AlterChatAvatar(

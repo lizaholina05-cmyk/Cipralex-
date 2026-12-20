@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.ChannelMessage
 import app.octocon.app.api.model.MySystem
@@ -160,6 +164,9 @@ fun SettingsRootScreen(
   val app = Res.string.app.compose
 
   val markdownColors = markdownColor()
+  val clipboard = LocalClipboardManager.current
+  var crashLogOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+  var crashLog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
   val api: ApiInterface = component.api
   val settings: SettingsInterface = component.settings
@@ -244,6 +251,24 @@ fun SettingsRootScreen(
           )
 
           SettingsSection(
+            "Отладка",
+            settingsData,
+            {
+              SettingsButtonItem(
+                text = "Отладка / Лог ошибок",
+                buttonText = "Открыть",
+                spotlightDescription = "Просмотр и очистка локального журнала ошибок",
+                cardGroupPosition = it,
+                onClick = {
+                  val raw = platformUtilities.readCrashLog().orEmpty()
+                  crashLog = if (raw.isBlank()) "Ошибок нет" else raw.takeLast(50 * 1024)
+                  crashLogOpen = true
+                }
+              )
+            }
+          )
+
+          SettingsSection(
             app_info,
             settingsData,
             { SettingsNavigationItem(
@@ -261,6 +286,32 @@ fun SettingsRootScreen(
       }
     }
   )
+
+  if (crashLogOpen) {
+    AlertDialog(
+      onDismissRequest = { crashLogOpen = false },
+      title = { Text("Отладка / Лог ошибок") },
+      text = {
+        SelectionContainer {
+          LazyColumn(Modifier.heightIn(max = 440.dp)) {
+            item { Text(crashLog, style = MaterialTheme.typography.bodySmall) }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { clipboard.setText(AnnotatedString(crashLog)) }) { Text("Скопировать") }
+      },
+      dismissButton = {
+        androidx.compose.foundation.layout.Row {
+          TextButton(onClick = {
+            platformUtilities.clearCrashLog()
+            crashLog = "Ошибок нет"
+          }) { Text("Очистить лог") }
+          TextButton(onClick = { crashLogOpen = false }) { Text("Закрыть") }
+        }
+      }
+    )
+  }
 }
 
 @Composable
