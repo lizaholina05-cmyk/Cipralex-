@@ -344,6 +344,10 @@ internal class ApiInterfaceImpl(
         _alterJournals.tryEmit(savedAlterJournals)
         _polls.tryEmit(APIState.Success(emptyList()))
         _fronts.tryEmit(APIState.Success(savedFronts))
+        platformUtilities.updateFrontNotification(
+          savedFronts.filter { it.front.timeEnd == null }.map { it.alter.name ?: "Альтер #${it.alter.id}" },
+          frontChanged = false
+        )
         _friends.tryEmit(APIState.Success(emptyList()))
         _initComplete.tryEmit(true)
       }
@@ -1250,6 +1254,7 @@ internal class ApiInterfaceImpl(
       localWriteMutex.withLock {
         val now = kotlin.time.Clock.System.now()
         val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val hadActiveInterval = current.any { it.front.alterID == alterID && it.front.timeEnd == null }
         val updated = current.map { item ->
           if (item.front.alterID == alterID && item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
         }
@@ -1257,6 +1262,10 @@ internal class ApiInterfaceImpl(
         val system = (_systemMe.value as? APIState.Success)?.data
         if (system?.primaryFront == alterID) _systemMe.value = APIState.Success(system.copy(primaryFront = null))
         persistLocalFrontsLocked(updated)
+        platformUtilities.updateFrontNotification(
+          updated.filter { it.front.timeEnd == null }.map { it.alter.name ?: "Альтер #${it.alter.id}" },
+          frontChanged = hadActiveInterval
+        )
       }
       clearAllFrontHistory()
       platformUtilities.updateWidgets()
@@ -1478,6 +1487,10 @@ internal class ApiInterfaceImpl(
           _systemMe.value = APIState.Success(it.copy(primaryFront = alterID))
         }
         persistLocalFrontsLocked(updated)
+        platformUtilities.updateFrontNotification(
+          updated.filter { it.front.timeEnd == null }.map { it.alter.name ?: "Альтер #${it.alter.id}" },
+          frontChanged = true
+        )
       }
       clearAllFrontHistory()
       platformUtilities.updateWidgets()
