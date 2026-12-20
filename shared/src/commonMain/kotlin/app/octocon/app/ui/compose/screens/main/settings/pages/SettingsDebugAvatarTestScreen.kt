@@ -39,6 +39,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.PrintWriter
+import java.io.StringWriter
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlin.time.TimeSource
@@ -60,9 +62,17 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
   var avatarJob by remember { mutableStateOf<Job?>(null) }
   val hasBackup = component.platformUtilities.debugAvatarBackupExists()
 
-  fun appendError(message: String) {
+  fun appendError(message: String, error: Throwable? = null) {
+    val stack = error?.let {
+      val writer = StringWriter()
+      it.printStackTrace(PrintWriter(writer))
+      writer.toString()
+    }.orEmpty()
     val old = component.platformUtilities.readCrashLog().orEmpty()
-    component.platformUtilities.writeLocalData("crash_log.txt", old + "\n[Тест аватарок] " + message)
+    component.platformUtilities.writeLocalData(
+      "crash_log.txt",
+      (old + "\n[Тест аватарок] " + message + if (stack.isNotBlank()) "\n" + stack else "").takeLast(50 * 1024)
+    )
   }
 
   fun startTest(imageUris: List<String>) {
@@ -78,6 +88,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
       var elapsed = kotlin.time.Duration.ZERO
       var memoryBefore = ""
       var memoryAfter = ""
+      val errorSamples = mutableListOf<String>()
       val startedAt = TimeSource.Monotonic.markNow()
       try {
         withContext(Dispatchers.IO) {
@@ -93,22 +104,26 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
               currentCoroutineContext().ensureActive()
               try {
                 val uri = imageUris[index % imageUris.size]
-                val sourceBytes = component.platformUtilities.readDebugAvatarImage(uri)
-                val squareBytes = component.platformUtilities.prepareDebugAvatarSquare(sourceBytes)
+                val fileName = uri.substringAfterLast('/').substringBefore('?').ifBlank { "изображение #${index + 1}" }
+                val squareBytes = component.platformUtilities.prepareDebugAvatarSquareFromUri(uri)
                 check(component.api.setLocalAvatarForDebug(alter.id, squareBytes)) {
-                  "Не удалось сохранить аватар альтера " + alter.id
+                  "Не удалось сохранить аватар альтера " + alter.id + " (файл: " + fileName + ")"
                 }
                 succeeded++
               } catch (cancel: CancellationException) {
                 throw cancel
               } catch (error: Throwable) {
                 failed++
-                runCatching {
-                  appendError(
-                    "Альтер " + alter.id + ", файл " + (index % imageUris.size + 1) + ": " +
-                      (error.message ?: error::class.simpleName ?: "неизвестная ошибка")
-                  )
+                val uri = imageUris[index % imageUris.size]
+                val fileName = uri.substringAfterLast('/').substringBefore('?').ifBlank { "изображение #${index % imageUris.size + 1}" }
+                val reason = when (error) {
+                  is OutOfMemoryError -> "OOM: " + fileName + " — " + (error.message ?: "недостаточно памяти")
+                  is SecurityException -> "Нет доступа: " + fileName + " — " + (error.message ?: "SecurityException")
+                  is java.io.FileNotFoundException -> "Файл не найден: " + fileName + " — " + (error.message ?: "FileNotFoundException")
+                  else -> fileName + " — " + (error.message ?: error::class.simpleName ?: "неизвестная ошибка")
                 }
+                if (errorSamples.size < 8) errorSamples.add(reason)
+                runCatching { appendError("Альтер " + alter.id + ", " + reason, error) }
               } finally {
                 withContext(Dispatchers.Main) { progress = index + 1 }
               }
@@ -130,6 +145,10 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
             appendLine("Тест: назначение изображений из папки")
             appendLine("Альтеров: " + alters.size + "; найдено изображений: " + imageUris.size)
             appendLine("Успешно: " + succeeded + "; с ошибкой: " + failed)
+            if (errorSamples.isNotEmpty()) {
+              appendLine("Первые ошибки:")
+              errorSamples.forEach { appendLine("• " + it) }
+            }
             appendLine("Общее время: " + elapsed.inWholeMilliseconds + " мс")
             append("Среднее на аватарку: ")
             if (succeeded + failed > 0) {
