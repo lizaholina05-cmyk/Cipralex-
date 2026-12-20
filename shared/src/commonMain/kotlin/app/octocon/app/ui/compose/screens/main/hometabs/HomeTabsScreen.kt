@@ -183,7 +183,7 @@ fun HomeTabsScreen(
             is HomeTabsComponent.Child.AltersChild -> AltersScreen(child.component)
             is HomeTabsComponent.Child.FrontHistoryChild -> FrontHistoryScreen(child.component)
             is HomeTabsComponent.Child.JournalChild -> JournalScreen(child.component)
-            is HomeTabsComponent.Child.ChatsChild -> ChatsScreen()
+            is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(child.api, child.platformUtilities)
           }
         }
       }
