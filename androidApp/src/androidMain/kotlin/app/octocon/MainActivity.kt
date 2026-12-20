@@ -386,10 +386,10 @@ class MainActivity : AppCompatActivity() {
       checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return
 
-    val currentFront = if (names.isEmpty()) "Никто во фронте" else "Сейчас во фронте: ${names.joinToString(", ")}"
+    val currentFront = if (names.isEmpty()) "Фронт: никого" else "Фронт: ${names.joinToString(", ")}"
     val ongoing = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_name)
-      .setContentTitle("Plural Tracker")
+      .setContentTitle("Cipracon")
       .setContentText(currentFront)
       .setStyle(NotificationCompat.BigTextStyle().bigText(currentFront))
       .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -403,7 +403,7 @@ class MainActivity : AppCompatActivity() {
         val changeText = "Фронт изменён: ${if (names.isEmpty()) "никого нет" else names.joinToString(", ")}"
         val change = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
           .setSmallIcon(R.drawable.ic_stat_name)
-          .setContentTitle("Plural Tracker")
+          .setContentTitle("Cipracon")
           .setContentText(changeText)
           .setPriority(NotificationCompat.PRIORITY_DEFAULT)
           .setAutoCancel(true)
