@@ -20,6 +20,11 @@ actual interface PlatformUtilities : CommonPlatformUtilities {
   override fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String? =
     writeDownsampledAvatar(File(context.filesDir, "avatars/alter_$alterID.jpg"), bytes)
 
+  override fun storeLocalChatAvatar(chatId: String, bytes: ByteArray): String? {
+    val safeId = chatId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "chat" }
+    return writeDownsampledChatAvatar(File(context.filesDir, "avatars/chat_$safeId.webp"), bytes)
+  }
+
   override fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? {
     val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
       .replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -33,6 +38,40 @@ actual interface PlatformUtilities : CommonPlatformUtilities {
     val avatarRoot = File(context.filesDir, "avatars").canonicalFile
     if (file.toPath().startsWith(avatarRoot.toPath())) file.delete()
   }
+}
+
+private fun writeDownsampledChatAvatar(destination: File, bytes: ByteArray): String? {
+  return runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unsupported image" }
+    var sample = 1
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 512) sample *= 2
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+      inSampleSize = sample
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }) ?: error("Unable to decode selected image")
+    val scale = minOf(1f, 256f / maxOf(decoded.width, decoded.height))
+    val output = if (scale < 1f) Bitmap.createScaledBitmap(
+      decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
+      (decoded.height * scale).toInt().coerceAtLeast(1), true
+    ) else decoded
+    destination.parentFile?.mkdirs()
+    val temporary = File(destination.parentFile, destination.name + ".tmp")
+    FileOutputStream(temporary).use { stream ->
+      val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+        Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP
+      check(output.compress(format, 88, stream)) { "Unable to encode chat avatar" }
+      stream.fd.sync()
+    }
+    if (!temporary.renameTo(destination)) {
+      temporary.copyTo(destination, overwrite = true)
+      temporary.delete()
+    }
+    if (output !== decoded) output.recycle()
+    decoded.recycle()
+    "file://${destination.absolutePath}"
+  }.getOrNull()
 }
 
 private fun writeDownsampledAvatar(destination: File, bytes: ByteArray): String? {

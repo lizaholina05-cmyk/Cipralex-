@@ -40,11 +40,25 @@ class LocalChatStore(private val platform: PlatformUtilities) {
         ?: ChatEntity("general", ChatType.GENERAL, "Общий чат", isPinned = true, createdAt = now)
       val usedIds = mutableSetOf(general.id)
       val otherChats = chats.filterIndexed { index, _ -> index != generalIndex }.map { chat ->
-        if (chat.id.isBlank() || chat.id == "0" || !usedIds.add(chat.id)) {
-          chat.copy(id = generateUUID()).also { usedIds.add(it.id) }
-        } else chat
+        if (chat.id.isBlank() || chat.id == "0" || chat.id in usedIds) {
+          // A duplicated legacy ID may point several chats at the same old avatar file.
+          // Keep the chat record, but detach the ambiguous avatar instead of inheriting it.
+          var replacementId = generateUUID()
+          while (replacementId in usedIds) replacementId = generateUUID()
+          chat.copy(id = replacementId, avatarUri = null).also { usedIds.add(it.id) }
+        } else {
+          usedIds.add(chat.id)
+          chat
+        }
       }
-      val normalizedChats = listOf(general.copy(isPinned = true)) + otherChats
+      // Older builds could serialize one shared avatar path into multiple chat records.
+      // Keep the first owner (General is ordered first) and detach all other records.
+      val usedAvatarUris = mutableSetOf<String>()
+      val isolatedChats = (listOf(general.copy(isPinned = true)) + otherChats).map { chat ->
+        val uri = chat.avatarUri
+        if (uri != null && !usedAvatarUris.add(uri)) chat.copy(avatarUri = null) else chat
+      }
+      val normalizedChats = isolatedChats
       _chats.value = normalizedChats
       _messages.value = messages
       if (normalizedChats != chats) persistLocked()

@@ -91,10 +91,14 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
         scope.launch {
           val bytes = directlyCompressImage(file, platform)
           if (bytes != null) {
-            val newUri = platform.storeLocalSystemAvatar(bytes, "chat_${selectedChat.id}.webp")
+            val newUri = platform.storeLocalChatAvatar(selectedChat.id, bytes)
             if (newUri != null) {
-              selectedChat.avatarUri?.let(platform::deleteLocalAvatar)
+              val oldUri = selectedChat.avatarUri
               store.setAvatar(selectedChat.id, newUri)
+              if (oldUri != null && oldUri != newUri &&
+                oldUri.endsWith("/avatars/chat_${selectedChat.id}.webp")) {
+                platform.deleteLocalAvatar(oldUri)
+              }
             }
           }
         }
@@ -147,7 +151,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               color = MaterialTheme.colorScheme.surface
             ) {
               Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                ChatAvatar(chatTitle(chat), Modifier.size(54.dp), chat.avatarUri)
+                ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +190,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       topBar = {
         TopAppBar(
           title = { Row(verticalAlignment = Alignment.CenterVertically) {
-            if (chat.type == ChatType.DIRECT) AlterChatAvatar(sender, Modifier.size(38.dp)) else ChatAvatar(chatTitle(chat), Modifier.size(38.dp), chat.avatarUri)
+            ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.firstOrNull { it != senderId }, Modifier.size(38.dp))
             Spacer(Modifier.width(10.dp))
             Column {
               Text(chatTitle(chat), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -204,8 +208,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             IconButton(onClick = { messageSearchVisible = !messageSearchVisible; messageSearch = "" }) {
               Icon(Icons.Rounded.Search, "Поиск сообщений")
             }
-            if (chat.type != ChatType.DIRECT) {
-              Box {
+            Box {
                 IconButton(onClick = { chatMenuExpanded = true }) { Icon(Icons.Rounded.MoreVert, "Меню чата") }
                 DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
                   DropdownMenuItem(
@@ -221,14 +224,15 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                         chatMenuExpanded = false
                         scope.launch {
                           store.setAvatar(chat.id, null)
-                          if (oldUri != null) platform.deleteLocalAvatar(oldUri)
+                          if (oldUri != null && oldUri.endsWith("/avatars/chat_${chat.id}.webp")) {
+                            platform.deleteLocalAvatar(oldUri)
+                          }
                         }
                       }
                     )
                   }
                 }
               }
-            }
           }
         )
       },
@@ -479,8 +483,19 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
 }
 
 @Composable
-private fun ChatAvatar(title: String, modifier: Modifier = Modifier, avatarUri: String? = null) {
-  val bitmap by produceState<ImageBitmap?>(initialValue = null, avatarUri) {
+private fun ChatAvatar(
+  chat: ChatEntity,
+  title: String,
+  alters: List<Alter>,
+  fallbackAlterId: Int?,
+  modifier: Modifier = Modifier
+) {
+  if (chat.type == ChatType.DIRECT && chat.avatarUri == null) {
+    AlterChatAvatar(alters.firstOrNull { it.id == fallbackAlterId }, modifier)
+    return
+  }
+  val avatarUri = chat.avatarUri
+  val bitmap by produceState<ImageBitmap?>(initialValue = null, chat.id, avatarUri) {
     value = avatarUri?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
   }
   Surface(modifier.clip(RoundedCornerShape(17.dp)), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -499,7 +514,12 @@ private fun ChatAvatar(title: String, modifier: Modifier = Modifier, avatarUri: 
 @Composable
 private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
   if (alter == null) {
-    ChatAvatar("?", modifier)
+    Surface(modifier.clip(RoundedCornerShape(17.dp)), color = MaterialTheme.colorScheme.secondaryContainer) {
+      Box(contentAlignment = Alignment.Center) {
+        Text("?", style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onSecondaryContainer)
+      }
+    }
     return
   }
 
