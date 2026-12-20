@@ -265,7 +265,7 @@ fun LocalChatsScreen(
                   }
                 }
               }
-            }
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
           }
         }
