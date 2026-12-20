@@ -199,6 +199,11 @@ kotlin {
         implementation("io.ktor:ktor-client-okhttp:$ktorVersion")
       }
     }
+    val desktopTest by getting {
+      dependencies {
+        implementation(kotlin("test"))
+      }
+    }
 
     all {
       languageSettings.optIn("org.jetbrains.compose.resources.ExperimentalResourceApi")

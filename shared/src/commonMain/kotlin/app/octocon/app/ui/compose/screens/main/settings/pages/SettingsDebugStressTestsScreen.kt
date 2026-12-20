@@ -47,6 +47,8 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
   val scope = rememberCoroutineScope()
   var confirmAction by remember { mutableStateOf<String?>(null) }
   var messageCount by remember { mutableStateOf(100) }
+  var alterCount by remember { mutableStateOf(100) }
+  var frontDays by remember { mutableStateOf(7) }
   var chatCount by remember { mutableStateOf(50) }
   var running by remember { mutableStateOf(false) }
   var report by remember { mutableStateOf("Тесты ещё не запускались.") }
@@ -77,6 +79,30 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           "chats" -> elapsed = measureTime { store.debugCreateChats(chatCount, actualSenders) }
           "integrity" -> elapsed = measureTime { problems = store.debugIntegrityProblems() }
           "delete" -> elapsed = measureTime { store.debugDeleteData() }
+          "alters" -> elapsed = measureTime { component.api.debugGenerateAlters(alterCount) }
+          "fronts" -> elapsed = measureTime {
+            val generated = component.api.debugGenerateFrontHistory(frontDays)
+            problems = listOf("Создано интервалов: " + generated)
+          }
+          "reload" -> {
+            val apiReport = component.api.debugReloadLocalData()
+            store.load()
+            problems = listOf(apiReport)
+          }
+          "smoke" -> {
+            val before = store.messages.value.size
+            store.debugEnsureStressChat()
+            store.send("debug-stress", actualSenders.first().first, actualSenders.first().second, "Smoke test message")
+            val persisted = component.platformUtilities.readLocalData("chat_messages.json").orEmpty()
+            val chatPass = persisted.contains("Smoke test message") && store.messages.value.size == before + 1
+            val created = component.api.debugGenerateAlters(100)
+            val altersJson = component.platformUtilities.readLocalData("octocon-local-alters.json").orEmpty()
+            val alterPass = altersJson.contains("Тестовый альтер")
+            problems = listOf(
+              "Чат: " + if (chatPass) "PASS" else "FAIL",
+              "Альтер: " + if (alterPass && created == 100) "PASS" else "FAIL"
+            )
+          }
         }
         val countMessages = store.messages.value.size
         val countChats = store.chats.value.size
@@ -86,6 +112,10 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           "single" -> "Время на сообщение: ${(elapsed.inWholeNanoseconds / 200.0 / 1_000_000.0)} мс"
           "integrity" -> if (problems.isEmpty()) "Всё в порядке" else problems.joinToString("\n")
           "delete" -> "Удалены только чаты и сообщения с id debug-*."
+          "alters" -> "Создано тестовых альтеров: " + alterCount + " (цвета и 8 тестовых групп)."
+          "fronts" -> problems.joinToString("\n")
+          "reload" -> problems.joinToString("\n")
+          "smoke" -> problems.joinToString("\n")
           else -> "Операция завершена."
         }
         report = buildString {
@@ -123,6 +153,23 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
         item {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Все создаваемые объекты изолированы префиксом debug-. Обычные чаты и сообщения тесты не удаляют и не изменяют.")
+
+            Text("Создать альтеров: $alterCount")
+            RowButtons(
+              first = "100", second = "1000", third = "3200",
+              selected = alterCount.toString(),
+              onSelect = { alterCount = it.toInt() }
+            )
+            Button(onClick = { confirmAction = "alters" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Создать $alterCount альтеров") }
+            Text("История фронта: $frontDays дней")
+            RowButtons(
+              first = "7", second = "30", third = null,
+              selected = frontDays.toString(),
+              onSelect = { frontDays = it.toInt() }
+            )
+            Button(onClick = { confirmAction = "fronts" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Сгенерировать историю фронта") }
+            Button(onClick = { confirmAction = "smoke" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Прогнать смоук-тесты") }
+            Button(onClick = { confirmAction = "reload" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Reload from disk") }
             Text("Добавить сообщений: $messageCount")
             RowButtons(
               first = "100", second = "1000", third = "10000",
@@ -156,12 +203,20 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
       "single" -> "Отправить 200 сообщений?"
       "chats" -> "Создать тестовые чаты?"
       "integrity" -> "Проверить целостность?"
+      "alters" -> "Создать тестовых альтеров?"
+      "fronts" -> "Сгенерировать историю фронта?"
+      "reload" -> "Перечитать локальные данные?"
+      "smoke" -> "Прогнать локальные смоук-тесты?"
       else -> "Удалить тестовые данные?"
     }
     AlertDialog(
       onDismissRequest = { confirmAction = null },
       title = { Text(title) },
-      text = { Text("Будут затронуты только тестовые объекты с префиксом debug-.") },
+      text = { Text(
+        if (action == "delete") "Будут удалены только тестовые объекты с префиксом debug-. Реальные данные не затрагиваются."
+        else if (action == "alters") "Будут добавлены $alterCount тестовых альтеров и тестовые группы. Существующие записи не удаляются."
+        else "Операция работает только с локальными данными устройства."
+      ) },
       confirmButton = { TextButton(onClick = { runConfirmed(action) }) { Text("Продолжить") } },
       dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("Отмена") } }
     )

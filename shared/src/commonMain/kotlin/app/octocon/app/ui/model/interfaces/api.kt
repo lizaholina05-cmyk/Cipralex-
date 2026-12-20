@@ -38,6 +38,7 @@ import app.octocon.app.api.toState
 import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryItem
 import app.octocon.app.utils.MonthYearPair
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.DebugTestDataFactory
 import app.octocon.app.utils.globalSerializer
 import app.octocon.app.utils.ioDispatcher
 import app.octocon.app.utils.monthDays
@@ -134,6 +135,9 @@ interface ApiInterface {
   fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any
   suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean
   suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>)
+  suspend fun debugGenerateAlters(count: Int): Int
+  suspend fun debugGenerateFrontHistory(days: Int): Int
+  suspend fun debugReloadLocalData(): String
   fun removeAlterAvatar(alterID: Int)
 
   /* --------------- FRIENDS --------------- */
@@ -1255,6 +1259,110 @@ internal class ApiInterfaceImpl(
       platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(updated))
     }
   }
+
+  override suspend fun debugGenerateAlters(count: Int): Int = withContext(Dispatchers.IO) {
+    require(count in setOf(100, 1000, 3200)) { "Поддерживаются наборы 100, 1000 или 3200 альтеров." }
+    localWriteMutex.withLock {
+      val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+      val firstId = (current.maxOfOrNull { it.id } ?: 0) + 1
+      val now = kotlin.time.Clock.System.now()
+      val generated = (0 until count).map { index ->
+        app.octocon.app.api.model.MyAlter(
+          fields = emptyList(),
+          id = firstId + index,
+          name = "Тестовый альтер " + (index + 1),
+          color = DebugTestDataFactory.colors[index % DebugTestDataFactory.colors.size],
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now,
+          updatedAt = now,
+          userID = "local-guest"
+        )
+      }
+      val updated = current + generated
+      _alters.value = APIState.Success(updated)
+      _loadedAlters.value = _loadedAlters.value + generated.associate { it.id to APIState.Success(it) }
+      platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(updated))
+      val currentTags = (_tags.value as? APIState.Success)?.data.orEmpty()
+      val groupCount = 8
+      val debugTags = (0 until groupCount).map { group ->
+        val members = generated.filterIndexed { index, _ -> index % groupCount == group }.map { it.id }
+        app.octocon.app.api.model.MyTag(
+          id = "debug-group-" + firstId + "-" + group,
+          name = "Тестовая группа " + (group + 1),
+          color = DebugTestDataFactory.colors[group % DebugTestDataFactory.colors.size],
+          userId = "local-guest",
+          alters = members,
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now,
+          updatedAt = now
+        )
+      }
+      val updatedTags = currentTags.filterNot { it.id.startsWith("debug-group-") } + debugTags
+      _tags.value = APIState.Success(updatedTags)
+      platformUtilities.writeLocalData("octocon-local-tags.json", globalSerializer.encodeToString(updatedTags))
+      generated.size
+    }
+  }
+
+  override suspend fun debugGenerateFrontHistory(days: Int): Int = withContext(Dispatchers.IO) {
+    require(days == 7 || days == 30) { "Можно сгенерировать историю за 7 или 30 дней." }
+    localWriteMutex.withLock {
+      val alters = (_alters.value as? APIState.Success)?.data.orEmpty()
+      require(alters.size >= 3) { "Для генерации истории нужны хотя бы три альтера." }
+      val selected = alters.takeLast(3)
+      val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+      val startMs = nowMs - days.toLong() * 24L * 60L * 60L * 1000L
+      val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs)
+      val wrappers = intervals.map { front ->
+        val alter = selected.first { it.id == front.alterID }
+        MyFrontItem(
+          alter = BareAlter(
+            id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color,
+            name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned
+          ),
+          front = front,
+          primary = front.timeEnd == null
+        )
+      }
+      _fronts.value = APIState.Success(wrappers)
+      persistLocalFrontsLocked(wrappers)
+      platformUtilities.updateFrontNotification(
+        wrappers.filter { it.front.timeEnd == null }.map { it.alter.name ?: ("Альтер #" + it.alter.id) },
+        frontChanged = true
+      )
+      intervals.size
+    }
+  }
+
+  override suspend fun debugReloadLocalData(): String = withContext(Dispatchers.IO) {
+    localWriteMutex.withLock {
+      val alters = platformUtilities.readLocalData("octocon-local-alters.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+        ?: emptyList()
+      val tags = platformUtilities.readLocalData("octocon-local-tags.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<List<MyTag>>(it) }.getOrNull() }
+        ?: emptyList()
+      val rawFronts = platformUtilities.readLocalData("octocon-local-fronts.json")
+      val fronts = rawFronts?.let { raw ->
+        runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }.getOrNull()
+      }.orEmpty().map { front ->
+        val alter = alters.firstOrNull { it.id == front.alterID }
+        MyFrontItem(
+          alter = alter?.let { BareAlter(it.id, it.avatarUrl, it.color, it.name, it.pronouns, it.pinned) }
+            ?: BareAlter(front.alterID),
+          front = front,
+          primary = front.timeEnd == null
+        )
+      }
+      _alters.value = APIState.Success(alters)
+      _loadedAlters.value = emptyMap()
+      _tags.value = APIState.Success(tags)
+      _fronts.value = APIState.Success(fronts)
+      "Перечитано с диска: " + alters.size + " альтеров, " + tags.size +
+        " тегов, " + fronts.size + " интервалов фронта."
+    }
+  }
+
 
   override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String) =
     coroutineScope.launch(Dispatchers.IO) {
