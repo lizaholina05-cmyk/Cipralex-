@@ -1,6 +1,10 @@
 package app.octocon
 
 import android.content.Context
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +19,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.edit
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -60,6 +66,10 @@ import javax.crypto.spec.SecretKeySpec
 
 private const val SETTINGS_KEY = "SERIALIZED_SETTINGS"
 private const val ENCRYPTED_PREFS_FILE = "encrypted_prefs.txt"
+private const val FRONT_NOTIFICATION_CHANNEL = "local_front_status"
+private const val FRONT_NOTIFICATION_ID = 4101
+private const val FRONT_CHANGE_NOTIFICATION_ID = 4102
+private const val FRONT_NOTIFICATION_PERMISSION_REQUEST = 4103
 
 private val alphabet = listOf(
   'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M',
@@ -324,6 +334,11 @@ class MainActivity : AppCompatActivity() {
         .launchUrl(this@MainActivity, url.toUri())
     }
 
+    override fun updateFrontNotification(names: List<String>, frontChanged: Boolean) {
+      sharedPreferences.edit { putString("LOCAL_FRONT_NAMES", names.joinToString("\\n")) }
+      renderFrontNotification(names, frontChanged)
+    }
+
     override fun performAdditionalPushNotificationSetup() {
       // No additional setup needed on Android
     }
@@ -346,6 +361,66 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
+  private fun createFrontNotificationChannel() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channel = NotificationChannel(
+        FRONT_NOTIFICATION_CHANNEL,
+        "Фронт",
+        NotificationManager.IMPORTANCE_LOW
+      ).apply {
+        description = "Текущий состав фронта"
+        setShowBadge(false)
+      }
+      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+  }
+
+  private fun refreshFrontNotification() {
+    val names = sharedPreferences.getString("LOCAL_FRONT_NAMES", null)
+      ?.split("\\n")?.filter { it.isNotBlank() }.orEmpty()
+    renderFrontNotification(names, frontChanged = false)
+  }
+
+  private fun renderFrontNotification(names: List<String>, frontChanged: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+
+    val currentFront = if (names.isEmpty()) "Никто во фронте" else "Сейчас во фронте: ${names.joinToString(", ")}"
+    val ongoing = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_name)
+      .setContentTitle("Plural Tracker")
+      .setContentText(currentFront)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(currentFront))
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .build()
+
+    try {
+      NotificationManagerCompat.from(this).notify(FRONT_NOTIFICATION_ID, ongoing)
+      if (frontChanged) {
+        val changeText = "Фронт изменён: ${if (names.isEmpty()) "никого нет" else names.joinToString(", ")}"
+        val change = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
+          .setSmallIcon(R.drawable.ic_stat_name)
+          .setContentTitle("Plural Tracker")
+          .setContentText(changeText)
+          .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+          .setAutoCancel(true)
+          .setOnlyAlertOnce(true)
+          .build()
+        NotificationManagerCompat.from(this).notify(FRONT_CHANGE_NOTIFICATION_ID, change)
+      }
+    } catch (_: SecurityException) {
+      // Notification permission can be denied; local front tracking continues normally.
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    refreshFrontNotification()
+  }
+
   @OptIn(DelicateCoroutinesApi::class)
   override fun onCreate(savedInstanceState: Bundle?) {
     context = this@MainActivity
@@ -354,6 +429,14 @@ class MainActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState)
 
     WindowCompat.setDecorFitsSystemWindows(window, false)
+
+    createFrontNotificationChannel()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), FRONT_NOTIFICATION_PERMISSION_REQUEST)
+    }
+    refreshFrontNotification()
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       setRecentsScreenshotEnabled(false)
