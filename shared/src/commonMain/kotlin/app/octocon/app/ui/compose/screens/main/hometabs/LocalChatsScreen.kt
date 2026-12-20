@@ -97,6 +97,15 @@ fun LocalChatsScreen(
   var debouncedDirectSearch by remember { mutableStateOf("") }
   var debouncedGroupSearch by remember { mutableStateOf("") }
   var chatMenuExpanded by remember { mutableStateOf(false) }
+  var renameTarget by remember { mutableStateOf<ChatEntity?>(null) }
+  var renameDraft by remember { mutableStateOf("") }
+  var deleteTarget by remember { mutableStateOf<ChatEntity?>(null) }
+  var actionChat by remember { mutableStateOf<ChatEntity?>(null) }
+  var participantsTarget by remember { mutableStateOf<ChatEntity?>(null) }
+  var editParticipantIds by remember { mutableStateOf(setOf<Int>()) }
+  var participantSearch by remember { mutableStateOf("") }
+  var debouncedParticipantSearch by remember { mutableStateOf("") }
+  var participantError by remember { mutableStateOf<String?>(null) }
 
   val chatAvatarPicker = rememberFilePickerLauncher(
     type = FileKitType.Image,
@@ -158,7 +167,7 @@ fun LocalChatsScreen(
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
   LaunchedEffect(senderSearch) { delay(180); debouncedSenderSearch = senderSearch }
   LaunchedEffect(directSearch) { delay(180); debouncedDirectSearch = directSearch }
-  LaunchedEffect(groupSearch) { delay(180); debouncedGroupSearch = groupSearch }
+  LaunchedEffect(groupSearch) { delay(180); debouncedGroupSearch = groupSearch }\n  LaunchedEffect(participantSearch) { delay(180); debouncedParticipantSearch = participantSearch }
   LaunchedEffect(alters) {
     if (senderId == 0) senderId = alters.firstOrNull()?.id ?: 0
   }
@@ -184,19 +193,22 @@ fun LocalChatsScreen(
         val visibleChats = chats.filter { chat ->
           chatTitle(chat).contains(debouncedQuery, true) ||
             messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
-        }.sortedWith(compareByDescending<ChatEntity> { it.type == ChatType.GENERAL || it.isPinned }
+        }.sortedWith(compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
           .thenByDescending { it.lastMessageAt })
         LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
           items(visibleChats, key = { it.id }) { chat ->
             val last = messages.lastOrNull { it.chatId == chat.id }
             val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
             Surface(
-              modifier = Modifier.fillMaxWidth().clickable {
-                active = chat
-                onChatOpenChanged(true)
-                senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
-                scope.launch { store.markOpened(chat.id) }
-              },
+              modifier = Modifier.fillMaxWidth().combinedClickable(
+                onClick = {
+                  active = chat
+                  onChatOpenChanged(true)
+                  senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+                  scope.launch { store.markOpened(chat.id) }
+                },
+                onLongClick = { actionChat = chat }
+              ),
               color = MaterialTheme.colorScheme.surface
             ) {
               Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -205,7 +217,7 @@ fun LocalChatsScreen(
                 Column(Modifier.weight(1f)) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (chat.type == ChatType.GENERAL || chat.isPinned) {
+                    if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
                       Spacer(Modifier.width(5.dp))
                       Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     }
@@ -267,6 +279,28 @@ fun LocalChatsScreen(
                     text = { Text("Изменить аватар") },
                     onClick = { chatMenuExpanded = false; chatAvatarPicker.launch() }
                   )
+                  DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
+                    chatMenuExpanded = false; renameTarget = chat; renameDraft = chat.title
+                  })
+                  if (chat.type == ChatType.GROUP) {
+                    DropdownMenuItem(text = { Text("Участники группы") }, onClick = {
+                      chatMenuExpanded = false
+                      participantsTarget = chat
+                      editParticipantIds = chat.participantIds.toSet()
+                      participantSearch = ""
+                      participantError = null
+                    })
+                  }
+                  if (chat.type != ChatType.GENERAL) {
+                    DropdownMenuItem(text = { Text(if (chat.userPinned) "Открепить" else "Закрепить") }, onClick = {
+                      chatMenuExpanded = false
+                      scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
+                    })
+                  }
+                  DropdownMenuItem(text = { Text(if (chat.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат") },
+                    leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
+                      chatMenuExpanded = false; deleteTarget = chat
+                    })
                   if (chat.avatarUri != null) {
                     DropdownMenuItem(
                       text = { Text("Удалить аватар") },
@@ -633,6 +667,94 @@ fun LocalChatsScreen(
       }) { Text(if (groupCreating) "Создание…" else "Создать") } },
       dismissButton = { TextButton(onClick = { groupDialog = false }) { Text("Отмена") } }
     )
+  }
+
+  renameTarget?.let { target ->
+    AlertDialog(
+      onDismissRequest = { renameTarget = null },
+      title = { Text("Переименовать чат") },
+      text = { OutlinedTextField(renameDraft, { renameDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название") }) },
+      confirmButton = { TextButton(enabled = renameDraft.isNotBlank(), onClick = {
+        scope.launch { runCatching { store.renameChat(target.id, renameDraft) }.onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") } }
+        renameTarget = null
+      }) { Text("Сохранить") } },
+      dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Отмена") } }
+    )
+  }
+
+  deleteTarget?.let { target ->
+    val clearOnly = target.type == ChatType.GENERAL
+    AlertDialog(
+      onDismissRequest = { deleteTarget = null },
+      title = { Text(if (clearOnly) "Очистить историю?" else "Удалить чат?") },
+      text = { Text(if (clearOnly) "Все сообщения и вложения общего чата будут удалены. Сам чат и его аватар останутся." else "Чат, сообщения, аватар и локальные вложения будут удалены без возможности восстановления.") },
+      confirmButton = { TextButton(onClick = {
+        scope.launch {
+          runCatching { store.deleteChat(target.id, clearOnly) }
+            .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат") }
+          if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
+        }
+        deleteTarget = null
+      }) { Text(if (clearOnly) "Очистить" else "Удалить", color = MaterialTheme.colorScheme.error) } },
+      dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } }
+    )
+  }
+
+  actionChat?.let { target ->
+    AlertDialog(
+      onDismissRequest = { actionChat = null },
+      title = { Text(chatTitle(target)) },
+      text = { Column {
+        TextButton(onClick = { actionChat = null; renameTarget = target; renameDraft = target.title }) { Text("Переименовать") }
+        if (target.type != ChatType.GENERAL) TextButton(onClick = {
+          actionChat = null; scope.launch { store.setUserPinned(target.id, !target.userPinned) }
+        }) { Text(if (target.userPinned) "Открепить" else "Закрепить") }
+        TextButton(onClick = { actionChat = null; deleteTarget = target }) {
+          Text(if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат", color = MaterialTheme.colorScheme.error)
+        }
+      } },
+      confirmButton = { TextButton(onClick = { actionChat = null }) { Text("Закрыть") } }
+    )
+  }
+
+  participantsTarget?.let { target ->
+    val filtered = alters.filter { (it.name ?: "").contains(debouncedParticipantSearch, true) ||
+      (it.pronouns ?: "").contains(debouncedParticipantSearch, true) }
+    ModalBottomSheet(onDismissRequest = { participantsTarget = null }) {
+      Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+        Text("Участники группы", style = MaterialTheme.typography.titleLarge)
+        Text("Выбрано: ${editParticipantIds.size} · минимум 2", style = MaterialTheme.typography.labelMedium)
+        OutlinedTextField(participantSearch, { participantSearch = it }, Modifier.fillMaxWidth(),
+          placeholder = { Text("Поиск по 3200+ альтерам") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+        participantError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+          items(filtered, key = { it.id }) { alter ->
+            ListItem(
+              headlineContent = { Text(alter.name ?: "Без имени") },
+              supportingContent = { Text(alter.pronouns.orEmpty()) },
+              leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
+              trailingContent = { Checkbox(alter.id in editParticipantIds, { checked ->
+                editParticipantIds = if (checked) editParticipantIds + alter.id else editParticipantIds - alter.id
+                participantError = null
+              }) }
+            )
+          }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+          TextButton(onClick = { participantsTarget = null }) { Text("Отмена") }
+          Button(enabled = editParticipantIds.size >= 2, onClick = {
+            val validIds = alters.map { it.id }.toSet()
+            val ids = editParticipantIds.filter { it in validIds }.distinct()
+            if (ids.size < 2) participantError = "В группе должно остаться минимум два доступных участника."
+            else scope.launch {
+              runCatching { store.updateGroupParticipants(target.id, ids) }
+                .onSuccess { if (senderId !in ids) senderId = ids.first(); participantsTarget = null }
+                .onFailure { participantError = it.message ?: "Не удалось сохранить участников." }
+            }
+          }) { Text("Сохранить") }
+        }
+      }
+    }
   }
 
   editing?.let { message ->
