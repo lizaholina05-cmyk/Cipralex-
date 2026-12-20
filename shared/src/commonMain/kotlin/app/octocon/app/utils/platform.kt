@@ -147,6 +147,18 @@ interface CommonPlatformUtilities {
   fun debugDeleteChatAvatarBackup() = Unit
   fun readCrashLog(): String? = readLocalData("crash_log.txt")
   fun clearCrashLog() = writeLocalData("crash_log.txt", "")
+  fun readPerfLog(): String? = readLocalData("perf_log.txt")
+  fun clearPerfLog() = writeLocalData("perf_log.txt", "")
+  fun appendPerfLog(entry: String) {
+    writeLocalData("perf_log.txt", (readPerfLog().orEmpty() + "\n" + entry).takeLast(512 * 1024))
+  }
+  fun startDebugFrameMetrics(label: String): Boolean = false
+  fun stopDebugFrameMetrics(): String = "FrameMetrics недоступен на этой платформе."
+  fun debugBuildInfo(): String = "Версия/commit недоступны на этой платформе."
+  fun debugStorageReport(): String = "Размеры filesDir недоступны на этой платформе."
+  fun debugRoundTripBackup(): String = "Изолированный backup доступен только на Android."
+  fun sendDebugNotification(): Boolean = false
+  fun simulateDebugCrash() = Unit
 
   fun exitApplication(exitApplicationType: ExitApplicationType)
 

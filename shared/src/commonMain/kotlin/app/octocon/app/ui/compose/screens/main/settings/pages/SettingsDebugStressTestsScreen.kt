@@ -290,6 +290,12 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           appendLine("Размер chat_messages.json: $jsonSize символов")
           append(detail)
         }
+        if (action in setOf("alters", "fronts", "bulk", "single", "chatmedia", "chatavatars")) {
+          component.platformUtilities.appendPerfLog(
+            "Стресс-тест " + action + ": " + elapsed.inWholeMilliseconds + " мс; " +
+              "сообщений=" + countMessages + "; чатов=" + countChats + "\n" + detail
+          )
+        }
       } catch (cancel: CancellationException) {
         report = "Операция отменена."
         throw cancel

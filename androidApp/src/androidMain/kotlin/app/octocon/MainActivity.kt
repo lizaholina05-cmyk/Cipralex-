@@ -12,6 +12,10 @@ import android.os.Bundle
 import android.util.Base64
 import android.util.Log
 import android.view.WindowManager
+import android.view.FrameMetrics
+import android.view.Window
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -302,8 +306,140 @@ class MainActivity : AppCompatActivity() {
       if (root.listFiles().isNullOrEmpty()) root.delete()
     }
 
+    private val debugFrameLock = Any()
+    private val debugFrameDurations = mutableListOf<Long>()
+    private var debugFrameListener: Window.OnFrameMetricsAvailableListener? = null
+    private var debugFrameLabel = ""
+
+    override fun startDebugFrameMetrics(label: String): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+      synchronized(debugFrameLock) {
+        if (debugFrameListener != null) return false
+        debugFrameDurations.clear()
+        debugFrameLabel = label
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+          synchronized(debugFrameLock) {
+            debugFrameDurations.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION))
+          }
+        }
+        debugFrameListener = listener
+        window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper()))
+      }
+      return true
+    }
+
+    override fun stopDebugFrameMetrics(): String {
+      val listener = synchronized(debugFrameLock) {
+        val current = debugFrameListener
+        debugFrameListener = null
+        current
+      } ?: return "Замер FPS не запущен."
+      window.removeOnFrameMetricsAvailableListener(listener)
+      val snapshot = synchronized(debugFrameLock) {
+        debugFrameLabel to debugFrameDurations.toList().also { debugFrameDurations.clear() }
+      }
+      val samples = snapshot.second
+      if (samples.isEmpty()) return "Замер «" + snapshot.first + "»: кадров не зарегистрировано."
+      val sorted = samples.sorted()
+      val average = samples.average() / 1_000_000.0
+      val maximum = sorted.last() / 1_000_000.0
+      val p95 = sorted[((sorted.size * 0.95).toInt()).coerceIn(0, sorted.lastIndex)] / 1_000_000.0
+      val slow = samples.count { it > 16_600_000L }
+      val severe = samples.count { it > 33_000_000L }
+      val fps = if (average > 0) 1000.0 / average else 0.0
+      val report = "Профиль: " + snapshot.first +
+        "\nКадров: " + samples.size +
+        "\nСредний кадр: " + String.format(java.util.Locale.US, "%.2f мс (≈ %.1f FPS)", average, fps) +
+        "\nМаксимальный кадр: " + String.format(java.util.Locale.US, "%.2f мс", maximum) +
+        "\nP95: " + String.format(java.util.Locale.US, "%.2f мс", p95) +
+        "\nМедленные >16,6 мс: " + slow + " (" + (slow * 100.0 / samples.size).toInt() + "%)" +
+        "\nОчень медленные >33 мс: " + severe
+      filesDir.resolve("perf_log.txt").appendText("\n[" + snapshot.first + "] " + java.time.Instant.now() + "\n" + report + "\n")
+      Log.i("CipraconPerf", report)
+      return report
+    }
+
+    override fun debugBuildInfo(): String {
+      val info = packageManager.getPackageInfo(packageName, 0)
+      val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+      return "versionName=" + (info.versionName ?: "unknown") + "; versionCode=" + code + "; commit=unknown"
+    }
+
+    override fun debugStorageReport(): String {
+      return listOf("avatars", "avatars_small", "chat_media", "chat_avatars").joinToString("\n") { name ->
+        val files = filesDir.resolve(name).walkTopDown().filter { it.isFile }.toList()
+        val bytes = files.sumOf { it.length() }
+        name + ": " + files.size + " файлов, " +
+          String.format(java.util.Locale.US, "%.2f КБ (%.2f МБ)", bytes / 1024.0, bytes / (1024.0 * 1024.0))
+      }
+    }
+
+    override fun debugRoundTripBackup(): String {
+      val root = filesDir.resolve("debug_backups")
+      check(root.mkdirs() || root.isDirectory)
+      val snapshot = root.resolve("round_trip_" + System.currentTimeMillis())
+      val restored = snapshot.resolve("restored_copy")
+      check(snapshot.mkdirs())
+      val rootPath = root.canonicalPath + java.io.File.separator
+      val sourceFiles = filesDir.walkTopDown().filter {
+        it.isFile && !it.canonicalPath.startsWith(rootPath)
+      }.toList()
+      sourceFiles.forEach { source ->
+        val destination = snapshot.resolve(source.relativeTo(filesDir).path)
+        destination.parentFile?.mkdirs()
+        source.copyTo(destination, overwrite = true)
+      }
+      val snapshotFiles = snapshot.walkTopDown().filter {
+        it.isFile && !it.canonicalPath.startsWith(restored.canonicalPath + java.io.File.separator)
+      }.toList()
+      snapshotFiles.forEach { source ->
+        val destination = restored.resolve(source.relativeTo(snapshot).path)
+        destination.parentFile?.mkdirs()
+        source.copyTo(destination, overwrite = true)
+      }
+      val original = sourceFiles.associateBy { it.relativeTo(filesDir).path }
+      val copy = restored.walkTopDown().filter { it.isFile }
+        .associateBy { it.relativeTo(restored).path }
+      val mismatches = original.keys.union(copy.keys).filter { path ->
+        val first = original[path]
+        val second = copy[path]
+        first == null || second == null || !first.readBytes().contentEquals(second.readBytes())
+      }
+      return "Изолированный backup round-trip: " + (if (mismatches.isEmpty()) "PASS" else "FAIL") +
+        "\nФайлов скопировано: " + sourceFiles.size +
+        "\nФайлов восстановлено в отдельную копию: " + copy.size +
+        "\nРасхождений: " + mismatches.size +
+        (if (mismatches.isEmpty()) "" else "\n" + mismatches.take(20).joinToString("\n")) +
+        "\nИсходные пользовательские файлы не удалялись и не перезаписывались.\nПапка: " + snapshot.relativeTo(filesDir)
+    }
+
+    override fun sendDebugNotification(): Boolean {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+      ) return false
+      return runCatching {
+        val notification = NotificationCompat.Builder(this@MainActivity, FRONT_NOTIFICATION_CHANNEL)
+          .setSmallIcon(R.drawable.ic_stat_name)
+          .setContentTitle("Cipracon")
+          .setContentText("Фронт: тест")
+          .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+          .setAutoCancel(true)
+          .build()
+        NotificationManagerCompat.from(this@MainActivity).notify(4103, notification)
+        true
+      }.getOrDefault(false)
+    }
+
+    override fun simulateDebugCrash() {
+      Handler(Looper.getMainLooper()).post {
+        throw IllegalStateException("Cipracon debug crash simulation")
+      }
+    }
+
     override fun readLocalData(fileName: String): String? =
       runCatching { context.filesDir.resolve(fileName).takeIf { it.isFile }?.readText() }.getOrNull()
+    override fun readPerfLog(): String? = readLocalData("perf_log.txt")
+    override fun clearPerfLog() = writeLocalData("perf_log.txt", "")
 
     override fun writeLocalData(fileName: String, contents: String) {
       context.filesDir.resolve(fileName).apply { parentFile?.mkdirs() }.writeText(contents)

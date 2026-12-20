@@ -2023,7 +2023,6 @@ internal class ApiInterfaceImpl(
       members.forEach { item ->
         val obj = item.jsonObject
         val pkId = text(obj, "id") ?: return@forEach
-        if ("member:$pkId" in imported) return@forEach
         val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
         val rawColor = text(obj, "color")
         val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
@@ -2044,7 +2043,6 @@ internal class ApiInterfaceImpl(
       groups.forEach { item ->
         val obj = item.jsonObject
         val pkId = text(obj, "id") ?: return@forEach
-        if ("group:$pkId" in imported) return@forEach
         val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
         val now = kotlin.time.Clock.System.now()
         val groupMembers = list(obj, "members").mapNotNull { it.jsonPrimitive.contentOrNull?.let(memberMap::get) }
@@ -2068,7 +2066,6 @@ internal class ApiInterfaceImpl(
         Triple(pkId, instant, ids)
       }.sortedBy { it.second }
       switchData.forEachIndexed { index, entry ->
-        if ("switch:${entry.first}" in imported) return@forEachIndexed
         val end = switchData.getOrNull(index + 1)?.second
         entry.third.forEachIndexed memberLoop@{ memberIndex, pkId ->
           val alterId = memberMap[pkId] ?: return@memberLoop
