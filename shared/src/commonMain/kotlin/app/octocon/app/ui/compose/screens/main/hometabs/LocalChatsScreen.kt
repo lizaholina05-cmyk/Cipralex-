@@ -2,6 +2,7 @@ package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -25,8 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ import app.octocon.app.utils.PlatformUtilities
 import app.octocon.app.utils.directlyCompressImage
 import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.loadLocalChatMediaImage
+import app.octocon.app.utils.LocalChatAnimatedMedia
 import app.octocon.app.utils.saveLocalChatMedia
 import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
@@ -204,6 +206,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
     val sender = alters.firstOrNull { it.id == validSenderId }
     val visibleMessages = messages.filter { it.chatId == chat.id &&
       (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
+    val visibleMessageGroups = remember(visibleMessages) { groupLocalChatMessages(visibleMessages) }
     Scaffold(
       modifier = Modifier.fillMaxSize().then(
         if (LocalNavigationType.current == NavigationType.BOTTOM_BAR) Modifier.padding(bottom = 80.dp)
@@ -337,50 +340,83 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-          items(visibleMessages, key = { it.id }) { message ->
+          items(visibleMessageGroups, key = { it.messages.first().id }) { group ->
+            val message = group.messages.first()
+            val mediaMessages = group.messages.filter { it.mediaUri != null }
+            val hasMedia = mediaMessages.isNotEmpty()
             val own = message.senderAlterId == validSenderId
+            val bubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp,
+              bottomStart = if (own) 18.dp else 5.dp, bottomEnd = if (own) 5.dp else 18.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
               verticalAlignment = Alignment.Bottom) {
               AlterChatAvatar(
                 alters.firstOrNull { it.id == message.senderAlterId },
                 Modifier.requiredSize(32.dp).aspectRatio(1f).clip(MaterialTheme.shapes.medium)
               )
-              Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 5.dp).combinedClickable(
-                onClick = { reply = message.id },
-                onLongClick = { editing = message; editDraft = message.text }
-              )) {
+              Column(
+                Modifier.widthIn(max = 380.dp)
+                  .then(if (hasMedia) Modifier.fillMaxWidth(.88f) else Modifier)
+                  .padding(horizontal = 5.dp)
+                  .combinedClickable(
+                    onClick = { reply = message.id },
+                    onLongClick = { editing = message; editDraft = message.text }
+                  )
+              ) {
                 Text(message.senderName, style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 Surface(
-                  shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp,
-                    bottomStart = if (own) 18.dp else 5.dp, bottomEnd = if (own) 5.dp else 18.dp),
+                  modifier = Modifier.fillMaxWidth().border(.7.dp, MaterialTheme.colorScheme.outlineVariant, bubbleShape),
+                  shape = bubbleShape,
                   color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
-                  Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                  Column(Modifier.fillMaxWidth()) {
                     message.replyToId?.let { id ->
                       val parent = messages.firstOrNull { it.id == id }
                       Text("↳ ${parent?.senderName ?: "Ответ"}: ${parent?.text.orEmpty()}",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                      Spacer(Modifier.height(4.dp))
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
                     }
-                    if (message.mediaUri != null) {
+                    if (mediaMessages.size == 1) {
+                      val media = mediaMessages.first()
                       ChatMediaPreview(
-                        message.mediaUri,
-                        Modifier.widthIn(max = 260.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp))
-                          .clickable { viewingMedia = message.mediaUri },
-                        480
+                        media.mediaUri!!,
+                        Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(16.dp))
+                          .clickable { viewingMedia = media.mediaUri },
+                        1280
                       )
-                      if (message.text.isNotBlank()) Spacer(Modifier.height(5.dp))
+                    } else if (mediaMessages.size > 1) {
+                      Column(Modifier.fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        mediaMessages.chunked(2).forEach { pair ->
+                          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            pair.forEach { media ->
+                              Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                                .clickable { viewingMedia = media.mediaUri }) {
+                                ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop)
+                              }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                          }
+                        }
+                      }
                     }
-                    if (message.text.isNotBlank()) Text(message.text, style = MaterialTheme.typography.bodyLarge)
-                    Text(clock(message.createdAt) + if (message.editedAt != null) " · изменено" else "",
+                    mediaMessages.forEach { media ->
+                      if (media.text.isNotBlank()) {
+                        Text(media.text, style = MaterialTheme.typography.bodyLarge,
+                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                      }
+                    }
+                    if (!hasMedia) {
+                      if (message.text.isNotBlank()) Text(message.text, style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+                    }
+                    val lastMessage = group.messages.last()
+                    Text(clock(lastMessage.createdAt) + if (lastMessage.editedAt != null) " · изменено" else "",
                       style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.align(Alignment.End).padding(top = 3.dp))
+                      modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 5.dp))
                   }
                 }
               }
-
             }
           }
         }
@@ -610,6 +646,31 @@ private fun clock(ms: Long): String {
 }
 
 
+private data class LocalChatMessageGroup(val messages: List<MessageEntity>)
+
+private fun groupLocalChatMessages(messages: List<MessageEntity>): List<LocalChatMessageGroup> {
+  val groups = mutableListOf<LocalChatMessageGroup>()
+  var index = 0
+  while (index < messages.size) {
+    val first = messages[index]
+    val grouped = mutableListOf(first)
+    if (first.mediaUri != null) {
+      var next = index + 1
+      while (next < messages.size && grouped.size < 4) {
+        val candidate = messages[next]
+        if (candidate.mediaUri == null || candidate.senderAlterId != first.senderAlterId) break
+        grouped += candidate
+        next++
+      }
+      index = next
+    } else {
+      index++
+    }
+    groups += LocalChatMessageGroup(grouped)
+  }
+  return groups
+}
+
 @Composable
 private fun ChatMediaPreview(
   uri: String,
@@ -617,14 +678,22 @@ private fun ChatMediaPreview(
   maxSide: Int = 480,
   contentScale: ContentScale = ContentScale.Fit
 ) {
-  val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
-    value = loadLocalChatMediaImage(uri, maxSide)
-  }
-  if (bitmap != null) {
-    Image(bitmap!!, contentDescription = "Изображение в сообщении", modifier = modifier, contentScale = contentScale)
+  val animated = uri.endsWith(".gif", true) || uri.endsWith(".webp", true)
+  if (animated) {
+    LocalChatAnimatedMedia(uri, modifier, contentScale)
   } else {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-      Text("Изображение недоступно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
+      value = loadLocalChatMediaImage(uri, maxSide)
+    }
+    if (bitmap != null) {
+      val ratio = bitmap!!.width.toFloat() / bitmap!!.height.toFloat()
+      Image(bitmap!!, contentDescription = "Изображение в сообщении",
+        modifier = modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = 460.dp),
+        contentScale = contentScale)
+    } else {
+      Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        Text("Изображение недоступно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
     }
   }
 }

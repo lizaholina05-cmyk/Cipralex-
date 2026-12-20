@@ -2,10 +2,20 @@ package app.octocon.app.utils
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.widget.ImageView
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.aspectRatio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -160,9 +170,10 @@ actual suspend fun saveLocalChatMedia(file: PlatformFile, platformUtilities: Pla
     val mime = context.contentResolver.getType(sourceUri).orEmpty().lowercase()
     val sourceName = sourceUri.lastPathSegment.orEmpty().lowercase()
     val isGif = mime == "image/gif" || sourceName.endsWith(".gif")
+    val isWebp = mime == "image/webp" || sourceName.endsWith(".webp")
     val directory = File(context.filesDir, "chat_media").apply { check(mkdirs() || isDirectory) }
     val id = generateUUID().replace(Regex("[^A-Za-z0-9_-]"), "")
-    val destination = File(directory, "msg_${id}.${if (isGif) "gif" else "jpg"}")
+    val destination = File(directory, "msg_${id}.${when { isGif -> "gif"; isWebp -> "webp"; else -> "jpg" }}")
     val temporary = File(directory, destination.name + ".tmp")
     val sourceTemp = File(directory, ".${id}.source")
     try {
@@ -180,7 +191,7 @@ actual suspend fun saveLocalChatMedia(file: PlatformFile, platformUtilities: Pla
           }
         }
       }
-      if (isGif) {
+      if (isGif || isWebp) {
         sourceTemp.copyTo(temporary, overwrite = true)
       } else {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -212,10 +223,83 @@ actual suspend fun saveLocalChatMedia(file: PlatformFile, platformUtilities: Pla
         }
       }
       check(temporary.renameTo(destination)) { "Не удалось сохранить изображение" }
-      LocalChatMedia("file://${destination.absolutePath}", if (isGif) "GIF" else "IMAGE")
+      LocalChatMedia("file://${destination.absolutePath}", when { isGif -> "GIF"; isWebp -> "WEBP"; else -> "IMAGE" })
     } finally {
       sourceTemp.delete()
       temporary.delete()
     }
   }.getOrNull()
+}
+
+
+@Composable
+actual fun LocalChatAnimatedMedia(
+  uri: String,
+  modifier: androidx.compose.ui.Modifier,
+  contentScale: androidx.compose.ui.layout.ContentScale
+) {
+  val drawable by produceState<Drawable?>(null, uri) {
+    value = withContext(Dispatchers.IO) {
+      runCatching {
+        val path = Uri.parse(uri).path ?: return@runCatching null
+        val file = File(path)
+        if (!file.isFile || file.length() <= 0L || file.length() > 80L * 1024L * 1024L) return@runCatching null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val width = info.size.width
+            val height = info.size.height
+            val scale = minOf(1f, 1280f / maxOf(width, height))
+            if (scale < 1f) decoder.setTargetSize(
+              (width * scale).toInt().coerceAtLeast(1),
+              (height * scale).toInt().coerceAtLeast(1)
+            )
+          }
+        } else {
+          BitmapFactory.decodeFile(file.absolutePath)?.let { bitmap ->
+            android.graphics.drawable.BitmapDrawable(null, bitmap)
+          }
+        }
+      }.getOrNull()
+    }
+  }
+  val currentDrawable = drawable
+  val scaleType = if (contentScale == androidx.compose.ui.layout.ContentScale.Crop) {
+    ImageView.ScaleType.CENTER_CROP
+  } else ImageView.ScaleType.FIT_CENTER
+  DisposableEffect(currentDrawable) {
+    onDispose { (currentDrawable as? AnimatedImageDrawable)?.stop() }
+  }
+  if (currentDrawable != null) {
+    AndroidView(
+      modifier = modifier.aspectRatio(
+        (currentDrawable.intrinsicWidth.toFloat() / currentDrawable.intrinsicHeight.coerceAtLeast(1)).coerceIn(.35f, 3f)
+      ),
+      factory = { context ->
+        ImageView(context).apply {
+          this.scaleType = scaleType
+          setImageDrawable(currentDrawable)
+          (currentDrawable as? AnimatedImageDrawable)?.start()
+        }
+      },
+      update = { view ->
+        view.scaleType = scaleType
+        if (view.drawable !== currentDrawable) view.setImageDrawable(currentDrawable)
+        (currentDrawable as? AnimatedImageDrawable)?.start()
+      },
+      onRelease = { view ->
+        (view.drawable as? AnimatedImageDrawable)?.stop()
+        view.setImageDrawable(null)
+      }
+    )
+  } else {
+    val bitmap by produceState<ImageBitmap?>(null, uri) {
+      value = loadLocalChatMediaImage(uri, 1280)
+    }
+    val loadedBitmap = bitmap
+    if (loadedBitmap != null) {
+      androidx.compose.foundation.Image(
+        loadedBitmap, null, modifier.aspectRatio(loadedBitmap.width.toFloat() / loadedBitmap.height), contentScale = contentScale
+      )
+    }
+  }
 }
