@@ -534,15 +534,19 @@ class MainActivity : AppCompatActivity() {
       }
       var sample = 1
       while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
-      val source = contentResolver.openInputStream(sourceUri)?.use { input ->
-        android.graphics.BitmapFactory.decodeStream(
-          input, null,
-          android.graphics.BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-          }
-        )
-      } ?: throw java.io.FileNotFoundException("Не удалось повторно открыть URI: $uri")
+      val source = try {
+        contentResolver.openInputStream(sourceUri)?.use { input ->
+          android.graphics.BitmapFactory.decodeStream(
+            input, null,
+            android.graphics.BitmapFactory.Options().apply {
+              inSampleSize = sample
+              inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+          )
+        } ?: throw java.io.FileNotFoundException("Не удалось повторно открыть URI: $uri")
+      } catch (oom: OutOfMemoryError) {
+        throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
+      }
       try {
         val side = minOf(source.width, source.height)
         val square = android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
