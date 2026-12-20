@@ -278,55 +278,33 @@ internal class ApiInterfaceImpl(
   private val _encryptionIsInitializing: MutableStateFlow<Boolean> = MutableStateFlow(false)
   override val encryptionIsInitializing: StateFlow<Boolean> = _encryptionIsInitializing
 
-  @OptIn(ExperimentalEncodingApi::class)
   override fun loadClient(initialToken: String, settingsInterface: SettingsInterface) =
     coroutineScope.launch {
-      platformLog("Loading client")
-      val parts = initialToken.split(".")
-      val payload = globalSerializer.decodeFromString<JsonObject>(
-        Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(parts[1])
-          .decodeToString()
-      )
-      val userID = payload["sub"]!!.jsonPrimitive.content
-
-      token.value = initialToken
-      try {
-        withContext(ioDispatcher) {
-          if (!_initComplete.value) {
-            socketSession =
-              connectToPhoenixChannel(
-                token.value,
-                userID,
-                _eventFlow,
-                _errorFlow,
-                coroutineScope
-              ) { json ->
-                if (!_initComplete.value) {
-                  println(json)
-                  val response = globalSerializer.decodeFromString<SocketInitResponse>(json)
-
-                  _systemMe.tryEmit(APIState.Success(response.system))
-                  if(response.batched) return@connectToPhoenixChannel
-
-                  _alters.tryEmit(APIState.Success(response.alters!!))
-                  _tags.tryEmit(APIState.Success(response.tags!!.sortedLocaleAware { it.name }))
-                  _fronts.tryEmit(APIState.Success(response.fronts!!))
-
-                  if(settingsInterface.data.value.isSinglet) {
-                    reloadFriends(false)
-                    reloadFriendRequests(false)
-                  }
-
-                  _initComplete.tryEmit(true)
-                }
-              }
-
-            eventFlow.onEach { message ->
-              handleChannelMessage(message, settingsInterface)
-            }.launchIn(coroutineScope)
-          }
-        }
-      } catch (_: Exception) {
+      // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
+      token.value = ""
+      if (!_initComplete.value) {
+        _systemMe.tryEmit(
+          APIState.Success(
+            MySystem(
+              autoproxyMode = "off",
+              id = "local-guest",
+              lifetimeAlterCount = 0,
+              showSystemTag = false,
+              fields = emptyList(),
+              encryptionInitialized = false
+            )
+          )
+        )
+        _alters.tryEmit(APIState.Success(emptyList()))
+        _loadedAlters.tryEmit(emptyMap())
+        _tags.tryEmit(APIState.Success(emptyList()))
+        _globalJournals.tryEmit(APIState.Success(emptyList()))
+        _alterJournals.tryEmit(emptyMap())
+        _polls.tryEmit(APIState.Success(emptyList()))
+        _fronts.tryEmit(APIState.Success(emptyList()))
+        _friends.tryEmit(APIState.Success(emptyList()))
+        _friendRequests.tryEmit(APIState.Success(FriendRequests()))
+        _initComplete.tryEmit(true)
       }
     }
 
