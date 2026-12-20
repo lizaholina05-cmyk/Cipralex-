@@ -253,20 +253,23 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-              FilledTonalButton(
-                onClick = { senderSheet = true },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(24.dp)
+              Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center
               ) {
-                AlterChatAvatar(sender, Modifier.size(25.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Пишет: ${sender?.name ?: "вы"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(" ▾")
+                Surface(
+                  modifier = Modifier.size(32.dp).clip(RoundedCornerShape(17.dp)).clickable { senderSheet = true },
+                  color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                  if (sender != null) {
+                    AlterChatAvatar(sender, Modifier.fillMaxSize())
+                  }
+                }
               }
               Spacer(Modifier.width(8.dp))
               OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                 placeholder = { Text("Сообщение") },
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4
@@ -286,7 +289,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                   } else if (current == null) senderSheet = true
                 },
                 enabled = draft.isNotBlank() && sender != null,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(40.dp)
               ) { Icon(Icons.AutoMirrored.Rounded.Send, "Отправить") }
             }
           }
