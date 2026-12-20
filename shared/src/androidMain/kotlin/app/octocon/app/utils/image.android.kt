@@ -101,7 +101,7 @@ private object LocalAvatarBitmapCache {
       runCatching { File(File(context.cacheDir, "avatars_small"), "$cacheKey.webp").delete() }
     }
     synchronized(memory) {
-      memory.snapshot().keys.filter { it.startsWith("\${canonicalPath}:") }.forEach { memory.remove(it) }
+      memory.snapshot().keys.filter { it.startsWith("${canonicalPath}:") }.forEach { memory.remove(it) }
     }
   }
 
@@ -111,7 +111,7 @@ private object LocalAvatarBitmapCache {
       ?.takeIf { it.isNotBlank() } ?: return@withContext null
     val source = File(sourcePath)
     if (!source.isFile) return@withContext null
-    val key = "\${source.absolutePath}:\${source.length()}:\${source.lastModified()}:$url"
+    val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}:$url"
     val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
     val canonicalPath = runCatching { source.canonicalPath }.getOrDefault(source.absolutePath)
     val cacheKey = MessageDigest.getInstance("SHA-256").digest(canonicalPath.toByteArray()).joinToString("") { "%02x".format(it) }
