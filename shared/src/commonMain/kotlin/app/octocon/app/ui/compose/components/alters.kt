@@ -86,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.VectorPainter
@@ -222,7 +223,7 @@ private fun InnerAlterCard(
 
   val innerImage = @Composable {
     if (alter.avatarUrl.isNullOrBlank()) {
-      AlterCardPlaceholderImage(isFronting, placeholderPainter, imageModifier)
+      AlterCardPlaceholderImage(alter, imageModifier)
     } else {
       KamelImage(
         {
@@ -234,7 +235,8 @@ private fun InnerAlterCard(
           }
         },
         // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-        onFailure = { AlterCardPlaceholderImage(isFronting, placeholderPainter) },
+        onLoading = { AlterCardPlaceholderImage(alter) },
+        onFailure = { AlterCardPlaceholderImage(alter) },
         contentDescription = "${alter.name} avatar",
         modifier = imageModifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
         animationSpec = effectsSpec()
@@ -853,34 +855,30 @@ internal fun AlterCard(
 
 @Composable
 internal fun AlterCardPlaceholderImage(
-  isFronting: Boolean,
-  placeholderPainter: Painter,
+  alter: Alter,
   imageModifier: Modifier = Modifier
 ) {
-  val containerColor = animateColorAsState(
-    if (isFronting) MaterialTheme.colorScheme.secondary
-    else MaterialTheme.colorScheme.surfaceContainerHigh
-  )
-
-  val iconColor = animateColorAsState(
-    if (isFronting) MaterialTheme.colorScheme.onSecondary
-    else MaterialTheme.colorScheme.secondary
-  )
-
-  Surface(
-    modifier = imageModifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
-    color = containerColor.value,
+  // ThemeFromColor supplies alter-specific colors; draw a lightweight Compose placeholder
+  // without allocating a Bitmap or creating an AndroidView for every LazyColumn row.
+  val initial = alter.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "•"
+  Box(
+    modifier = imageModifier.fillMaxSize()
+      .clip(MaterialTheme.shapes.medium)
+      .background(
+        Brush.linearGradient(
+          listOf(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.tertiaryContainer
+          )
+        )
+      ),
+    contentAlignment = Alignment.Center
   ) {
-    Box(
-      contentAlignment = Alignment.Center
-    ) {
-      Icon(
-        painter = placeholderPainter,
-        contentDescription = null,
-        modifier = Modifier.size(32.dp),
-        tint = iconColor.value
-      )
-    }
+    Text(
+      text = initial,
+      color = MaterialTheme.colorScheme.onPrimaryContainer,
+      style = MaterialTheme.typography.headlineMedium
+    )
   }
 }
 
