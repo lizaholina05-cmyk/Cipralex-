@@ -52,7 +52,11 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
+fun LocalChatsScreen(
+  api: ApiInterface,
+  platform: PlatformUtilities,
+  onChatOpenChanged: (Boolean) -> Unit = {}
+) {
   val store = remember { LocalChatStore(platform) }
   val chats by store.chats.collectAsState()
   val messages by store.messages.collectAsState()
@@ -123,6 +127,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
     }
   )
 
+  LaunchedEffect(active?.id) { onChatOpenChanged(active != null) }
   LaunchedEffect(Unit) { store.load() }
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
   LaunchedEffect(senderSearch) { delay(180); debouncedSenderSearch = senderSearch }
@@ -162,6 +167,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             Surface(
               modifier = Modifier.fillMaxWidth().clickable {
                 active = chat
+                onChatOpenChanged(true)
                 senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
                 scope.launch { store.markOpened(chat.id) }
               },
@@ -221,7 +227,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           } },
-          navigationIcon = { IconButton(onClick = { active = null; messageSearch = ""; messageSearchVisible = false }) {
+          navigationIcon = { IconButton(onClick = { active = null; onChatOpenChanged(false); messageSearch = ""; messageSearchVisible = false }) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад")
           } },
           actions = {
@@ -304,9 +310,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                   modifier = Modifier.size(32.dp).clip(RoundedCornerShape(17.dp)).clickable { senderSheet = true },
                   color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
-                  if (sender != null) {
-                    AlterChatAvatar(sender, Modifier.fillMaxSize())
-                  }
+                  AlterChatAvatar(sender, Modifier.fillMaxSize())
                 }
               }
               Spacer(Modifier.width(4.dp))
@@ -347,7 +351,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
         if (messageSearchVisible) OutlinedTextField(messageSearch, { messageSearch = it },
           Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), placeholder = { Text("Поиск сообщений") }, singleLine = true)
         if (visibleMessages.isEmpty()) {
-          Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text("Пока нет сообщений. Напишите первым.", color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         } else LazyColumn(
@@ -513,6 +517,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
           scope.launch {
             val chat = store.createDirect(directFirst, alterName(directFirst), directSecond)
             active = chat
+            onChatOpenChanged(true)
             senderId = directFirst
             store.markOpened(chat.id)
           }
@@ -563,6 +568,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             result.onSuccess { chat ->
               // createGroup publishes to StateFlow only after chats.json is saved.
               active = chats.firstOrNull { it.id == chat.id } ?: chat
+              onChatOpenChanged(true)
               senderId = participantIds.first()
               runCatching { store.markOpened(chat.id) }
               groupDialog = false

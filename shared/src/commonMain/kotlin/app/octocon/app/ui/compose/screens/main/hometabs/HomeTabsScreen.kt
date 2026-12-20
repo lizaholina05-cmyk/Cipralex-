@@ -117,6 +117,13 @@ fun HomeTabsScreen(
   }
 
   var bottomBarIsCollapsed by state(false)
+  var localChatIsOpen by state(false)
+  LaunchedEffect(currentScreen) {
+    if (currentScreen !is HomeTabsComponent.Child.ChatsChild) {
+      localChatIsOpen = false
+      bottomBarIsCollapsed = false
+    }
+  }
   val bottomBarNestedScrollConnection = remember {
     object : NestedScrollConnection {
       var isFling = false
@@ -160,7 +167,7 @@ fun HomeTabsScreen(
       LocalUpdateLazyListState provides updateLazyListState
     ) {
       Row(modifier = Modifier.fillMaxSize()) {
-        if (!isSinglet && navigationType == NavigationType.RAIL) {
+        if (!isSinglet && navigationType == NavigationType.RAIL && !localChatIsOpen) {
           // Use dual panels when on a tablet-sized screen
           NavigationRail(
             settings,
@@ -183,12 +190,15 @@ fun HomeTabsScreen(
             is HomeTabsComponent.Child.AltersChild -> AltersScreen(child.component)
             is HomeTabsComponent.Child.FrontHistoryChild -> FrontHistoryScreen(child.component)
             is HomeTabsComponent.Child.JournalChild -> JournalScreen(child.component)
-            is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(child.api, child.platformUtilities)
+            is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(child.api, child.platformUtilities) { isOpen ->
+              localChatIsOpen = isOpen
+              if (isOpen) bottomBarIsCollapsed = true else bottomBarIsCollapsed = false
+            }
           }
         }
       }
     }
-    if(!isSinglet && navigationType == NavigationType.BOTTOM_BAR) {
+    if(!isSinglet && navigationType == NavigationType.BOTTOM_BAR && !localChatIsOpen) {
       // Use navigation bar when on a narrower screen
       AnimatedContent(
         targetState = bottomBarIsCollapsed,
