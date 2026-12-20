@@ -162,7 +162,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Поиск") })
         LazyColumn { items(alters.filter { (it.name ?: "").contains(search, true) ||
           (it.pronouns ?: "").contains(search, true) }, key = { it.id }) { a ->
-          TextButton(onClick = { scope.launch { active = store.createDirect(a.id, a.name ?: "Альтер"); store.markOpened(active!!.id) }; picker = false }) {
+          TextButton(onClick = { scope.launch { active = store.createDirect(a.id, a.name ?: "Альтер", sender.takeIf { it != a.id } ?: alters.firstOrNull { it.id != a.id }?.id); store.markOpened(active!!.id) }; picker = false }) {
             Text("${a.name ?: "Без имени"} · ${a.pronouns ?: ""}")
           }
         } }
