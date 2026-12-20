@@ -174,15 +174,10 @@ class MainActivity : AppCompatActivity() {
                     val name = child.name ?: childUri.lastPathSegment ?: "без имени"
                     val extension = name.substringAfterLast('.', "").lowercase()
                     if (extension in setOf("jpg", "jpeg", "png", "webp")) {
-                      try {
-                        // Проверяем чтение именно готового URI дочернего DocumentFile.
-                        contentResolver.openInputStream(childUri)?.use { input ->
-                          if (input.read() < 0) throw java.io.FileNotFoundException("Пустой или недоступный файл")
-                        } ?: throw java.io.FileNotFoundException("openInputStream вернул null")
-                        found.add(childUri.toString())
-                      } catch (error: Throwable) {
-                        logFolderError("Пропущен файл $name ($childUri)", error)
-                      }
+                      // Не открываем файл на этапе обхода: сохраняем точный URI,
+                      // принадлежащий DocumentFile. Реальное чтение выполняется один раз
+                      // при обработке конкретного альтера, с отдельной обработкой ошибки.
+                      found.add(childUri.toString())
                     }
                   }
                 }
@@ -558,39 +553,53 @@ class MainActivity : AppCompatActivity() {
 
     override fun prepareDebugAvatarSquareFromUri(uri: String): ByteArray {
       val sourceUri = Uri.parse(uri)
-      val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-      contentResolver.openInputStream(sourceUri)?.use { input ->
-        android.graphics.BitmapFactory.decodeStream(input, null, bounds)
-      } ?: throw java.io.FileNotFoundException("Не удалось открыть URI: $uri")
-      check(bounds.outWidth > 0 && bounds.outHeight > 0) {
-        "Не удалось определить размеры изображения ${sourceUri.lastPathSegment}: ${bounds.outWidth}x${bounds.outHeight}"
-      }
-      var sample = 1
-      while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
-      val source = try {
+      // Открываем SAF URI ровно один раз. Некоторые DocumentProvider не гарантируют,
+      // что повторное открытие того же document URI сразу после первого будет успешно.
+      val tempFile = cacheDir.resolve("debug_avatar_${UUID.randomUUID()}.tmp")
+      try {
         contentResolver.openInputStream(sourceUri)?.use { input ->
-          android.graphics.BitmapFactory.decodeStream(
-            input, null,
+          tempFile.outputStream().use { output ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+              val count = input.read(buffer)
+              if (count < 0) break
+              output.write(buffer, 0, count)
+            }
+          }
+        } ?: throw java.io.FileNotFoundException("Не удалось открыть URI из DocumentFile: $uri")
+
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+        check(bounds.outWidth > 0 && bounds.outHeight > 0) {
+          "Не удалось определить размеры изображения ${sourceUri.lastPathSegment}: ${bounds.outWidth}x${bounds.outHeight}"
+        }
+        var sample = 1
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
+        val source = try {
+          android.graphics.BitmapFactory.decodeFile(
+            tempFile.absolutePath,
             android.graphics.BitmapFactory.Options().apply {
               inSampleSize = sample
               inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
             }
-          )
-        } ?: throw java.io.FileNotFoundException("Не удалось повторно открыть URI: $uri")
-      } catch (oom: OutOfMemoryError) {
-        throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
-      }
-      try {
-        val side = minOf(source.width, source.height)
-        val square = android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+          ) ?: error("Не удалось декодировать изображение ${sourceUri.lastPathSegment}")
+        } catch (oom: OutOfMemoryError) {
+          throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
+        }
         try {
-          val output = java.io.ByteArrayOutputStream()
-          check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, output))
-          return output.toByteArray()
-        } finally { square.recycle() }
-      } catch (oom: OutOfMemoryError) {
-        throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
-      } finally { source.recycle() }
+          val side = minOf(source.width, source.height)
+          val square = android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+          try {
+            val output = java.io.ByteArrayOutputStream()
+            check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, output))
+            return output.toByteArray()
+          } finally { square.recycle() }
+        } catch (oom: OutOfMemoryError) {
+          throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
+        } finally { source.recycle() }
+      } finally {
+        tempFile.delete()
+      }
     }
 
     override fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String {
