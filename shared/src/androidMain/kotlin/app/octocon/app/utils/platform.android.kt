@@ -32,7 +32,12 @@ actual interface PlatformUtilities : CommonPlatformUtilities {
     return writeDownsampledAvatar(File(context.filesDir, "avatars/system_$safeName"), bytes)
   }
 
+  override fun invalidateLocalChatAvatarCache(chatId: String) {
+    app.octocon.app.utils.invalidateLocalChatAvatarCache(chatId)
+  }
+
   override fun deleteLocalChatAvatar(chatId: String) {
+    invalidateLocalChatAvatarCache(chatId)
     runCatching {
       val safeId = chatId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "chat" }
       val root = File(context.filesDir, "avatars").canonicalFile
@@ -69,6 +74,7 @@ actual interface PlatformUtilities : CommonPlatformUtilities {
   }
 
   override fun deleteLocalAvatar(avatarPath: String) {
+    invalidateLocalAvatarCacheForPath(avatarPath.removePrefix("file://"))
     val rawPath = avatarPath.removePrefix("file://")
     val file = File(rawPath).canonicalFile
     val avatarRoot = File(context.filesDir, "avatars").canonicalFile
