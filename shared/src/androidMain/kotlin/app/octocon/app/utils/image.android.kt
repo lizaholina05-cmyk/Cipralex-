@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.mr0xf00.easycrop.core.images.ImageSrc
@@ -88,7 +89,8 @@ private object LocalAvatarBitmapCache {
     val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}"
     val bitmap = synchronized(memory) { memory.get(key) } ?: run {
       val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
-      val cached = File(cacheDir, "${key.hashCode().toUInt().toString(16)}.webp")
+      val cacheKey = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+      val cached = File(cacheDir, "$cacheKey.webp")
       val decoded = if (cached.isFile) {
         BitmapFactory.decodeFile(cached.absolutePath)
       } else {

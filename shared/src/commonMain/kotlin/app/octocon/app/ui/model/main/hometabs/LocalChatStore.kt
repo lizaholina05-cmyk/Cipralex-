@@ -4,6 +4,7 @@ import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.generateUUID
 import app.octocon.app.utils.globalSerializer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,25 +35,36 @@ class LocalChatStore(private val platform: PlatformUtilities) {
         ?.let { runCatching { globalSerializer.decodeFromString<List<MessageEntity>>(it) }.getOrNull() }
         .orEmpty()
       val now = currentTimeMillis()
-      val general = chats.firstOrNull { it.type == ChatType.GENERAL }
+      val generalIndex = chats.indexOfFirst { it.type == ChatType.GENERAL }
+      val general = chats.getOrNull(generalIndex)
         ?: ChatEntity("general", ChatType.GENERAL, "Общий чат", isPinned = true, createdAt = now)
-      _chats.value = (listOf(general.copy(isPinned = true)) + chats.filterNot { it.id == general.id })
-        .distinctBy { it.id }
+      val usedIds = mutableSetOf(general.id)
+      val otherChats = chats.filterIndexed { index, _ -> index != generalIndex }.map { chat ->
+        if (chat.id.isBlank() || chat.id == "0" || !usedIds.add(chat.id)) {
+          chat.copy(id = generateUUID()).also { usedIds.add(it.id) }
+        } else chat
+      }
+      val normalizedChats = listOf(general.copy(isPinned = true)) + otherChats
+      _chats.value = normalizedChats
       _messages.value = messages
-      if (chats.none { it.id == general.id }) persistLocked()
+      if (normalizedChats != chats) persistLocked()
     }
   }
 
   suspend fun createDirect(alterId: Int, title: String, secondAlterId: Int? = null): ChatEntity = mutex.withLock {
     val participantIds = listOfNotNull(alterId, secondAlterId).distinct().sorted()
+    require(participantIds.size == 2) { "Для личного чата нужны два разных участника." }
     val existing = _chats.value.firstOrNull {
       it.type == ChatType.DIRECT && it.participantIds.sorted() == participantIds
     }
     if (existing != null) return@withLock existing
     val now = currentTimeMillis()
     val chat = ChatEntity("direct-${participantIds.joinToString("-")}", ChatType.DIRECT, title, participantIds, createdAt = now)
-    _chats.value = _chats.value + chat
-    persistLocked()
+    val updatedChats = _chats.value + chat
+    withContext(Dispatchers.IO) {
+      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
+    }
+    _chats.value = updatedChats
     chat
   }
 
@@ -61,12 +73,8 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     require(uniqueParticipantIds.isNotEmpty()) { "Для создания группы нужен хотя бы один участник." }
 
     val now = currentTimeMillis()
-    var suffix = _chats.value.size
-    var chatId = "group-$now-$suffix"
-    while (_chats.value.any { it.id == chatId }) {
-      suffix += 1
-      chatId = "group-$now-$suffix"
-    }
+    var chatId = generateUUID()
+    while (_chats.value.any { it.id == chatId }) chatId = generateUUID()
 
     val chat = ChatEntity(
       id = chatId,
@@ -111,8 +119,11 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun setAvatar(chatId: String, uri: String?) = mutex.withLock {
-    _chats.value = _chats.value.map { if (it.id == chatId) it.copy(avatarUri = uri) else it }
-    persistLocked()
+    val updatedChats = _chats.value.map { chat -> if (chat.id == chatId) chat.copy(avatarUri = uri) else chat }
+    withContext(Dispatchers.IO) {
+      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
+    }
+    _chats.value = updatedChats
   }
 
   private suspend fun persistLocked() = withContext(Dispatchers.IO) {
