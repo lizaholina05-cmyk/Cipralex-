@@ -19,6 +19,7 @@ import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.utils.PlatformUtilities
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -30,6 +31,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   val scope = rememberCoroutineScope()
   var active by remember { mutableStateOf<ChatEntity?>(null) }
   var query by remember { mutableStateOf("") }
+  var debouncedQuery by remember { mutableStateOf("") }
   var createMenu by remember { mutableStateOf(false) }
   var picker by remember { mutableStateOf(false) }
   var groupDialog by remember { mutableStateOf(false) }
@@ -43,7 +45,9 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var editing by remember { mutableStateOf<MessageEntity?>(null) }
   var editDraft by remember { mutableStateOf("") }
   var messageQuery by remember { mutableStateOf("") }
+  var showMessageSearch by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) { store.load() }
+  LaunchedEffect(query) { delay(180); debouncedQuery = query }
   LaunchedEffect(alters) { if (sender == 0) sender = alters.firstOrNull()?.id ?: 0 }
 
   if (active == null) {
@@ -53,7 +57,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       Column(Modifier.fillMaxSize().padding(pad)) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(12.dp),
           placeholder = { Text("Поиск чатов") }, singleLine = true)
-        val rows = chats.filter { it.title.contains(query, true) ||
+        val rows = chats.filter { it.title.contains(debouncedQuery, true) ||
           messages.lastOrNull { m -> m.chatId == it.id }?.text?.contains(query, true) == true
         }.sortedWith(compareByDescending<ChatEntity> { it.type == ChatType.GENERAL || it.isPinned }
           .thenByDescending { it.lastMessageAt })
@@ -93,7 +97,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
           Avatar(chat.title, Modifier.size(36.dp)); Spacer(Modifier.width(8.dp)); Text(chat.title)
         } },
         navigationIcon = { TextButton(onClick = { active = null; messageQuery = "" }) { Text("‹") } },
-        actions = { TextButton(onClick = { messageQuery = if (messageQuery.isBlank()) " " else "" }) { Text("⌕") } }
+        actions = { TextButton(onClick = { showMessageSearch = !showMessageSearch; messageQuery = "" }) { Text("⌕") } }
       ) },
       bottomBar = {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp)) {
@@ -115,7 +119,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       }
     ) { pad ->
       Column(Modifier.fillMaxSize().padding(pad)) {
-        if (messageQuery.isNotBlank()) OutlinedTextField(messageQuery, { messageQuery = it },
+        if (showMessageSearch) OutlinedTextField(messageQuery, { messageQuery = it },
           Modifier.fillMaxWidth().padding(8.dp), placeholder = { Text("Поиск сообщений") })
         if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           Text("Пока нет сообщений. Начните разговор.")
