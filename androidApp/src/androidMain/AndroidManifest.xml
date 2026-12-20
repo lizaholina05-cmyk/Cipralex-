@@ -17,7 +17,7 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/octo_launcher"
-        android:label="Octocon"
+        android:label="Cipracon"
         android:roundIcon="@mipmap/octo_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Octocon.Main"
