@@ -309,23 +309,26 @@ class MainActivity : AppCompatActivity() {
     }.getOrNull()
 
     override fun debugChatAvatarBackupExists(): Boolean =
-      filesDir.resolve("avatars_backup/chat_avatar_urls.json").isFile
+      filesDir.resolve("avatars_backup/chats/chat_avatar_urls.json").isFile
 
     override fun debugCreateChatAvatarBackup(avatarUrlsJson: String): Boolean = runCatching {
-      val root = filesDir.resolve("avatars_backup")
+      val root = filesDir.resolve("avatars_backup/chats")
       val mapping = root.resolve("chat_avatar_urls.json")
       if (mapping.isFile) return@runCatching true
+      check(root.mkdirs() || root.isDirectory)
       val backup = root.resolve("chat_avatars")
       check(backup.mkdirs() || backup.isDirectory)
       filesDir.resolve("avatars").listFiles().orEmpty()
         .filter { it.isFile && it.name.startsWith("chat_") && it.name.endsWith(".webp") }
-        .forEach { it.copyTo(backup.resolve(it.name), overwrite = false) }
-      mapping.writeText(avatarUrlsJson)
+        .forEach { it.copyTo(backup.resolve(it.name), overwrite = true) }
+      val temp = root.resolve("chat_avatar_urls.json.tmp")
+      temp.writeText(avatarUrlsJson)
+      check(temp.renameTo(mapping)) { "Не удалось атомарно сохранить chat_avatar_urls.json" }
       true
     }.getOrDefault(false)
 
     override fun debugRestoreChatAvatarFiles(): Boolean = runCatching {
-      val root = filesDir.resolve("avatars_backup")
+      val root = filesDir.resolve("avatars_backup/chats")
       if (!root.resolve("chat_avatar_urls.json").isFile) return@runCatching false
       val destination = filesDir.resolve("avatars").apply { mkdirs() }
       destination.listFiles().orEmpty()
@@ -338,10 +341,13 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     override fun debugDeleteChatAvatarBackup() {
-      val root = filesDir.resolve("avatars_backup")
+      val root = filesDir.resolve("avatars_backup/chats")
       root.resolve("chat_avatars").deleteRecursively()
       root.resolve("chat_avatar_urls.json").delete()
+      root.resolve("chat_avatar_urls.json.tmp").delete()
       if (root.listFiles().isNullOrEmpty()) root.delete()
+      val parent = filesDir.resolve("avatars_backup")
+      if (parent.listFiles().isNullOrEmpty()) parent.delete()
     }
 
     private val debugFrameLock = Any()
@@ -491,36 +497,44 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun debugAvatarBackupExists(): Boolean =
-      context.filesDir.resolve("avatars_backup/avatar_urls.json").isFile
+      context.filesDir.resolve("avatars_backup/alters/avatar_urls.json").isFile
 
     override fun debugCreateAvatarBackup(avatarUrlsJson: String): Boolean = runCatching {
+      val root = context.filesDir.resolve("avatars_backup/alters")
+      val mapping = root.resolve("avatar_urls.json")
+      if (mapping.isFile) return@runCatching true
+      check(root.mkdirs() || root.isDirectory)
       val source = context.filesDir.resolve("avatars")
-      val backup = context.filesDir.resolve("avatars_backup")
-      if (backup.exists()) return@runCatching backup.resolve("avatar_urls.json").isFile
-      check(backup.mkdirs() || backup.isDirectory)
-      source.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
-        .forEach { file -> file.copyTo(backup.resolve(file.name), overwrite = false) }
-      backup.resolve("avatar_urls.json").writeText(avatarUrlsJson)
+      source.listFiles().orEmpty()
+        .filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
+        .forEach { file -> file.copyTo(root.resolve(file.name), overwrite = true) }
+      val temp = root.resolve("avatar_urls.json.tmp")
+      temp.writeText(avatarUrlsJson)
+      check(temp.renameTo(mapping)) { "Не удалось атомарно сохранить avatar_urls.json" }
       true
     }.getOrDefault(false)
 
     override fun debugRestoreAvatarFiles(): Boolean = runCatching {
-      val backup = context.filesDir.resolve("avatars_backup")
+      val backup = context.filesDir.resolve("avatars_backup/alters")
       if (!backup.resolve("avatar_urls.json").isFile) return@runCatching false
       val destination = context.filesDir.resolve("avatars").apply { mkdirs() }
-      destination.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
+      destination.listFiles().orEmpty()
+        .filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
         .forEach { it.delete() }
-      backup.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
+      backup.listFiles().orEmpty()
+        .filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
         .forEach { it.copyTo(destination.resolve(it.name), overwrite = true) }
       true
     }.getOrDefault(false)
 
     override fun debugDeleteAvatarBackup() {
-      val backup = context.filesDir.resolve("avatars_backup")
+      val backup = context.filesDir.resolve("avatars_backup/alters")
       backup.listFiles().orEmpty()
-        .filter { (it.isFile && it.name.matches(Regex("\\d+\\.webp"))) || it.name == "avatar_urls.json" }
+        .filter { it.isFile && (it.name.matches(Regex("\\d+\\.webp")) || it.name == "avatar_urls.json" || it.name == "avatar_urls.json.tmp") }
         .forEach { it.delete() }
       if (backup.listFiles().isNullOrEmpty()) backup.delete()
+      val parent = context.filesDir.resolve("avatars_backup")
+      if (parent.listFiles().isNullOrEmpty()) parent.delete()
     }
 
     override fun debugAvatarStorageReport(): String = runCatching {
@@ -572,39 +586,45 @@ class MainActivity : AppCompatActivity() {
         val hasPersistedReadPermission = contentResolver.persistedUriPermissions.any {
           it.uri == treeUri && it.isReadPermission
         }
-        if (!hasPersistedReadPermission) {
-          throw SecurityException("Нет сохранённого read permission для папки: $treeUri")
-        }
+        check(hasPersistedReadPermission) { "Нет сохранённого read permission для папки: $treeUri" }
+
+        // SAF-поток открывается ровно один раз; ограничиваем входной файл 80 MiB.
+        val bytes = contentResolver.openInputStream(sourceUri)?.use { input ->
+          val output = java.io.ByteArrayOutputStream()
+          val buffer = ByteArray(32 * 1024)
+          var total = 0L
+          while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 80L * 1024L * 1024L) {
+              "Файл $fileName превышает лимит 80 МБ"
+            }
+            output.write(buffer, 0, count)
+          }
+          output.toByteArray()
+        } ?: throw java.io.FileNotFoundException("openInputStream вернул null для $fileName")
+        require(bytes.isNotEmpty()) { "Файл $fileName пуст" }
 
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(sourceUri)?.use { input ->
-          android.graphics.BitmapFactory.decodeStream(input, null, bounds)
-        } ?: throw java.io.FileNotFoundException("openInputStream вернул null для $fileName")
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         check(bounds.outWidth > 0 && bounds.outHeight > 0) {
           "Не удалось определить размеры $fileName: ${bounds.outWidth}x${bounds.outHeight}"
         }
 
         var sample = 1
         while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
-        val source = contentResolver.openInputStream(sourceUri)?.use { input ->
-          android.graphics.BitmapFactory.decodeStream(
-            input,
-            null,
-            android.graphics.BitmapFactory.Options().apply {
-              inSampleSize = sample
-              inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-            }
-          )
-        } ?: throw java.io.FileNotFoundException("Не удалось повторно открыть $fileName для декодирования")
-
+        val source = android.graphics.BitmapFactory.decodeByteArray(
+          bytes, 0, bytes.size,
+          android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+          }
+        ) ?: error("Не удалось декодировать $fileName")
         try {
           val side = minOf(source.width, source.height)
           val square = android.graphics.Bitmap.createBitmap(
-            source,
-            (source.width - side) / 2,
-            (source.height - side) / 2,
-            side,
-            side
+            source, (source.width - side) / 2, (source.height - side) / 2, side, side
           )
           try {
             val output = java.io.ByteArrayOutputStream()
