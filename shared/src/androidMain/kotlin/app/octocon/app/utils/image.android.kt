@@ -88,6 +88,21 @@ private object LocalAvatarBitmapCache {
   private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
   }
+  private val diskFilesBySource = mutableMapOf<String, MutableSet<String>>()
+
+  fun invalidate(sourcePath: String) {
+    val canonicalPath = runCatching { File(sourcePath).canonicalPath }.getOrDefault(File(sourcePath).absolutePath)
+    val cachedFiles = synchronized(diskFilesBySource) { diskFilesBySource.remove(canonicalPath).orEmpty().toList() }
+    cachedFiles.forEach { path -> runCatching { File(path).delete() } }
+    val context = BuildConfig.applicationContext
+    if (context != null) {
+      val cacheKey = MessageDigest.getInstance("SHA-256").digest(canonicalPath.toByteArray()).joinToString("") { "%02x".format(it) }
+      runCatching { File(File(context.cacheDir, "avatars_small"), "$cacheKey.webp").delete() }
+    }
+    synchronized(memory) {
+      memory.snapshot().keys.filter { it.startsWith("\${canonicalPath}:") }.forEach { memory.remove(it) }
+    }
+  }
 
   suspend fun load(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
     val context = BuildConfig.applicationContext ?: return@withContext null
@@ -95,12 +110,15 @@ private object LocalAvatarBitmapCache {
       ?.takeIf { it.isNotBlank() } ?: return@withContext null
     val source = File(sourcePath)
     if (!source.isFile) return@withContext null
-
-    val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}:$url"
+    val key = "\${source.absolutePath}:\${source.length()}:\${source.lastModified()}:$url"
+    val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
+    val canonicalPath = runCatching { source.canonicalPath }.getOrDefault(source.absolutePath)
+    val cacheKey = MessageDigest.getInstance("SHA-256").digest(canonicalPath.toByteArray()).joinToString("") { "%02x".format(it) }
+    val cached = File(cacheDir, "$cacheKey.webp")
+    synchronized(diskFilesBySource) {
+      diskFilesBySource.getOrPut(canonicalPath) { mutableSetOf() }.add(cached.absolutePath)
+    }
     val bitmap = synchronized(memory) { memory.get(key) } ?: run {
-      val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
-      val cacheKey = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
-      val cached = File(cacheDir, "$cacheKey.webp")
       val decoded = if (cached.isFile) {
         BitmapFactory.decodeFile(cached.absolutePath)
       } else {
@@ -108,21 +126,12 @@ private object LocalAvatarBitmapCache {
         BitmapFactory.decodeFile(source.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
         var sample = 1
-        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) {
-          sample *= 2
-        }
-        BitmapFactory.decodeFile(
-          source.absolutePath,
-          BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.RGB_565
-          }
-        )?.also { small ->
-          runCatching {
-            cached.outputStream().use { output ->
-              small.compress(Bitmap.CompressFormat.WEBP, 82, output)
-            }
-          }
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) sample *= 2
+        BitmapFactory.decodeFile(source.absolutePath, BitmapFactory.Options().apply {
+          inSampleSize = sample
+          inPreferredConfig = Bitmap.Config.RGB_565
+        })?.also { small ->
+          runCatching { cached.outputStream().use { output -> small.compress(Bitmap.CompressFormat.WEBP, 82, output) } }
         }
       } ?: return@withContext null
       synchronized(memory) { memory.put(key, decoded) }
@@ -130,6 +139,16 @@ private object LocalAvatarBitmapCache {
     }
     bitmap.asImageBitmap()
   }
+}
+
+internal fun invalidateLocalAvatarCacheForPath(path: String) {
+  LocalAvatarBitmapCache.invalidate(path)
+}
+
+internal fun invalidateLocalChatAvatarCache(chatId: String) {
+  val safeId = chatId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "chat" }
+  val context = BuildConfig.applicationContext ?: return
+  invalidateLocalAvatarCacheForPath(File(context.filesDir, "avatars/chat_$safeId.webp").absolutePath)
 }
 
 actual suspend fun loadLocalAvatarImage(url: String): ImageBitmap? =
