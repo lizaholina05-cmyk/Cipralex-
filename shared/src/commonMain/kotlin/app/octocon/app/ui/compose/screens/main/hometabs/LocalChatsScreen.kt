@@ -30,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -444,20 +448,35 @@ fun LocalChatsScreen(
                         }
                       }
                     }
-                    mediaMessages.forEach { media ->
-                      if (media.text.isNotBlank()) {
-                        Text(media.text, style = MaterialTheme.typography.bodyLarge,
-                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                      }
-                    }
-                    if (!hasMedia) {
-                      if (message.text.isNotBlank()) Text(message.text, style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
-                    }
                     val lastMessage = group.messages.last()
-                    Text(clock(lastMessage.createdAt) + if (lastMessage.editedAt != null) " · изменено" else "",
-                      style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 5.dp))
+                    val timeString = clock(lastMessage.createdAt) +
+                      (if (lastMessage.editedAt != null) " · изменено" else "")
+                    if (hasMedia) {
+                      val lastCaption = mediaMessages.lastOrNull { it.text.isNotBlank() }
+                      mediaMessages.forEach { media ->
+                        if (media.text.isNotBlank()) {
+                          if (media.id == lastCaption?.id) {
+                            TextWithTime(media.text, timeString,
+                              Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                          } else {
+                            Text(media.text, style = MaterialTheme.typography.bodyLarge,
+                              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                          }
+                        }
+                      }
+                      if (lastCaption == null) {
+                        Text(timeString, style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 3.dp))
+                      }
+                    } else if (message.text.isNotBlank()) {
+                      TextWithTime(message.text, timeString,
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                    } else {
+                      Text(timeString, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 3.dp))
+                    }
                   }
                 }
               }
@@ -691,6 +710,25 @@ private fun clock(ms: Long): String {
   return "${(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}"
 }
 
+
+@Composable
+private fun TextWithTime(text: String, time: String, modifier: Modifier = Modifier) {
+  Box(modifier) {
+    Text(
+      buildAnnotatedString {
+        append(text)
+        withStyle(SpanStyle(color = Color.Transparent)) { append("\u2007\u2007$time") }
+      },
+      style = MaterialTheme.typography.bodyLarge
+    )
+    Text(
+      time,
+      modifier = Modifier.align(Alignment.BottomEnd),
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+  }
+}
 
 private data class LocalChatMessageGroup(val messages: List<MessageEntity>)
 
