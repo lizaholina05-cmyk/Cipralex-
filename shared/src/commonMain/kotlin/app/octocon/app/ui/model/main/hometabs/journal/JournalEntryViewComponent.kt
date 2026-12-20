@@ -154,17 +154,21 @@ class JournalEntryViewComponentImpl(
     model.updateSaveState(SaveState.Saving)
 
     coroutineScope.launch(Dispatchers.Default) {
-      doPatchRequest { isSuccess, response ->
-        if(isSuccess) {
-          pendingSaveEvent?.invoke()
-        } else {
-          showSnackbar?.invoke(response.error ?: "Failed to save journal entry.")
-        }
-        model.updateSaveState(
-          if (isSuccess) SaveState.Saved
-          else SaveState.Error
-        )
+      val original = model.initialEntry.value
+      val content = (model.contentState.value as? JournalContentState.Ready)?.content
+      if (original == null) {
+        model.updateSaveState(SaveState.Error)
+        return@launch
       }
+      val updated = original.copy(
+        title = model.title.value,
+        content = content,
+        color = model.color.value,
+        updatedAt = kotlin.time.Clock.System.now()
+      )
+      api.updateLocalGlobalJournalEntry(updated)
+      model.updateSaveState(SaveState.Saved)
+      pendingSaveEvent?.invoke()
     }
   }
 
