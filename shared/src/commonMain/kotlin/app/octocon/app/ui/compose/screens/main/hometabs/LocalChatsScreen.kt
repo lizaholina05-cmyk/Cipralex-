@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,7 +82,7 @@ fun LocalChatsScreen(
   var groupCreating by remember { mutableStateOf(false) }
   var senderId by remember { mutableIntStateOf(0) }
   var draft by remember { mutableStateOf("") }
-  var pendingMedia by remember { mutableStateOf<app.octocon.app.utils.LocalChatMedia?>(null) }
+  var pendingMedia by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
   var viewingMedia by remember { mutableStateOf<String?>(null) }
   var reply by remember { mutableStateOf<String?>(null) }
   var editing by remember { mutableStateOf<MessageEntity?>(null) }
@@ -119,11 +120,18 @@ fun LocalChatsScreen(
 
   val chatMediaPicker = rememberFilePickerLauncher(
     type = FileKitType.Image,
-    mode = FileKitMode.Single,
-    onResult = { file ->
-      if (file != null) scope.launch {
-        pendingMedia = saveLocalChatMedia(file, platform)
-        if (pendingMedia == null) platform.showAlert("Не удалось сохранить изображение. Выберите другой файл.")
+    mode = FileKitMode.Multiple(maxItems = 10),
+    onResult = { files ->
+      if (!files.isNullOrEmpty()) scope.launch {
+        val availableSlots = (10 - pendingMedia.size).coerceAtLeast(0)
+        var failedCount = 0
+        val saved = files.take(availableSlots).mapNotNull { file ->
+          saveLocalChatMedia(file, platform).also { if (it == null) failedCount++ }
+        }
+        pendingMedia = (pendingMedia + saved).take(10)
+        if (failedCount > 0) {
+          platform.showAlert("Не удалось сохранить файлов: $failedCount. Остальные вложения сохранены.")
+        }
       }
     }
   )
@@ -275,29 +283,31 @@ fun LocalChatsScreen(
       bottomBar = {
         Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
           Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (pendingMedia != null) {
-              Box(
+            if (pendingMedia.isNotEmpty()) {
+              LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                contentAlignment = Alignment.CenterStart
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
               ) {
-                Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
-                  ChatMediaPreview(
-                    pendingMedia!!.uri,
-                    Modifier.fillMaxSize(),
-                    160,
-                    ContentScale.Crop,
-                    fixedBounds = true
-                  )
-                  Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(23.dp)
-                      .clip(CircleShape).clickable { pendingMedia = null },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = .78f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surface)
-                  ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      Icon(Icons.Rounded.Close, "Убрать вложение", tint = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier.size(15.dp))
+                items(pendingMedia, key = { it.uri }) { media ->
+                  Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
+                    ChatMediaPreview(
+                      media.uri,
+                      Modifier.fillMaxSize(),
+                      160,
+                      ContentScale.Crop,
+                      fixedBounds = true
+                    )
+                    Surface(
+                      modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(23.dp)
+                        .clip(CircleShape).clickable { pendingMedia = pendingMedia.filterNot { it.uri == media.uri } },
+                      shape = CircleShape,
+                      color = MaterialTheme.colorScheme.scrim.copy(alpha = .78f),
+                      border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surface)
+                    ) {
+                      Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Close, "Убрать вложение", tint = androidx.compose.ui.graphics.Color.White,
+                          modifier = Modifier.size(15.dp))
+                      }
                     }
                   }
                 }
@@ -339,9 +349,13 @@ fun LocalChatsScreen(
               FilledIconButton(
                 onClick = {
                   val current = sender
-                  if ((draft.isNotBlank() || pendingMedia != null) && current != null) scope.launch {
+                  if ((draft.isNotBlank() || pendingMedia.isNotEmpty()) && current != null) scope.launch {
                     if (current.id in allowedSenderIds) {
-                      store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia?.uri, pendingMedia?.type)
+                      if (pendingMedia.isNotEmpty()) {
+                        store.sendMedia(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia)
+                      } else {
+                        store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                      }
                     } else {
                       senderId = allowedSenderIds.firstOrNull() ?: 0
                       senderSheet = true
@@ -349,7 +363,7 @@ fun LocalChatsScreen(
                     draft = ""; reply = null; pendingMedia = null
                   } else if (current == null) senderSheet = true
                 },
-                enabled = (draft.isNotBlank() || pendingMedia != null) && sender != null,
+                enabled = (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null,
                 modifier = Modifier.size(40.dp)
               ) { Icon(Icons.AutoMirrored.Rounded.Send, "Отправить") }
             }
@@ -685,19 +699,16 @@ private fun groupLocalChatMessages(messages: List<MessageEntity>): List<LocalCha
   var index = 0
   while (index < messages.size) {
     val first = messages[index]
+    val groupId = first.groupId
     val grouped = mutableListOf(first)
-    if (first.mediaUri != null) {
-      var next = index + 1
-      while (next < messages.size && grouped.size < 4) {
-        val candidate = messages[next]
-        if (candidate.mediaUri == null || candidate.senderAlterId != first.senderAlterId) break
-        grouped += candidate
+    var next = index + 1
+    if (groupId != null) {
+      while (next < messages.size && messages[next].groupId == groupId) {
+        grouped += messages[next]
         next++
       }
-      index = next
-    } else {
-      index++
     }
+    index = next
     groups += LocalChatMessageGroup(grouped)
   }
   return groups

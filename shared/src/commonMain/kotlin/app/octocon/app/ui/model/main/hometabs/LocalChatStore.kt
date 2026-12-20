@@ -4,6 +4,7 @@ import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.LocalChatMedia
 import app.octocon.app.utils.generateUUID
 import app.octocon.app.utils.globalSerializer
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +117,45 @@ class LocalChatStore(private val platform: PlatformUtilities) {
       _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = now, lastOpenedAt = now, lastMessagePreview = text.trim().ifBlank { if (mediaUri != null) "📷 Изображение" else "" }, lastMessageSenderName = senderName) else it }
       persistLocked()
     }
+
+  suspend fun sendMedia(
+    chatId: String,
+    senderId: Int,
+    senderName: String,
+    text: String,
+    replyToId: String? = null,
+    media: List<LocalChatMedia>
+  ) = mutex.withLock {
+    if (media.isEmpty()) return@withLock
+    val now = currentTimeMillis()
+    val existingMessages = _messages.value
+    val groupId = generateUUID()
+    val newMessages = media.mapIndexed { index, item ->
+      MessageEntity(
+        id = "msg-$now-$index-${existingMessages.size}",
+        chatId = chatId,
+        senderAlterId = senderId,
+        senderName = senderName,
+        text = if (index == 0) text.trim() else "",
+        createdAt = now,
+        replyToId = if (index == 0) replyToId else null,
+        mediaUri = item.uri,
+        mediaType = item.type,
+        groupId = groupId
+      )
+    }
+    _messages.value = existingMessages + newMessages
+    val preview = text.trim().ifBlank { "📷 Изображение" }
+    _chats.value = _chats.value.map {
+      if (it.id == chatId) it.copy(
+        lastMessageAt = now,
+        lastOpenedAt = now,
+        lastMessagePreview = preview,
+        lastMessageSenderName = senderName
+      ) else it
+    }
+    persistLocked()
+  }
 
   suspend fun edit(messageId: String, text: String) = mutex.withLock {
     val now = currentTimeMillis()
