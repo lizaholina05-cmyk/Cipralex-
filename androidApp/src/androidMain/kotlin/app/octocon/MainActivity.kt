@@ -500,18 +500,59 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun prepareDebugAvatarSquare(bytes: ByteArray): ByteArray {
-      val source = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        ?: throw IllegalArgumentException("Не удалось декодировать изображение")
+      val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+      check(bounds.outWidth > 0 && bounds.outHeight > 0) { "Повреждённое изображение: ${bounds.outWidth}x${bounds.outHeight}" }
+      var sample = 1
+      while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
+      val source = android.graphics.BitmapFactory.decodeByteArray(
+        bytes, 0, bytes.size,
+        android.graphics.BitmapFactory.Options().apply {
+          inSampleSize = sample
+          inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        }
+      ) ?: error("Не удалось декодировать изображение ${bounds.outWidth}x${bounds.outHeight}")
       try {
         val side = minOf(source.width, source.height)
-        val left = (source.width - side) / 2
-        val top = (source.height - side) / 2
-        val square = android.graphics.Bitmap.createBitmap(source, left, top, side, side)
+        val square = android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
         try {
           val output = java.io.ByteArrayOutputStream()
-          check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 88, output))
+          check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, output))
           return output.toByteArray()
         } finally { square.recycle() }
+      } finally { source.recycle() }
+    }
+
+    override fun prepareDebugAvatarSquareFromUri(uri: String): ByteArray {
+      val sourceUri = Uri.parse(uri)
+      val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      contentResolver.openInputStream(sourceUri)?.use { input ->
+        android.graphics.BitmapFactory.decodeStream(input, null, bounds)
+      } ?: throw java.io.FileNotFoundException("Не удалось открыть URI: $uri")
+      check(bounds.outWidth > 0 && bounds.outHeight > 0) {
+        "Не удалось определить размеры изображения ${sourceUri.lastPathSegment}: ${bounds.outWidth}x${bounds.outHeight}"
+      }
+      var sample = 1
+      while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 384) sample *= 2
+      val source = contentResolver.openInputStream(sourceUri)?.use { input ->
+        android.graphics.BitmapFactory.decodeStream(
+          input, null,
+          android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+          }
+        )
+      } ?: throw java.io.FileNotFoundException("Не удалось повторно открыть URI: $uri")
+      try {
+        val side = minOf(source.width, source.height)
+        val square = android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+        try {
+          val output = java.io.ByteArrayOutputStream()
+          check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 85, output))
+          return output.toByteArray()
+        } finally { square.recycle() }
+      } catch (oom: OutOfMemoryError) {
+        throw OutOfMemoryError("OOM: ${sourceUri.lastPathSegment} ${bounds.outWidth}x${bounds.outHeight}").also { it.initCause(oom) }
       } finally { source.recycle() }
     }
 
