@@ -139,6 +139,12 @@ interface CommonPlatformUtilities {
     onResult(emptyList(), "Выбор папки доступен только на Android")
   fun readDebugAvatarImage(uri: String): ByteArray =
     error("Чтение изображений из папки недоступно на этой платформе")
+  fun storeDebugChatMedia(uri: String): LocalChatMedia? = null
+  fun debugFileExists(uri: String): Boolean? = null
+  fun debugChatAvatarBackupExists(): Boolean = false
+  fun debugCreateChatAvatarBackup(avatarUrlsJson: String): Boolean = false
+  fun debugRestoreChatAvatarFiles(): Boolean = false
+  fun debugDeleteChatAvatarBackup() = Unit
   fun readCrashLog(): String? = readLocalData("crash_log.txt")
   fun clearCrashLog() = writeLocalData("crash_log.txt", "")
 

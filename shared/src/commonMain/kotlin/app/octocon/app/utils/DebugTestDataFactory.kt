@@ -19,8 +19,10 @@ object DebugTestDataFactory {
     val ids = alterIds.take(3)
     val count = days * 3
     return (0 until count).map { index ->
-      val start = startEpochMillis + index * 1_000L
-      val end = if (index == count - 1) null else Instant.fromEpochMilliseconds(start + 1_000L)
+      val dayOffset = (index / 3).toLong() * 24L * 60L * 60L * 1000L
+      val slotOffset = (index % 3).toLong() * 1_000L
+      val start = startEpochMillis + dayOffset + slotOffset
+      val end = Instant.fromEpochMilliseconds(start + 1_000L)
       MyFront(
         id = "debug-front-" + days + "-" + index,
         alterID = ids[index % ids.size],

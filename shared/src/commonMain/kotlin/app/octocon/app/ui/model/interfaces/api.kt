@@ -138,6 +138,7 @@ interface ApiInterface {
   suspend fun debugGenerateAlters(count: Int): Int
   suspend fun debugGenerateFrontHistory(days: Int): Int
   suspend fun debugReloadLocalData(): String
+  suspend fun debugClearGeneratedData(): Int
   fun removeAlterAvatar(alterID: Int)
 
   /* --------------- FRIENDS --------------- */
@@ -1271,6 +1272,7 @@ internal class ApiInterfaceImpl(
           fields = emptyList(),
           id = firstId + index,
           name = "Тестовый альтер " + (index + 1),
+          alias = "debug-generated",
           color = DebugTestDataFactory.colors[index % DebugTestDataFactory.colors.size],
           securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
           insertedAt = now,
@@ -1313,6 +1315,7 @@ internal class ApiInterfaceImpl(
       val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
       val startMs = nowMs - days.toLong() * 24L * 60L * 60L * 1000L
       val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs)
+        .mapIndexed { index, front -> front.copy(id = "debug-front-" + nowMs + "-" + index) }
       val wrappers = intervals.map { front ->
         val alter = selected.first { it.id == front.alterID }
         MyFrontItem(
@@ -1321,15 +1324,12 @@ internal class ApiInterfaceImpl(
             name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned
           ),
           front = front,
-          primary = front.timeEnd == null
+          primary = false
         )
       }
-      _fronts.value = APIState.Success(wrappers)
-      persistLocalFrontsLocked(wrappers)
-      platformUtilities.updateFrontNotification(
-        wrappers.filter { it.front.timeEnd == null }.map { it.alter.name ?: ("Альтер #" + it.alter.id) },
-        frontChanged = true
-      )
+      val combined = (_fronts.value as? APIState.Success)?.data.orEmpty() + wrappers
+      _fronts.value = APIState.Success(combined)
+      persistLocalFrontsLocked(combined)
       intervals.size
     }
   }
@@ -1354,12 +1354,43 @@ internal class ApiInterfaceImpl(
           primary = front.timeEnd == null
         )
       }
+      val system = platformUtilities.readLocalData("octocon-local-system.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<MySystem>(it) }.getOrNull() }
+      val journals = platformUtilities.readLocalData("octocon-local-journal.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<List<GlobalJournalEntry>>(it) }.getOrNull() }
+        ?: emptyList()
+      val alterJournals = platformUtilities.readLocalData("octocon-local-alter-journals.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
+        ?: emptyMap()
+      system?.let { _systemMe.value = APIState.Success(it) }
+      _globalJournals.value = APIState.Success(journals)
+      _alterJournals.value = alterJournals
       _alters.value = APIState.Success(alters)
       _loadedAlters.value = emptyMap()
       _tags.value = APIState.Success(tags)
       _fronts.value = APIState.Success(fronts)
       "Перечитано с диска: " + alters.size + " альтеров, " + tags.size +
-        " тегов, " + fronts.size + " интервалов фронта."
+        " тегов, " + fronts.size + " интервалов фронта, " + journals.size + " записей дневника."
+    }
+  }
+
+  override suspend fun debugClearGeneratedData(): Int = withContext(Dispatchers.IO) {
+    localWriteMutex.withLock {
+      val alters = (_alters.value as? APIState.Success)?.data.orEmpty()
+      val removedIds = alters.filter { it.alias == "debug-generated" }.map { it.id }.toSet()
+      val remainingAlters = alters.filterNot { it.id in removedIds }
+      val fronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.front.id.startsWith("debug-front-") || it.front.alterID in removedIds }
+      val tags = (_tags.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.id.startsWith("debug-group-") }
+      _alters.value = APIState.Success(remainingAlters)
+      _loadedAlters.value = _loadedAlters.value.filterKeys { it !in removedIds }
+      _fronts.value = APIState.Success(fronts)
+      _tags.value = APIState.Success(tags)
+      platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(remainingAlters))
+      platformUtilities.writeLocalData("octocon-local-fronts.json", globalSerializer.encodeToString(fronts.map { it.front }))
+      platformUtilities.writeLocalData("octocon-local-tags.json", globalSerializer.encodeToString(tags))
+      removedIds.size
     }
   }
 

@@ -35,6 +35,7 @@ import app.octocon.app.utils.ColorSchemeParams
 import app.octocon.app.utils.ExitApplicationType
 import app.octocon.app.utils.PlatformEvent
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.LocalChatMedia
 import app.octocon.app.utils.WebURLOpenBehavior
 import app.octocon.app.utils.platformLog
 import app.octocon.glance.FrontWidget
@@ -58,6 +59,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
+import java.util.UUID
 import java.security.KeyFactory
 import java.security.SecureRandom
 import java.security.interfaces.RSAPublicKey
@@ -208,6 +210,98 @@ class MainActivity : AppCompatActivity() {
       contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() }
         ?: error("Не удалось прочитать изображение или отсутствует разрешение")
 
+    override fun storeDebugChatMedia(uri: String): LocalChatMedia? = runCatching {
+      val sourceUri = Uri.parse(uri)
+      val mime = contentResolver.getType(sourceUri).orEmpty().lowercase()
+      val isGif = mime == "image/gif" || sourceUri.lastPathSegment.orEmpty().lowercase().endsWith(".gif")
+      val isWebp = mime == "image/webp" || sourceUri.lastPathSegment.orEmpty().lowercase().endsWith(".webp")
+      val directory = filesDir.resolve("chat_media").apply { check(mkdirs() || isDirectory) }
+      val extension = when { isGif -> "gif"; isWebp -> "webp"; else -> "jpg" }
+      val destination = directory.resolve("msg_${UUID.randomUUID()}.$extension")
+      val bytes = contentResolver.openInputStream(sourceUri)?.use { input ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        var total = 0L
+        while (true) {
+          val count = input.read(buffer)
+          if (count < 0) break
+          total += count
+          require(total <= 80L * 1024L * 1024L) { "Файл слишком большой" }
+          output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+      } ?: error("Не удалось прочитать изображение")
+      require(bytes.isNotEmpty()) { "Пустой файл" }
+      if (isGif || isWebp) destination.writeBytes(bytes) else {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Повреждённое изображение" }
+        var sample = 1
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1280) sample *= 2
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(
+          bytes, 0, bytes.size,
+          android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+          }
+        ) ?: error("Не удалось декодировать изображение")
+        try {
+          val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+          val resized = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+            bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1), true
+          ) else bitmap
+          try {
+            destination.outputStream().use { output ->
+              check(resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, output))
+            }
+          } finally { if (resized !== bitmap) resized.recycle() }
+        } finally { bitmap.recycle() }
+      }
+      LocalChatMedia("file://" + destination.absolutePath, when { isGif -> "GIF"; isWebp -> "WEBP"; else -> "IMAGE" })
+    }.getOrNull()
+
+    override fun debugFileExists(uri: String): Boolean? = runCatching {
+      val path = Uri.parse(uri).path ?: return@runCatching false
+      java.io.File(path).isFile
+    }.getOrNull()
+
+    override fun debugChatAvatarBackupExists(): Boolean =
+      filesDir.resolve("avatars_backup/chat_avatar_urls.json").isFile
+
+    override fun debugCreateChatAvatarBackup(avatarUrlsJson: String): Boolean = runCatching {
+      val root = filesDir.resolve("avatars_backup")
+      val mapping = root.resolve("chat_avatar_urls.json")
+      if (mapping.isFile) return@runCatching true
+      val backup = root.resolve("chat_avatars")
+      check(backup.mkdirs() || backup.isDirectory)
+      filesDir.resolve("avatars").listFiles().orEmpty()
+        .filter { it.isFile && it.name.startsWith("chat_") && it.name.endsWith(".webp") }
+        .forEach { it.copyTo(backup.resolve(it.name), overwrite = false) }
+      mapping.writeText(avatarUrlsJson)
+      true
+    }.getOrDefault(false)
+
+    override fun debugRestoreChatAvatarFiles(): Boolean = runCatching {
+      val root = filesDir.resolve("avatars_backup")
+      if (!root.resolve("chat_avatar_urls.json").isFile) return@runCatching false
+      val destination = filesDir.resolve("avatars").apply { mkdirs() }
+      destination.listFiles().orEmpty()
+        .filter { it.isFile && it.name.startsWith("chat_") && it.name.endsWith(".webp") }
+        .forEach { it.delete() }
+      root.resolve("chat_avatars").listFiles().orEmpty()
+        .filter { it.isFile && it.name.startsWith("chat_") && it.name.endsWith(".webp") }
+        .forEach { it.copyTo(destination.resolve(it.name), overwrite = true) }
+      true
+    }.getOrDefault(false)
+
+    override fun debugDeleteChatAvatarBackup() {
+      val root = filesDir.resolve("avatars_backup")
+      root.resolve("chat_avatars").deleteRecursively()
+      root.resolve("chat_avatar_urls.json").delete()
+      if (root.listFiles().isNullOrEmpty()) root.delete()
+    }
+
     override fun readLocalData(fileName: String): String? =
       runCatching { context.filesDir.resolve(fileName).takeIf { it.isFile }?.readText() }.getOrNull()
 
@@ -248,7 +342,11 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     override fun debugDeleteAvatarBackup() {
-      context.filesDir.resolve("avatars_backup").deleteRecursively()
+      val backup = context.filesDir.resolve("avatars_backup")
+      backup.listFiles().orEmpty()
+        .filter { (it.isFile && it.name.matches(Regex("\\d+\\.webp"))) || it.name == "avatar_urls.json" }
+        .forEach { it.delete() }
+      if (backup.listFiles().isNullOrEmpty()) backup.delete()
     }
 
     override fun debugAvatarStorageReport(): String = runCatching {

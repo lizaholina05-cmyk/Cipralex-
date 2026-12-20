@@ -31,10 +31,16 @@ import app.octocon.app.ui.compose.components.shared.TitleTextState
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.ui.model.main.settings.SettingsDebugStressTestsComponent
 import app.octocon.app.utils.globalSerializer
+import app.octocon.app.utils.DebugImageSourceCache
 import com.arkivanov.decompose.ExperimentalDecomposeApi
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlin.time.measureTime
 
 @OptIn(ExperimentalDecomposeApi::class)
@@ -50,6 +56,15 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
   var alterCount by remember { mutableStateOf(100) }
   var frontDays by remember { mutableStateOf(7) }
   var chatCount by remember { mutableStateOf(50) }
+  var selectedImageUris by remember { mutableStateOf(DebugImageSourceCache.uris) }
+  var folderMessage by remember { mutableStateOf(DebugImageSourceCache.message ?: "Папка не выбрана.") }
+  var selectedChatId by remember { mutableStateOf("general") }
+  var includeGeneralChat by remember { mutableStateOf(false) }
+  var mediaCount by remember { mutableStateOf(50) }
+  var mediaWithCaption by remember { mutableStateOf(true) }
+  var progress by remember { mutableStateOf(0) }
+  var total by remember { mutableStateOf(0) }
+  var operationJob by remember { mutableStateOf<Job?>(null) }
   var running by remember { mutableStateOf(false) }
   var report by remember { mutableStateOf("Тесты ещё не запускались.") }
   LaunchedEffect(store) { store.load() }
@@ -60,7 +75,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
     confirmAction = null
     if (running) return
     running = true
-    scope.launch {
+    operationJob = scope.launch {
       var problems: List<String> = emptyList()
       var elapsed = kotlin.time.Duration.ZERO
       try {
@@ -77,8 +92,90 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
             }
           }
           "chats" -> elapsed = measureTime { store.debugCreateChats(chatCount, actualSenders) }
-          "integrity" -> elapsed = measureTime { problems = store.debugIntegrityProblems() }
-          "delete" -> elapsed = measureTime { store.debugDeleteData() }
+          "integrity" -> elapsed = measureTime { problems = store.debugIntegrityProblems(alters.ensureData.map { it.id }.toSet()) }
+          "delete" -> elapsed = measureTime {
+            store.debugDeleteData()
+            component.api.debugClearGeneratedData()
+          }
+          "chatavatars" -> {
+            val candidates = store.chats.value.filter { includeGeneralChat || it.type != app.octocon.app.api.model.ChatType.GENERAL }
+            check(selectedImageUris.isNotEmpty()) { "Сначала выбери папку с изображениями." }
+            check(candidates.isNotEmpty()) { "Нет чатов для назначения аватарок." }
+            if (!component.platformUtilities.debugChatAvatarBackupExists()) {
+              val urls = candidates.associate { it.id to (it.avatarUri ?: "") }
+              check(component.platformUtilities.debugCreateChatAvatarBackup(globalSerializer.encodeToString(urls))) {
+                "Не удалось создать резервную копию аватарок чатов."
+              }
+            }
+            progress = 0
+            total = candidates.size
+            var avatarFailures = 0
+            elapsed = measureTime {
+              withContext(Dispatchers.IO) {
+                candidates.forEachIndexed { index, chat ->
+                  try {
+                    val bytes = component.platformUtilities.readDebugAvatarImage(selectedImageUris[index % selectedImageUris.size])
+                    val uri = component.platformUtilities.storeLocalChatAvatar(chat.id, bytes)
+                      ?: error("Не удалось сохранить аватар чата")
+                    store.setAvatar(chat.id, uri)
+                  } catch (cancel: CancellationException) { throw cancel }
+                  catch (error: Throwable) {
+                    avatarFailures++
+                    component.platformUtilities.writeLocalData(
+                      "crash_log.txt",
+                      component.platformUtilities.readCrashLog().orEmpty() + "\\n[Тест аватарок чатов] " + chat.id + ": " + (error.message ?: "ошибка")
+                    )
+                  } finally {
+                    withContext(Dispatchers.Main) { progress = index + 1 }
+                  }
+                }
+              }
+            }
+            problems = listOf("Обновлено чатов: " + (candidates.size - avatarFailures) + "; ошибок: " + avatarFailures)
+          }
+          "chatmedia" -> {
+            check(selectedImageUris.isNotEmpty()) { "Сначала выбери папку с изображениями." }
+            val chat = store.chats.value.firstOrNull { it.id == selectedChatId }
+              ?: store.chats.value.firstOrNull { it.type == app.octocon.app.api.model.ChatType.GENERAL }
+              ?: error("Чат не найден.")
+            val eligible = actualSenders.filter { chat.type == app.octocon.app.api.model.ChatType.GENERAL || it.first in chat.participantIds }
+            check(eligible.isNotEmpty()) { "В выбранном чате нет доступных отправителей." }
+            val sender = eligible.first()
+            val media = mutableListOf<app.octocon.app.utils.LocalChatMedia>()
+            var mediaFailures = 0
+            progress = 0
+            total = mediaCount
+            elapsed = measureTime {
+              withContext(Dispatchers.IO) {
+                repeat(mediaCount) { index ->
+                  try {
+                    val uri = selectedImageUris[index % selectedImageUris.size]
+                    val item = component.platformUtilities.storeDebugChatMedia(uri)
+                    if (item != null) media += item else mediaFailures++
+                  } catch (cancel: CancellationException) { throw cancel }
+                  catch (_: Throwable) { mediaFailures++ }
+                  withContext(Dispatchers.Main) { progress = index + 1 }
+                }
+              }
+              if (media.isNotEmpty()) {
+                store.sendMedia(
+                  chat.id, sender.first, sender.second,
+                  if (mediaWithCaption) "Тестовое вложение из локальной папки" else "",
+                  media = media
+                )
+              }
+            }
+            problems = listOf("Создано сообщений: " + media.size + "; ошибок: " + mediaFailures)
+          }
+          "restorechat" -> {
+            val json = component.platformUtilities.readLocalData("avatars_backup/chat_avatar_urls.json")
+              ?: error("Резервная копия аватарок чатов не найдена.")
+            val urls = globalSerializer.decodeFromString<Map<String, String>>(json)
+            check(component.platformUtilities.debugRestoreChatAvatarFiles()) { "Не удалось восстановить файлы аватарок чатов." }
+            store.restoreChatAvatarUris(urls.mapValues { (_, value) -> value.takeIf { it.isNotBlank() } })
+            component.platformUtilities.debugDeleteChatAvatarBackup()
+            problems = listOf("Исходные аватарки чатов восстановлены.")
+          }
           "alters" -> elapsed = measureTime { component.api.debugGenerateAlters(alterCount) }
           "fronts" -> elapsed = measureTime {
             val generated = component.api.debugGenerateFrontHistory(frontDays)
@@ -98,9 +195,16 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
             val created = component.api.debugGenerateAlters(100)
             val altersJson = component.platformUtilities.readLocalData("octocon-local-alters.json").orEmpty()
             val alterPass = altersJson.contains("Тестовый альтер")
+            val generatedFrontCount = component.api.debugGenerateFrontHistory(7)
+            val frontsJson = component.platformUtilities.readLocalData("octocon-local-fronts.json").orEmpty()
+            val frontsPass = frontsJson.contains("debug-front-") && generatedFrontCount == 21
+            val group = store.chats.value.firstOrNull { it.type == app.octocon.app.api.model.ChatType.GROUP }
+            val senderPass = group == null || group.participantIds.all { store.debugCanSelectSender(group.id, it) }
             problems = listOf(
               "Чат: " + if (chatPass) "PASS" else "FAIL",
-              "Альтер: " + if (alterPass && created == 100) "PASS" else "FAIL"
+              "Альтер: " + if (alterPass && created == 100) "PASS" else "FAIL",
+              "Фронт: " + if (frontsPass) "PASS" else "FAIL",
+              "Ограничение отправителя группы: " + if (senderPass) "PASS" else "FAIL"
             )
           }
         }
@@ -111,7 +215,8 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
         val detail = when (action) {
           "single" -> "Время на сообщение: ${(elapsed.inWholeNanoseconds / 200.0 / 1_000_000.0)} мс"
           "integrity" -> if (problems.isEmpty()) "Всё в порядке" else problems.joinToString("\n")
-          "delete" -> "Удалены только чаты и сообщения с id debug-*."
+          "delete" -> "Удалены только тестовые сообщения/чаты и сгенерированные альтеры/фронты/группы."
+          "chatavatars", "chatmedia", "restorechat" -> problems.joinToString("\n")
           "alters" -> "Создано тестовых альтеров: " + alterCount + " (цвета и 8 тестовых групп)."
           "fronts" -> problems.joinToString("\n")
           "reload" -> problems.joinToString("\n")
@@ -130,6 +235,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
         report = "Ошибка теста: ${error.message ?: error::class.simpleName}"
       } finally {
         running = false
+        operationJob = null
       }
     }
   }
@@ -154,6 +260,45 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Все создаваемые объекты изолированы префиксом debug-. Обычные чаты и сообщения тесты не удаляют и не изменяют.")
 
+
+            Text("Общий источник изображений")
+            Button(
+              onClick = {
+                component.platformUtilities.selectDebugAvatarFolder { uris, message ->
+                  selectedImageUris = uris
+                  DebugImageSourceCache.update(uris, message)
+                  folderMessage = message ?: "Найдено изображений: " + uris.size
+                }
+              },
+              enabled = !running,
+              modifier = Modifier.fillMaxWidth()
+            ) { Text(if (selectedImageUris.isEmpty()) "Выбрать папку" else "Выбрать папку заново") }
+            Text(folderMessage + " Найдено: " + selectedImageUris.size)
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+              androidx.compose.material3.Checkbox(checked = includeGeneralChat, onCheckedChange = { includeGeneralChat = it })
+              Text("Включить общий чат при назначении аватарок")
+            }
+            Button(onClick = { confirmAction = "chatavatars" }, enabled = !running && selectedImageUris.isNotEmpty() && chats.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Назначить аватарки чатам из папки") }
+            Button(onClick = { confirmAction = "restorechat" }, enabled = !running && component.platformUtilities.debugChatAvatarBackupExists(), modifier = Modifier.fillMaxWidth()) { Text("Восстановить прежние аватарки чатов") }
+            Text("Чат для медиа: " + (chats.firstOrNull { it.id == selectedChatId }?.title ?: "Общий чат"))
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              chats.take(4).forEach { chat ->
+                TextButton(onClick = { selectedChatId = chat.id }) {
+                  Text(if (selectedChatId == chat.id) "• " + chat.title.take(12) else chat.title.take(12))
+                }
+              }
+            }
+            Text("Количество сообщений с картинками: $mediaCount")
+            RowButtons(first = "10", second = "50", third = "100", selected = mediaCount.toString(), onSelect = { mediaCount = it.toInt() })
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+              androidx.compose.material3.Checkbox(checked = mediaWithCaption, onCheckedChange = { mediaWithCaption = it })
+              Text("Добавлять подпись")
+            }
+            Button(onClick = { confirmAction = "chatmedia" }, enabled = !running && selectedImageUris.isNotEmpty() && chats.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Наполнить чат картинками из папки") }
+            if (running && total > 0) {
+              Text("Прогресс: $progress / $total", color = MaterialTheme.colorScheme.primary)
+              Button(onClick = { operationJob?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Отмена") }
+            }
             Text("Создать альтеров: $alterCount")
             RowButtons(
               first = "100", second = "1000", third = "3200",
@@ -207,15 +352,23 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
       "fronts" -> "Сгенерировать историю фронта?"
       "reload" -> "Перечитать локальные данные?"
       "smoke" -> "Прогнать локальные смоук-тесты?"
+      "chatavatars" -> "Назначить тестовые аватарки чатам?"
+      "chatmedia" -> "Добавить изображения в чат?"
+      "restorechat" -> "Восстановить аватарки чатов?"
       else -> "Удалить тестовые данные?"
     }
     AlertDialog(
       onDismissRequest = { confirmAction = null },
       title = { Text(title) },
       text = { Text(
-        if (action == "delete") "Будут удалены только тестовые объекты с префиксом debug-. Реальные данные не затрагиваются."
-        else if (action == "alters") "Будут добавлены $alterCount тестовых альтеров и тестовые группы. Существующие записи не удаляются."
-        else "Операция работает только с локальными данными устройства."
+        when (action) {
+          "delete" -> "Будут удалены только тестовые сообщения/чаты и сгенерированные тестовые альтеры, фронты и группы. Реальные записи не удаляются."
+          "alters" -> "Будут добавлены $alterCount тестовых альтеров и тестовые группы. Существующие записи не удаляются."
+          "chatavatars" -> "Будут заменены только аватарки чатов. Перед первым запуском создаётся отдельная резервная копия."
+          "chatmedia" -> "В выбранный чат добавятся $mediaCount локальных сообщений с изображениями."
+          "restorechat" -> "Файлы аватарок чатов и URL будут восстановлены из отдельной резервной копии."
+          else -> "Операция работает только с локальными данными устройства."
+        }
       ) },
       confirmButton = { TextButton(onClick = { runConfirmed(action) }) { Text("Продолжить") } },
       dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("Отмена") } }

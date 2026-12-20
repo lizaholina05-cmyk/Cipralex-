@@ -214,7 +214,22 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     persistLocked()
   }
 
-  fun debugIntegrityProblems(): List<String> {
+  fun debugCanSelectSender(chatId: String, alterId: Int): Boolean {
+    val chat = _chats.value.firstOrNull { it.id == chatId } ?: return false
+    return chat.type == ChatType.GENERAL || alterId in chat.participantIds
+  }
+
+  suspend fun restoreChatAvatarUris(urls: Map<String, String?>) = mutex.withLock {
+    val updated = _chats.value.map { chat ->
+      if (urls.containsKey(chat.id)) chat.copy(avatarUri = urls[chat.id]) else chat
+    }
+    withContext(Dispatchers.IO) {
+      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updated))
+    }
+    _chats.value = updated
+  }
+
+  fun debugIntegrityProblems(knownAlterIds: Set<Int> = emptySet()): List<String> {
     val chatList = _chats.value
     val messageList = _messages.value
     val problems = mutableListOf<String>()
@@ -224,6 +239,19 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     if (duplicateMessages.isNotEmpty()) problems += "Повторяющиеся id сообщений: ${duplicateMessages.joinToString()}"
     val chatIds = chatList.map { it.id }.toSet()
     messageList.filter { it.chatId !in chatIds }.forEach { problems += "Сообщение ${it.id}: чат ${it.chatId} не существует" }
+    if (knownAlterIds.isNotEmpty()) {
+      chatList.filter { it.type != ChatType.GENERAL }.forEach { chat ->
+        chat.participantIds.filterNot { it in knownAlterIds }.forEach { id ->
+          problems += "Чат ${chat.id}: участник ${id} не существует"
+        }
+      }
+      messageList.filter { it.senderAlterId !in knownAlterIds }.forEach { message ->
+        problems += "Сообщение ${message.id}: отправитель ${message.senderAlterId} не существует"
+      }
+    }
+    messageList.filter { it.mediaUri != null }.forEach { message ->
+      if (platform.debugFileExists(message.mediaUri!!) == false) problems += "Сообщение ${message.id}: медиафайл отсутствует"
+    }
     messageList.filter { it.groupId != null }.groupBy { it.groupId }.forEach { (groupId, group) ->
       if (group.map { it.senderAlterId }.distinct().size > 1) problems += "Группа сообщений $groupId содержит разных отправителей"
     }
@@ -254,7 +282,8 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun setAvatar(chatId: String, uri: String?) = mutex.withLock {
-    val updatedChats = _chats.value.map { chat -> if (chat.id == chatId) chat.copy(avatarUri = uri) else chat }
+    val versionedUri = uri?.substringBefore('?')?.plus("?v=" + currentTimeMillis())
+    val updatedChats = _chats.value.map { chat -> if (chat.id == chatId) chat.copy(avatarUri = versionedUri) else chat }
     withContext(Dispatchers.IO) {
       platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
     }

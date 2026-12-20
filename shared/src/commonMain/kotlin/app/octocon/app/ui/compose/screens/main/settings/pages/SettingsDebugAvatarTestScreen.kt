@@ -28,6 +28,7 @@ import app.octocon.app.ui.compose.components.shared.OctoTopBar
 import app.octocon.app.ui.compose.components.shared.TitleTextState
 import app.octocon.app.ui.model.main.settings.SettingsDebugAvatarTestComponent
 import app.octocon.app.utils.globalSerializer
+import app.octocon.app.utils.DebugImageSourceCache
 import com.arkivanov.decompose.ExperimentalDecomposeApi
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
 import kotlinx.coroutines.CancellationException
@@ -48,7 +49,7 @@ import kotlin.time.measureTime
 fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
   val alters = component.api.alters.collectAsState().value.ensureData
   val scope = rememberCoroutineScope()
-  var selectedImageUris by remember { mutableStateOf<List<String>>(emptyList()) }
+  var selectedImageUris by remember { mutableStateOf(DebugImageSourceCache.uris) }
   var folderMessage by remember { mutableStateOf("Папка не выбрана.") }
   var confirmStart by remember { mutableStateOf(false) }
   var confirmRestore by remember { mutableStateOf(false) }
@@ -193,6 +194,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
               onClick = {
                 component.platformUtilities.selectDebugAvatarFolder { uris, message ->
                   selectedImageUris = uris
+                  DebugImageSourceCache.update(uris, message)
                   folderMessage = message ?: "Найдено изображений: " + uris.size
                 }
               },

@@ -3,7 +3,7 @@ package app.octocon.app.utils
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 
 class DebugTestDataFactoryTest {
   @Test
@@ -14,7 +14,7 @@ class DebugTestDataFactoryTest {
     assertEquals(listOf(1, 2, 3, 1, 2, 3), fronts.take(6).map { it.alterID })
     assertEquals(1_000L, fronts[1].timeStart.toEpochMilliseconds() - fronts[0].timeStart.toEpochMilliseconds())
     assertEquals(fronts[1].timeStart, fronts[0].timeEnd)
-    assertNull(fronts.last().timeEnd)
+    assertNotNull(fronts.last().timeEnd)
   }
 
   @Test

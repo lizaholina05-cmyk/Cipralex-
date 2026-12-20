@@ -46,30 +46,30 @@ private fun writeDownsampledChatAvatar(destination: File, bytes: ByteArray): Str
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unsupported image" }
     var sample = 1
-    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 512) sample *= 2
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 768) sample *= 2
     val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
       inSampleSize = sample
       inPreferredConfig = Bitmap.Config.ARGB_8888
-    }) ?: error("Unable to decode selected image")
-    val scale = minOf(1f, 256f / maxOf(decoded.width, decoded.height))
-    val output = if (scale < 1f) Bitmap.createScaledBitmap(
-      decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
-      (decoded.height * scale).toInt().coerceAtLeast(1), true
-    ) else decoded
-    destination.parentFile?.mkdirs()
-    val temporary = File(destination.parentFile, destination.name + ".tmp")
-    FileOutputStream(temporary).use { stream ->
-      val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
-        Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP
-      check(output.compress(format, 88, stream)) { "Unable to encode chat avatar" }
-      stream.fd.sync()
-    }
-    if (!temporary.renameTo(destination)) {
-      temporary.copyTo(destination, overwrite = true)
-      temporary.delete()
-    }
-    if (output !== decoded) output.recycle()
-    decoded.recycle()
+    }) ?: error("Unable to decode chat avatar")
+    val side = minOf(decoded.width, decoded.height)
+    val square = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
+    try {
+      val output = if (side > 320) Bitmap.createScaledBitmap(square, 320, 320, true) else square
+      try {
+        destination.parentFile?.mkdirs()
+        val temporary = File(destination.parentFile, destination.name + ".tmp")
+        FileOutputStream(temporary).use { stream ->
+          val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+            Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP
+          check(output.compress(format, 88, stream))
+          stream.fd.sync()
+        }
+        if (!temporary.renameTo(destination)) {
+          temporary.copyTo(destination, overwrite = true)
+          temporary.delete()
+        }
+      } finally { if (output !== square) output.recycle() }
+    } finally { square.recycle(); decoded.recycle() }
     "file://${destination.absolutePath}"
   }.getOrNull()
 }
