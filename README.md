@@ -1,3 +1,5 @@
+> **Fork notice:** This repository is a fork of [Octocon](https://github.com/OctoconDev/app), distributed under the MIT License. The original `LICENSE.txt` is preserved. The application source and UI are kept unchanged in this setup step; only this notice and the Android CI workflow are added.
+
 # [Octocon](https://octocon.app) frontend
 
 This repository contains the source code for Octocon's entire frontend, including our mobile app and our website.
