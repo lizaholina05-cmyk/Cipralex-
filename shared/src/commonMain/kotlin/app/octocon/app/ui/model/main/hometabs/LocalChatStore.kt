@@ -13,7 +13,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import kotlinx.datetime.Clock
 
 /**
  * Device-local chat store. It deliberately has no API/client dependency and never performs
@@ -101,5 +100,5 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     platform.writeLocalData("chat_messages.json", globalSerializer.encodeToString(_messages.value))
   }
 
-  private fun currentTimeMillis(): Long = Clock.System.now().toEpochMilliseconds()
+  private fun currentTimeMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 }
