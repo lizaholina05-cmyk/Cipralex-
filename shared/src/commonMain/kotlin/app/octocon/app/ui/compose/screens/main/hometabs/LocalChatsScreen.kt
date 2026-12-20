@@ -90,6 +90,7 @@ fun LocalChatsScreen(
   var viewingMedia by remember { mutableStateOf<String?>(null) }
   var reply by remember { mutableStateOf<String?>(null) }
   var editing by remember { mutableStateOf<MessageEntity?>(null) }
+  var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
   var editDraft by remember { mutableStateOf("") }
   var messageSearchVisible by remember { mutableStateOf(false) }
   var messageSearch by remember { mutableStateOf("") }
@@ -475,7 +476,7 @@ fun LocalChatsScreen(
                   .padding(horizontal = 5.dp)
                   .combinedClickable(
                     onClick = { reply = message.id },
-                    onLongClick = { editing = message; editDraft = message.text }
+                    onLongClick = { messageAction = message }
                   )
               ) {
                 Text(message.senderName, style = MaterialTheme.typography.labelSmall,
@@ -785,6 +786,20 @@ fun LocalChatsScreen(
         }
       }
     }
+  }
+
+  messageAction?.let { message ->
+    AlertDialog(
+      onDismissRequest = { messageAction = null },
+      title = { Text("Сообщение") },
+      text = { Column {
+        TextButton(onClick = { reply = message.id; messageAction = null }) { Text("Ответить") }
+        if (message.senderAlterId == senderId) {
+          TextButton(onClick = { editing = message; editDraft = message.text; messageAction = null }) { Text("Изменить") }
+        }
+      } },
+      confirmButton = { TextButton(onClick = { messageAction = null }) { Text("Закрыть") } }
+    )
   }
 
   editing?.let { message ->
