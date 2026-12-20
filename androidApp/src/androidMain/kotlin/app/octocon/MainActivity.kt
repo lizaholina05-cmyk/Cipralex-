@@ -150,12 +150,17 @@ class MainActivity : AppCompatActivity() {
               runCatching {
                 val file = filesDir.resolve("crash_log.txt")
                 file.appendText(
-                  "\n[Тест аватарок / DocumentFile] $label: ${error.message ?: error::class.java.simpleName}\n" +
-                    error.stackTraceToString().takeLast(12_000) + "\n"
+                  "\n[Тест аватарок / DocumentFile] $label; класс: ${error::class.java.name}; message: ${error.message}\n" +
+                    error.stackTraceToString().takeLast(16_000) + "\n"
                 )
               }
+              Log.e("CipraconCrash", "[Тест аватарок / DocumentFile] $label; класс: ${error::class.java.name}; message: ${error.message}", error)
             }
             val result = runCatching {
+              val hasPersistedReadPermission = contentResolver.persistedUriPermissions.any {
+                it.uri == treeUri && it.isReadPermission
+              }
+              check(hasPersistedReadPermission) { "Нет treeUri в persistedUriPermissions: $treeUri" }
               // fromTreeUri вызывается ровно один раз — только для URI, возвращённого системным picker.
               val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
                 ?: error("DocumentFile не открыл корневой treeUri: $treeUri")
@@ -169,18 +174,21 @@ class MainActivity : AppCompatActivity() {
                   return
                 }
                 children.forEach { child ->
-                  if (child.isDirectory) {
-                    visit(child)
-                  } else if (child.isFile) {
-                    val childUri = child.uri
-                    val name = child.name ?: childUri.lastPathSegment ?: "без имени"
-                    val extension = name.substringAfterLast('.', "").lowercase()
-                    if (extension in setOf("jpg", "jpeg", "png", "webp")) {
-                      // Не открываем файл на этапе обхода: сохраняем точный URI,
-                      // принадлежащий DocumentFile. Реальное чтение выполняется один раз
-                      // при обработке конкретного альтера, с отдельной обработкой ошибки.
-                      found.add(childUri.toString())
+                  try {
+                    if (child.isDirectory) {
+                      visit(child)
+                    } else if (child.isFile) {
+                      val childUri = child.uri
+                      val name = child.name ?: childUri.lastPathSegment ?: "без имени"
+                      val extension = name.substringAfterLast('.', "").lowercase()
+                      if (extension in setOf("jpg", "jpeg", "png", "webp")) {
+                        // Сохраняем ровно documentFile.uri; content:// вручную не собираем.
+                        found.add(childUri.toString())
+                      }
                     }
+                  } catch (error: Throwable) {
+                    val childName = runCatching { child.name ?: child.uri.toString() }.getOrDefault("неизвестный файл")
+                    logFolderError("Не удалось обработать элемент $childName в $directoryKey", error)
                   }
                 }
               }
