@@ -202,6 +202,7 @@ interface ApiInterface {
   fun tryLinkApple(openUri: (String) -> Unit)
   fun tryUnlinkApple()
 
+  fun updateLocalSystemId(id: String)
   fun updateUsername(username: String)
   fun updateDescription(description: String?)
   fun setSystemAvatar(bytes: ByteArray, fileName: String)
@@ -1084,17 +1085,12 @@ internal class ApiInterfaceImpl(
       pushLoadingState = pushLoadingState
     )
 
-  override fun loadAlterJournals(alterID: Int) =
-    sendAPIRequest(
-      Get,
-      "systems/me/alters/$alterID/journals"
-    ) { isSuccess, response ->
-      if (isSuccess) {
-        _alterJournals.tryEmit(
-          _alterJournals.value.plus(alterID to response.data!!)
-        )
-      }
+  override fun loadAlterJournals(alterID: Int) {
+    // Alter journals are local-only in guest mode; the local store is loaded at startup.
+    if (alterID !in _alterJournals.value) {
+      _alterJournals.value = _alterJournals.value + (alterID to emptyList())
     }
+  }
 
   override fun reloadPolls(pushLoadingState: Boolean) =
     loadResourceOverSocket(
@@ -1233,7 +1229,7 @@ internal class ApiInterfaceImpl(
     platformUtilities.updateWidgets()
   }
 
-  override fun startFront(alterID: Int) = addLocalFront(alterID, closeExisting = false)
+  override fun startFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
 
   override fun setFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
 
@@ -1349,7 +1345,16 @@ internal class ApiInterfaceImpl(
     }
 
   private fun persistLocalTags() = persistLocalList("octocon-local-tags.json", (_tags.value as? APIState.Success)?.data.orEmpty())
-  private fun persistLocalFronts() = persistLocalList("octocon-local-fronts.json", (_fronts.value as? APIState.Success)?.data.orEmpty())
+  private fun persistLocalFronts() {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val snapshot = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        runCatching {
+          platformUtilities.writeLocalData("octocon-local-fronts.json", globalSerializer.encodeToString(snapshot))
+        }.onFailure { platformLog("Failed to save octocon-local-fronts.json: ${it.message}") }
+      }
+    }
+  }
   private fun persistLocalJournals() = persistLocalList("octocon-local-journal.json", (_globalJournals.value as? APIState.Success)?.data.orEmpty())
 
   private inline fun <reified T> persistLocalList(fileName: String, value: T) {
@@ -1394,7 +1399,7 @@ internal class ApiInterfaceImpl(
     val closed = if (closeExisting) current.map { if (it.front.timeEnd == null) it.copy(front = it.front.copy(timeEnd = now)) else it } else current
     if (!closeExisting && current.any { it.front.alterID == alterID && it.front.timeEnd == null }) return
     val front = MyFront(
-      id = "local-front-${now.toEpochMilliseconds()}", alterID = alterID,
+      id = "local-front-${now.toEpochMilliseconds()}-${current.size}-${alterID}", alterID = alterID,
       timeStart = now, timeEnd = null, userID = "local-guest"
     )
     val bare = BareAlter(id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color, name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned)
@@ -1693,6 +1698,10 @@ internal class ApiInterfaceImpl(
       Post,
       "settings/unlink_apple"
     )
+  }
+
+  override fun updateLocalSystemId(id: String) {
+    updateLocalSystem { it.copy(id = id) }
   }
 
   override fun updateUsername(username: String) {

@@ -84,6 +84,8 @@ android {
       // applicationIdSuffix = ".debug"
     }
     getByName("release") {
+      signingConfig = signingConfigs.getByName("debug")
+      isDebuggable = false
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(

@@ -168,6 +168,9 @@ private fun ProfileRoot(
   var usernameDialogOpen by state(false)
 
   var description by state(systemData.description)
+  var systemId by state(systemData.id)
+
+  LaunchedEffect(systemData.id) { systemId = systemData.id }
   // val descriptionState = rememberTextFieldState(description.orEmpty())
 
   var showAlterCount by state(false)
@@ -358,9 +361,8 @@ private fun ProfileRoot(
           )
           OutlinedTextField(
             modifier = Modifier.weight(1f),
-            value = system.ensureData.id,
-            onValueChange = {},
-            readOnly = true,
+            value = systemId,
+            onValueChange = { systemId = it; component.updateLocalSystemId(it) },
             singleLine = true,
             label = { Text(Res.string.id.compose) }
           )
