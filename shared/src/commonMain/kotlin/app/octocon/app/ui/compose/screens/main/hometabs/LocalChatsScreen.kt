@@ -35,9 +35,10 @@ import app.octocon.app.ui.compose.NavigationType
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.directlyCompressImage
 import app.octocon.app.utils.loadLocalAvatarImage
-import io.github.vinceglb.filekit.FileKitType
-import io.github.vinceglb.filekit.readBytes
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -76,19 +77,25 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var debouncedGroupSearch by remember { mutableStateOf("") }
   var chatMenuExpanded by remember { mutableStateOf(false) }
 
-  val chatAvatarPicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
-    val selectedChat = active
-    if (file != null && selectedChat != null) {
-      scope.launch {
-        val bytes = file.readBytes()
-        val newUri = platform.storeLocalSystemAvatar(bytes, "chat_${selectedChat.id}.jpg")
-        if (newUri != null) {
-          selectedChat.avatarUri?.let(platform::deleteLocalAvatar)
-          store.setAvatar(selectedChat.id, newUri)
+  val chatAvatarPicker = rememberFilePickerLauncher(
+    type = FileKitType.Image,
+    mode = FileKitMode.Single,
+    onResult = { file ->
+      val selectedChat = active
+      if (file != null && selectedChat != null) {
+        scope.launch {
+          val bytes = directlyCompressImage(file, platform)
+          if (bytes != null) {
+            val newUri = platform.storeLocalSystemAvatar(bytes, "chat_${selectedChat.id}.webp")
+            if (newUri != null) {
+              selectedChat.avatarUri?.let(platform::deleteLocalAvatar)
+              store.setAvatar(selectedChat.id, newUri)
+            }
+          }
         }
       }
     }
-  }
+  )
 
   LaunchedEffect(Unit) { store.load() }
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
