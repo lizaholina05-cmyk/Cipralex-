@@ -1430,22 +1430,31 @@ fun LazyAlterList(
   val fuse = remember { Fuse() }
   val frontingByAlterId = remember(frontingData) { frontingData.toMap() }
   val allAltersById = remember(allAlters) { allAlters.associateBy { it.id } }
+  val altersByName = remember(allAlters) {
+    allAlters.filter { !it.name.isNullOrBlank() }
+      .groupBy { it.name!!.trim().lowercase() }
+  }
   var isSearching by state(false)
   var searchQuery by state("")
   var searchResults by state(sortedAlters.filter { it.id !in excludeList })
 
-  LaunchedEffect(searchQuery, sortedAlters, excludeList) {
+  LaunchedEffect(searchQuery, sortedAlters, excludeList, altersByName) {
     delay(180)
     var setSearchingJob: Job? = null
     val result = if (searchQuery.isBlank()) {
       sortedAlters.filter { it.id !in excludeList }
     } else {
-      // Set isSearching if search takes more than 100ms
+      // Set isSearching if search takes more than 100ms.
       setSearchingJob = launch {
         delay(100)
         isSearching = true
       }
-      sortedAlters.sortBySimilarity({ it.name ?: unnamed_alter }, searchQuery, fuse = fuse)
+      val exactMatches = altersByName[searchQuery.trim().lowercase()].orEmpty()
+      val exactIds = exactMatches.mapTo(mutableSetOf()) { it.id }
+      val fuzzyMatches = sortedAlters
+        .filter { it.id !in exactIds }
+        .sortBySimilarity({ it.name ?: unnamed_alter }, searchQuery, fuse = fuse)
+      (exactMatches + fuzzyMatches).filter { it.id !in excludeList }.distinctBy { it.id }
     }
 
     setSearchingJob?.cancel()
