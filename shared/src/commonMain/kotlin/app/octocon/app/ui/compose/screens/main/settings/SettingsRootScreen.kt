@@ -226,12 +226,13 @@ fun SettingsRootScreen(
           )
 
           SettingsSection(
-            Res.string.import_alters.compose,
+            import_alters,
             settingsData,
             {
               SettingsButtonItem(
                 text = Res.string.import_plural_kit_json.compose,
                 buttonText = Res.string.import.compose,
+                spotlightDescription = Res.string.tooltip_plural_kit_import_desc.compose,
                 cardGroupPosition = it,
                 onClick = {
                   platformUtilities.openJsonDocument { content ->
