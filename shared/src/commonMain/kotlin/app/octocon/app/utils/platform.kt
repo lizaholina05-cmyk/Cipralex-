@@ -121,6 +121,9 @@ enum class ExitApplicationType {
 }
 
 interface CommonPlatformUtilities {
+  fun readLocalData(fileName: String): String? = null
+  fun writeLocalData(fileName: String, contents: String) = Unit
+
   fun exitApplication(exitApplicationType: ExitApplicationType)
 
   fun saveSettings(settings: Settings)

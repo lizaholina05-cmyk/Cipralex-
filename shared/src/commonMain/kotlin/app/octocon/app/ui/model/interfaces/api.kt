@@ -67,6 +67,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Instant
@@ -297,7 +299,10 @@ internal class ApiInterfaceImpl(
             )
           )
         )
-        _alters.tryEmit(APIState.Success(emptyList()))
+        val savedAlters = platformUtilities.readLocalData("octocon-local-alters.json")
+          ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+          .orEmpty()
+        _alters.tryEmit(APIState.Success(savedAlters))
         _loadedAlters.tryEmit(emptyMap())
         _tags.tryEmit(APIState.Success(emptyList()))
         _globalJournals.tryEmit(APIState.Success(emptyList()))
@@ -1134,54 +1139,49 @@ internal class ApiInterfaceImpl(
 
   /* --------------- ALTERS --------------- */
 
-  override fun createAlter(name: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(name)
-        )
-      )
+  override fun createAlter(name: String) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    val now = kotlin.time.Clock.System.now()
+    val alter = MyAlter(
+      fields = emptyList(),
+      id = (current.maxOfOrNull { it.id } ?: 0) + 1,
+      name = cleanName,
+      securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+      insertedAt = now,
+      updatedAt = now,
+      userID = "local-guest"
     )
+    _alters.tryEmit(APIState.Success(current + alter))
+    _loadedAlters.value = _loadedAlters.value + (alter.id to APIState.Success(alter))
+    persistLocalAlters()
+  }
 
-  override fun deleteAlter(alterID: Int) =
-    sendAPIRequest<JsonElement>(
-      Delete,
-      "systems/me/alters/$alterID"
-    ) { isSuccess, _ ->
-      if (isSuccess) {
-        platformUtilities.updateWidgets()
+  override fun deleteAlter(alterID: Int) {
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    _alters.tryEmit(APIState.Success(current.filterNot { it.id == alterID }))
+    _loadedAlters.value = _loadedAlters.value - alterID
+    val currentFronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
+    _fronts.tryEmit(APIState.Success(currentFronts.filterNot { it.front.alterID == alterID }))
+    if ((_systemMe.value as? APIState.Success)?.data?.primaryFront == alterID) {
+      (_systemMe.value as? APIState.Success)?.data?.let { system ->
+        _systemMe.tryEmit(APIState.Success(system.copy(primaryFront = null)))
       }
     }
+    persistLocalAlters()
+    platformUtilities.updateWidgets()
+  }
 
+  override fun loadAlter(alterID: Int) {
+    val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID }
+    _loadedAlters.value = _loadedAlters.value + (alterID to (alter?.let { APIState.Success(it) } ?: APIState.Error("Alter not found locally")))
+  }
 
-  override fun loadAlter(alterID: Int) =
-    sendAPIRequest<MyAlter>(
-      Get,
-      "systems/me/alters/$alterID"
-    ) { isSuccess, response ->
-      _loadedAlters.tryEmit(
-        _loadedAlters.value.toMutableMap().apply {
-          this[alterID] = if (isSuccess) {
-            APIState.Success(response.data!!)
-          } else {
-            APIState.Error("Failed to load alter")
-          }
-        }
-      )
-    }
-
-  override fun setAlterPinned(alterID: Int, pinned: Boolean) =
-    sendAPIRequest(
-      HttpMethod.Patch,
-      "systems/me/alters/${alterID}",
-      buildRequestBody(
-        mapOf(
-          "pinned" to globalSerializer.encodeToJsonElement(pinned)
-        )
-      )
-    )
+  override fun setAlterPinned(alterID: Int, pinned: Boolean) {
+    val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID } ?: return
+    updateLocalAlter(alter.copy(pinned = pinned))
+  }
 
   override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String) =
     launchIO {
@@ -1356,8 +1356,24 @@ internal class ApiInterfaceImpl(
 
   fun updateLocalAlter(alter: MyAlter) {
     val current = (_alters.value as? APIState.Success)?.data.orEmpty()
-    _alters.tryEmit(APIState.Success(current.map { if (it.id == alter.id) alter else it }))
+    val updated = if (current.any { it.id == alter.id }) {
+      current.map { if (it.id == alter.id) alter else it }
+    } else {
+      current + alter
+    }
+    _alters.tryEmit(APIState.Success(updated))
     _loadedAlters.value = _loadedAlters.value + (alter.id to APIState.Success(alter))
+    persistLocalAlters()
+  }
+
+  private fun persistLocalAlters() {
+    val current = (_alters.value as? APIState.Success)?.data ?: return
+    runCatching {
+      platformUtilities.writeLocalData(
+        "octocon-local-alters.json",
+        globalSerializer.encodeToString(current)
+      )
+    }.onFailure { platformLog("Failed to save local alters: ${it.message}") }
   }
 
   fun updateLocalTag(tag: MyTag) {

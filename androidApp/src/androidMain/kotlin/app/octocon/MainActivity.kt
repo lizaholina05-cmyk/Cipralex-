@@ -94,6 +94,13 @@ class MainActivity : AppCompatActivity() {
       this@MainActivity.saveSettings(settings)
     }
 
+    override fun readLocalData(fileName: String): String? =
+      runCatching { context.filesDir.resolve(fileName).takeIf { it.isFile }?.readText() }.getOrNull()
+
+    override fun writeLocalData(fileName: String, contents: String) {
+      context.filesDir.resolve(fileName).writeText(contents)
+    }
+
     override fun showAlert(message: String) {
       Toast.makeText(this.context, message, Toast.LENGTH_SHORT).show()
     }
