@@ -135,6 +135,10 @@ interface CommonPlatformUtilities {
   fun debugAvatarStorageReport(): String = "Недоступно на этой платформе"
   fun debugAvatarMemoryReport(): String = "Недоступно на этой платформе"
   fun prepareDebugAvatarSquare(bytes: ByteArray): ByteArray = bytes
+  fun selectDebugAvatarFolder(onResult: (List<String>, String?) -> Unit) =
+    onResult(emptyList(), "Выбор папки доступен только на Android")
+  fun readDebugAvatarImage(uri: String): ByteArray =
+    error("Чтение изображений из папки недоступно на этой платформе")
   fun readCrashLog(): String? = readLocalData("crash_log.txt")
   fun clearCrashLog() = writeLocalData("crash_log.txt", "")
 

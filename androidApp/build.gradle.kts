@@ -116,5 +116,6 @@ android {
 
 dependencies {
   implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+  implementation("androidx.documentfile:documentfile:1.0.1")
   "baselineProfile"(project(":baselineprofile"))
 }

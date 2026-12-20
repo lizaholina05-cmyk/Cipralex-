@@ -30,11 +30,6 @@ import app.octocon.app.ui.model.main.settings.SettingsDebugAvatarTestComponent
 import app.octocon.app.utils.globalSerializer
 import com.arkivanov.decompose.ExperimentalDecomposeApi
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
-import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.readBytes
-import io.github.vinceglb.filekit.dialogs.FileKitMode
-import io.github.vinceglb.filekit.dialogs.FileKitType
-import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,7 +48,8 @@ import kotlin.time.measureTime
 fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
   val alters = component.api.alters.collectAsState().value.ensureData
   val scope = rememberCoroutineScope()
-  var selectedFiles by remember { mutableStateOf<List<PlatformFile>>(emptyList()) }
+  var selectedImageUris by remember { mutableStateOf<List<String>>(emptyList()) }
+  var folderMessage by remember { mutableStateOf("Папка не выбрана.") }
   var confirmStart by remember { mutableStateOf(false) }
   var confirmRestore by remember { mutableStateOf(false) }
   var progress by remember { mutableIntStateOf(0) }
@@ -63,22 +59,13 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
   var avatarJob by remember { mutableStateOf<Job?>(null) }
   val hasBackup = component.platformUtilities.debugAvatarBackupExists()
 
-  val picker = rememberFilePickerLauncher(
-    type = FileKitType.Image,
-    mode = FileKitMode.Multiple(),
-    onResult = { files ->
-      selectedFiles = files.orEmpty()
-      if (selectedFiles.isNotEmpty()) confirmStart = true
-    }
-  )
-
   fun appendError(message: String) {
     val old = component.platformUtilities.readCrashLog().orEmpty()
     component.platformUtilities.writeLocalData("crash_log.txt", old + "\n[Тест аватарок] " + message)
   }
 
-  fun startTest(files: List<PlatformFile>) {
-    if (running || files.isEmpty() || alters.isEmpty()) return
+  fun startTest(imageUris: List<String>) {
+    if (running || imageUris.isEmpty() || alters.isEmpty()) return
     confirmStart = false
     running = true
     progress = 0
@@ -96,8 +83,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
           memoryBefore = component.platformUtilities.debugAvatarMemoryReport()
           if (!component.platformUtilities.debugAvatarBackupExists()) {
             val originalUrls = alters.associate { it.id to (it.avatarUrl ?: "") }
-            val json = globalSerializer.encodeToString(originalUrls)
-            check(component.platformUtilities.debugCreateAvatarBackup(json)) {
+            check(component.platformUtilities.debugCreateAvatarBackup(globalSerializer.encodeToString(originalUrls))) {
               "Не удалось создать резервную копию avatars_backup"
             }
           }
@@ -105,8 +91,8 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
             alters.forEachIndexed { index, alter ->
               currentCoroutineContext().ensureActive()
               try {
-                val file = files[index % files.size]
-                val sourceBytes = file.readBytes()
+                val uri = imageUris[index % imageUris.size]
+                val sourceBytes = component.platformUtilities.readDebugAvatarImage(uri)
                 val squareBytes = component.platformUtilities.prepareDebugAvatarSquare(sourceBytes)
                 check(component.api.setLocalAvatarForDebug(alter.id, squareBytes)) {
                   "Не удалось сохранить аватар альтера " + alter.id
@@ -118,7 +104,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
                 failed++
                 runCatching {
                   appendError(
-                    "Альтер " + alter.id + ", файл " + (index % files.size + 1) + ": " +
+                    "Альтер " + alter.id + ", файл " + (index % imageUris.size + 1) + ": " +
                       (error.message ?: error::class.simpleName ?: "неизвестная ошибка")
                   )
                 }
@@ -140,8 +126,8 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
           if (elapsed == kotlin.time.Duration.ZERO) elapsed = startedAt.elapsedNow()
           if (memoryAfter.isBlank()) memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
           report = buildString {
-            appendLine("Тест: Загрузить картинки и назначить альтерам")
-            appendLine("Альтеров: " + alters.size + "; картинок: " + files.size)
+            appendLine("Тест: назначение изображений из папки")
+            appendLine("Альтеров: " + alters.size + "; найдено изображений: " + imageUris.size)
             appendLine("Успешно: " + succeeded + "; с ошибкой: " + failed)
             appendLine("Общее время: " + elapsed.inWholeMilliseconds + " мс")
             append("Среднее на аватарку: ")
@@ -202,13 +188,24 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
       ) {
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Выбери несколько изображений. Они будут назначены всем альтерам по кругу. Перед первой заменой создаётся резервная копия.")
+            Text("Выбери папку с изображениями. Будут просканированы все вложенные папки; поддерживаются JPG, JPEG, PNG и WEBP. Изображения назначаются альтерам по кругу.")
             Button(
-              onClick = { picker.launch() },
+              onClick = {
+                component.platformUtilities.selectDebugAvatarFolder { uris, message ->
+                  selectedImageUris = uris
+                  folderMessage = message ?: "Найдено изображений: " + uris.size
+                }
+              },
               enabled = !running,
               modifier = Modifier.fillMaxWidth()
-            ) { Text("Загрузить картинки из папки и назначить всем альтерам") }
-            if (selectedFiles.isNotEmpty()) Text("Выбрано картинок: " + selectedFiles.size)
+            ) { Text("Выбрать папку") }
+            Text(folderMessage, style = MaterialTheme.typography.bodySmall)
+            if (selectedImageUris.isNotEmpty()) Text("Найдено картинок: " + selectedImageUris.size)
+            Button(
+              onClick = { confirmStart = true },
+              enabled = !running && selectedImageUris.isNotEmpty() && alters.isNotEmpty(),
+              modifier = Modifier.fillMaxWidth()
+            ) { Text("Назначить изображения всем альтерам") }
             if (running) {
               Text("Обработка: " + progress + " / " + total, color = MaterialTheme.colorScheme.primary)
               Button(onClick = { avatarJob?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Отмена") }
@@ -230,8 +227,14 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
     AlertDialog(
       onDismissRequest = { confirmStart = false },
       title = { Text("Заменить аватарки?") },
-      text = { Text("Будут заменены аватарки всех " + alters.size + " альтеров. Перед первой заменой текущие файлы и URL будут сохранены в avatars_backup. Продолжить?") },
-      confirmButton = { TextButton(onClick = { startTest(selectedFiles) }) { Text("Заменить") } },
+      text = {
+        Text(
+          "Будут заменены аватарки всех " + alters.size + " альтеров. Найдено изображений: " +
+            selectedImageUris.size + ". Если картинок меньше, они будут повторяться по кругу. " +
+            "Перед первой заменой текущие файлы и URL будут сохранены в avatars_backup. Продолжить?"
+        )
+      },
+      confirmButton = { TextButton(onClick = { startTest(selectedImageUris) }) { Text("Заменить") } },
       dismissButton = { TextButton(onClick = { confirmStart = false }) { Text("Отмена") } }
     )
   }

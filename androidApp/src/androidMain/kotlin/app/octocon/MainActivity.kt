@@ -1,6 +1,7 @@
 package app.octocon
 
 import android.content.Context
+import android.content.Intent
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.edit
+import androidx.documentfile.provider.DocumentFile
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -100,6 +102,7 @@ class MainActivity : AppCompatActivity() {
   }
   private lateinit var context: Context
   private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
+  private var pendingDebugAvatarFolderCallback: ((List<String>, String?) -> Unit)? = null
   private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       val callback = pendingJsonDocumentCallback
@@ -113,6 +116,57 @@ class MainActivity : AppCompatActivity() {
     }
     pendingJsonDocumentCallback = null
   }
+
+  private val openDebugAvatarFolderLauncher =
+    registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+      val callback = pendingDebugAvatarFolderCallback
+      pendingDebugAvatarFolderCallback = null
+      if (treeUri == null) {
+        callback?.invoke(emptyList(), "Выбор папки отменён.")
+      } else {
+        val permission = runCatching {
+          contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (permission.isFailure) {
+          callback?.invoke(emptyList(), "Не удалось сохранить разрешение на чтение выбранной папки.")
+        } else {
+          GlobalScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+              val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
+                ?: error("Не удалось открыть выбранную папку")
+              val found = linkedSetOf<String>()
+              val visited = mutableSetOf<String>()
+              fun visit(directory: DocumentFile) {
+                if (!visited.add(directory.uri.toString())) return
+                directory.listFiles().forEach { child ->
+                  if (child.isDirectory) visit(child)
+                  else if (child.isFile) {
+                    val extension = child.name?.substringAfterLast('.', "")?.lowercase()
+                    val mime = child.type ?: contentResolver.getType(child.uri)
+                    if (extension in setOf("jpg", "jpeg", "png", "webp") && mime?.startsWith("image/") == true) {
+                      found.add(child.uri.toString())
+                    }
+                  }
+                }
+              }
+              visit(root)
+              found.toList()
+            }
+            withContext(Dispatchers.Main) {
+              result.onSuccess { uris ->
+                callback?.invoke(
+                  uris,
+                  if (uris.isEmpty()) "В выбранной папке и её подпапках не найдены JPG, JPEG, PNG или WEBP изображения."
+                  else null
+                )
+              }.onFailure { error ->
+                callback?.invoke(emptyList(), "Не удалось прочитать папку: " + (error.message ?: "нет доступа"))
+              }
+            }
+          }
+        }
+      }
+    }
 
   private val sharedPreferences by lazy { createSharedPreferences(context) }
 
@@ -144,6 +198,15 @@ class MainActivity : AppCompatActivity() {
       pendingJsonDocumentCallback = onDocumentContent
       openJsonDocumentLauncher.launch(arrayOf("application/json", "text/json", "text/plain"))
     }
+
+    override fun selectDebugAvatarFolder(onResult: (List<String>, String?) -> Unit) {
+      pendingDebugAvatarFolderCallback = onResult
+      openDebugAvatarFolderLauncher.launch(null)
+    }
+
+    override fun readDebugAvatarImage(uri: String): ByteArray =
+      contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() }
+        ?: error("Не удалось прочитать изображение или отсутствует разрешение")
 
     override fun readLocalData(fileName: String): String? =
       runCatching { context.filesDir.resolve(fileName).takeIf { it.isFile }?.readText() }.getOrNull()
