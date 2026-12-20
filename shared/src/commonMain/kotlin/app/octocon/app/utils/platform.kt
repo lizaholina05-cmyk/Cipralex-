@@ -154,6 +154,9 @@ interface CommonPlatformUtilities {
 
   fun updateWidgets(sessionInvalidated: Boolean = false)
 
+  // Android can surface the local front state without requiring a network connection.
+  fun updateFrontNotification(names: List<String>, frontChanged: Boolean) = Unit
+
   fun performAdditionalPushNotificationSetup()
 }
 
