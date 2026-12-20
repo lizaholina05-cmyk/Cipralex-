@@ -27,6 +27,7 @@ import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsAppearance
 import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsCustomFieldsScreen
 import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsOpenSourceLicensesScreen
 import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsSecurityScreen
+import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsDebugStressTestsScreen
 import app.octocon.app.ui.model.main.settings.SettingsComponent
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.derive
@@ -56,6 +57,7 @@ fun SettingsScreen(
         is SettingsComponent.DetailsChild.SettingsSecurityChild -> SettingsSecurityScreen(child.component)
         is SettingsComponent.DetailsChild.SettingsCustomFieldsChild -> SettingsCustomFieldsScreen(child.component)
         is SettingsComponent.DetailsChild.SettingsOpenSourceLicensesChild -> SettingsOpenSourceLicensesScreen(child.component)
+        is SettingsComponent.DetailsChild.SettingsDebugStressTestsChild -> SettingsDebugStressTestsScreen(child.component)
       }
     },
     reduceMotion = reduceMotion,

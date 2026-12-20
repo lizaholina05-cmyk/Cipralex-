@@ -265,6 +265,14 @@ fun SettingsRootScreen(
                   crashLogOpen = true
                 }
               )
+            },
+            {
+              SettingsNavigationItem(
+                cardGroupPosition = it,
+                text = "Тресс-тесты локального чата",
+                spotlightDescription = "Нагрузочные тесты, проверка целостности и очистка тестовых данных",
+                onClick = component::navigateToDebugStressTests
+              )
             }
           )
 

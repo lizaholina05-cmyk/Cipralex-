@@ -111,7 +111,8 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   suspend fun send(chatId: String, senderId: Int, senderName: String, text: String, replyToId: String? = null, mediaUri: String? = null, mediaType: String? = null) =
     mutex.withLock {
       val now = currentTimeMillis()
-      val message = MessageEntity("msg-$now-${_messages.value.size}", chatId, senderId, senderName,
+      val messageId = if (chatId.startsWith("debug-")) "debug-msg-single-$now-${_messages.value.size}" else "msg-$now-${_messages.value.size}"
+      val message = MessageEntity(messageId, chatId, senderId, senderName,
         text.trim(), now, replyToId = replyToId, mediaUri = mediaUri, mediaType = mediaType)
       _messages.value = _messages.value + message
       _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = now, lastOpenedAt = now, lastMessagePreview = text.trim().ifBlank { if (mediaUri != null) "📷 Изображение" else "" }, lastMessageSenderName = senderName) else it }
@@ -157,6 +158,86 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     persistLocked()
   }
 
+  suspend fun debugEnsureStressChat() = mutex.withLock {
+    if (_chats.value.none { it.id == "debug-stress" }) {
+      val now = currentTimeMillis()
+      _chats.value = _chats.value + ChatEntity("debug-stress", ChatType.GROUP, "Тестовый стресс-чат", createdAt = now)
+      persistLocked()
+    }
+  }
+
+  suspend fun debugInsertMessages(count: Int, senders: List<Pair<Int, String>>) = mutex.withLock {
+    require(count > 0)
+    val now = currentTimeMillis()
+    val chat = _chats.value.firstOrNull { it.id == "debug-stress" }
+      ?: ChatEntity("debug-stress", ChatType.GROUP, "Тестовый стресс-чат", createdAt = now)
+    if (_chats.value.none { it.id == chat.id }) _chats.value = _chats.value + chat
+    val safeSenders = senders.ifEmpty { listOf(0 to "Тест") }
+    val baseMessageIndex = _messages.value.size
+    val additions = (0 until count).map { index ->
+      val sender = safeSenders[index % safeSenders.size]
+      val text = when (index % 5) {
+        0 -> "Тест"
+        1 -> "Сообщение для проверки локального хранилища №$index"
+        2 -> "Это более длинный текст сообщения №$index. Он нужен для проверки переноса строк, высоты пузыря и сериализации."
+        3 -> "Стресс-тест №$index\nВторая строка\nТретья строка с дополнительным содержимым."
+        else -> "Проверка"
+      }
+      MessageEntity("debug-msg-bulk-$now-${baseMessageIndex + index}", "debug-stress", sender.first, sender.second, text, now + index)
+    }
+    _messages.value = _messages.value + additions
+    _chats.value = _chats.value.map { if (it.id == "debug-stress") it.copy(lastMessageAt = now + count, lastOpenedAt = now + count, lastMessagePreview = additions.last().text, lastMessageSenderName = additions.last().senderName) else it }
+    persistLocked()
+  }
+
+  suspend fun debugCreateChats(chatCount: Int, senders: List<Pair<Int, String>>) = mutex.withLock {
+    require(chatCount > 0)
+    val now = currentTimeMillis()
+    val safeSenders = senders.ifEmpty { listOf(0 to "Тест") }
+    val chatOffset = _chats.value.size
+    val messageOffset = _messages.value.size
+    val newChats = (0 until chatCount).map { index -> ChatEntity("debug-chat-$now-${chatOffset + index}", ChatType.GROUP, "Тестовая группа ${index + 1}", safeSenders.map { it.first }.distinct(), createdAt = now + index) }
+    val newMessages = newChats.flatMapIndexed { chatIndex, chat ->
+      (0 until 3).map { messageIndex ->
+        val sender = safeSenders[(chatIndex + messageIndex) % safeSenders.size]
+        MessageEntity("debug-msg-chat-$now-${messageOffset + chatIndex * 3 + messageIndex}", chat.id, sender.first, sender.second, "Тестовое сообщение ${messageIndex + 1} для ${chat.title}", now + chatIndex * 3L + messageIndex)
+      }
+    }
+    _chats.value = _chats.value + newChats
+    _messages.value = _messages.value + newMessages
+    persistLocked()
+  }
+
+  suspend fun debugDeleteData() = mutex.withLock {
+    _messages.value = _messages.value.filterNot { it.id.startsWith("debug-") }
+    _chats.value = _chats.value.filterNot { it.id.startsWith("debug-") }
+    persistLocked()
+  }
+
+  fun debugIntegrityProblems(): List<String> {
+    val chatList = _chats.value
+    val messageList = _messages.value
+    val problems = mutableListOf<String>()
+    val duplicateChats = chatList.groupBy { it.id }.filterValues { it.size > 1 }.keys
+    val duplicateMessages = messageList.groupBy { it.id }.filterValues { it.size > 1 }.keys
+    if (duplicateChats.isNotEmpty()) problems += "Повторяющиеся id чатов: ${duplicateChats.joinToString()}"
+    if (duplicateMessages.isNotEmpty()) problems += "Повторяющиеся id сообщений: ${duplicateMessages.joinToString()}"
+    val chatIds = chatList.map { it.id }.toSet()
+    messageList.filter { it.chatId !in chatIds }.forEach { problems += "Сообщение ${it.id}: чат ${it.chatId} не существует" }
+    messageList.filter { it.groupId != null }.groupBy { it.groupId }.forEach { (groupId, group) ->
+      if (group.map { it.senderAlterId }.distinct().size > 1) problems += "Группа сообщений $groupId содержит разных отправителей"
+    }
+    val byId = messageList.associateBy { it.id }
+    messageList.forEach { start ->
+      val visited = mutableSetOf<String>()
+      var current: MessageEntity? = start
+      while (current?.replyToId != null) {
+        if (!visited.add(current.id)) { problems += "Цикл replyToId обнаружен от сообщения ${start.id}"; break }
+        current = byId[current.replyToId]
+      }
+    }
+    return problems.distinct()
+  }
   suspend fun edit(messageId: String, text: String) = mutex.withLock {
     val now = currentTimeMillis()
     _messages.value = _messages.value.map {
