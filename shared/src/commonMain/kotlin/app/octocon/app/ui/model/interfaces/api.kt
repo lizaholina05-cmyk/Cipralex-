@@ -1741,18 +1741,9 @@ internal class ApiInterfaceImpl(
     body: String = "",
     noinline callback: ((Boolean, APIResponse<ResponseType>) -> Unit)? = null
   ) {
-    launchIO {
-      socketSession?.sendMessage(
-        "endpoint",
-        buildEndpointPayload(method, path, body)
-      ) {
-        val (isSuccess, response) = responseFromAdapterMessage<ResponseType>(it)
-        callback?.invoke(isSuccess, response)
-        if (!isSuccess) {
-          _errorFlow.emit("Error: ${response.error ?: "Unknown error"}")
-        }
-      }
-    }
+    // Guest mode is intentionally network-isolated. Endpoint calls are ignored;
+    // local guest state is initialized by loadClient().
+    return
   }
 
   inline fun launchIO(crossinline block: suspend CoroutineScope.() -> Unit) =
