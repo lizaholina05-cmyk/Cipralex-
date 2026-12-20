@@ -79,52 +79,81 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
     confirmStart = false
     running = true
     progress = 0
-    total = imageUris.size
+    total = imageUris.size + alters.size
     avatarJob = scope.launch {
-      var succeeded = 0
-      var failed = 0
+      var readSucceeded = 0
+      var readFailed = 0
+      var alterUpdated = 0
+      var saveFailed = 0
       var canceled = false
+      var fatalError: String? = null
       var elapsed = kotlin.time.Duration.ZERO
       var memoryBefore = ""
       var memoryAfter = ""
       val errorSamples = mutableListOf<String>()
+      val processed = mutableListOf<Pair<String, ByteArray>>()
       val startedAt = TimeSource.Monotonic.markNow()
+
+      fun recordError(stage: String, fileName: String, uri: String, error: Throwable) {
+        val writer = StringWriter()
+        error.printStackTrace(PrintWriter(writer))
+        val detail = "$stage; файл: $fileName; URI: $uri; класс: ${error::class.qualifiedName}; message: ${error.message}\n" +
+          writer.toString().takeLast(5000)
+        if (errorSamples.size < 12) errorSamples.add(detail)
+        runCatching { appendError(detail, error) }
+      }
+
       try {
         withContext(Dispatchers.IO) {
           memoryBefore = component.platformUtilities.debugAvatarMemoryReport()
           if (!component.platformUtilities.debugAvatarBackupExists()) {
             val originalUrls = alters.associate { it.id to (it.avatarUrl ?: "") }
             check(component.platformUtilities.debugCreateAvatarBackup(globalSerializer.encodeToString(originalUrls))) {
-              "Не удалось создать резервную копию avatars_backup"
+              "Не удалось создать резервную копию avatars_backup/alters"
             }
           }
+
           elapsed = measureTime {
+            // Этап 1: читаем и декодируем каждый файл независимо. Ошибка файла не прерывает список.
             imageUris.forEachIndexed { index, imageUri ->
               currentCoroutineContext().ensureActive()
-              val alter = alters[index % alters.size]
-              val fileName = imageUri.substringAfterLast('/').substringBefore('?').ifBlank { "изображение №${index + 1}" }
+              val fileName = imageUri.substringAfterLast('/').substringBefore('?')
+                .ifBlank { "изображение №${index + 1}" }
               try {
-                // Android читает documentFile.uri напрямую через ContentResolver в Dispatchers.IO.
-                val squareBytes = component.platformUtilities.prepareDebugAvatarSquareFromUri(imageUri)
-                check(component.api.setLocalAvatarForDebug(alter.id, squareBytes)) {
-                  "Не удалось сохранить аватар альтера " + alter.id + " для файла " + fileName
-                }
-                succeeded++
+                val bytes = component.platformUtilities.prepareDebugAvatarSquareFromUri(imageUri)
+                processed.add(fileName to bytes)
+                readSucceeded++
               } catch (cancel: CancellationException) {
                 throw cancel
               } catch (error: Throwable) {
-                failed++
-                val writer = StringWriter()
-                error.printStackTrace(PrintWriter(writer))
-                val reason = "Файл: " + fileName +
-                  "; URI: " + imageUri +
-                  "; класс: " + error::class.qualifiedName +
-                  "; message: " + error.message +
-                  "\n" + writer.toString().takeLast(5000)
-                if (errorSamples.size < 8) errorSamples.add(reason)
-                runCatching { appendError("Альтер " + alter.id + ", " + reason, error) }
+                readFailed++
+                recordError("Ошибка чтения изображения", fileName, imageUri, error)
               } finally {
                 withContext(Dispatchers.Main) { progress = index + 1 }
+              }
+            }
+
+            // Не начинаем менять аватары, если ни одно изображение не удалось прочитать.
+            check(processed.isNotEmpty()) {
+              "Не удалось прочитать ни одного изображения; назначение аватаров отменено."
+            }
+
+            // Этап 2: назначаем обработанные изображения всем альтерам по кругу.
+            alters.forEachIndexed { index, alter ->
+              currentCoroutineContext().ensureActive()
+              val (fileName, bytes) = processed[index % processed.size]
+              try {
+                check(component.api.setLocalAvatarForDebug(alter.id, bytes)) {
+                  "Не удалось сохранить аватар альтера ${alter.id} (изображение $fileName)"
+                }
+                alterUpdated++
+              } catch (cancel: CancellationException) {
+                throw cancel
+              } catch (error: Throwable) {
+                saveFailed++
+                recordError("Ошибка сохранения аватара альтера ${alter.id}", fileName, "alter:${alter.id}", error)
+              } finally {
+                withContext(Dispatchers.Main) { progress = imageUris.size + index + 1 }
               }
             }
           }
@@ -133,31 +162,27 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
       } catch (cancel: CancellationException) {
         canceled = true
       } catch (error: Throwable) {
-        failed++
-        runCatching { appendError("Тест прерван: " + (error.message ?: error::class.simpleName), error) }
-        memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
+        fatalError = "ТЕСТ ПРЕРВАН: ${error::class.qualifiedName}: ${error.message}"
+        runCatching { appendError(fatalError!!, error) }
+        memoryAfter = runCatching { component.platformUtilities.debugAvatarMemoryReport() }.getOrDefault("Недоступно")
       } finally {
         withContext(NonCancellable + Dispatchers.Main) {
           if (elapsed == kotlin.time.Duration.ZERO) elapsed = startedAt.elapsedNow()
           if (memoryAfter.isBlank()) memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
           report = buildString {
             appendLine("Тест: назначение изображений из выбранной папки (OpenDocumentTree / DocumentFile)")
-            appendLine("Альтеров: " + alters.size + "; найдено изображений: " + imageUris.size + "; попыток чтения: " + (succeeded + failed))
-            appendLine("Успешно: " + succeeded + "; с ошибкой: " + failed)
+            appendLine("Изображений: ${imageUris.size}; прочитано: $readSucceeded; ошибок чтения: $readFailed")
+            appendLine("Альтеров: ${alters.size}; обновлено: $alterUpdated; ошибок сохранения: $saveFailed")
+            if (fatalError != null) appendLine(fatalError)
+            if (canceled) appendLine("Тест отменён пользователем.")
             if (errorSamples.isNotEmpty()) {
               appendLine("Первые ошибки:")
               errorSamples.forEach { appendLine("• " + it) }
             }
             appendLine("Общее время: " + elapsed.inWholeMilliseconds + " мс")
-            append("Среднее на аватарку: ")
-            if (succeeded + failed > 0) {
-              append(elapsed.inWholeNanoseconds / (succeeded + failed).toDouble() / 1_000_000.0)
-              appendLine(" мс")
-            } else appendLine("—")
             appendLine("Память до: " + memoryBefore)
             appendLine("Память после: " + memoryAfter)
             append(component.platformUtilities.debugAvatarStorageReport())
-            if (canceled) appendLine("\\nТест отменён пользователем.")
           }
           running = false
           avatarJob = null
@@ -173,7 +198,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
     scope.launch {
       try {
         withContext(Dispatchers.IO) {
-          val json = component.platformUtilities.readLocalData("avatars_backup/avatar_urls.json")
+          val json = component.platformUtilities.readLocalData("avatars_backup/alters/avatar_urls.json")
             ?: error("Резервная копия не найдена")
           val urls = globalSerializer.decodeFromString<Map<Int, String>>(json)
           check(component.platformUtilities.debugRestoreAvatarFiles()) { "Не удалось восстановить файлы аватарок" }
