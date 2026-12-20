@@ -1,20 +1,15 @@
 package app.octocon.app.ui.model.main.hometabs.journal
 
 import app.octocon.app.api.APIState
-import app.octocon.app.api.model.APIResponse
 import app.octocon.app.api.model.GlobalJournalEntry
 import app.octocon.app.ui.model.CommonInterface
 import app.octocon.app.ui.model.MainComponentContext
-import app.octocon.app.ui.model.interfaces.ApiInterfaceImpl
 import app.octocon.app.ui.model.main.SaveState
 import app.octocon.app.utils.colorRegex
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.retainedInstance
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import com.arkivanov.essenty.lifecycle.doOnDestroy
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,10 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 sealed class JournalContentState {
   data object Initial : JournalContentState()
@@ -113,11 +104,6 @@ class JournalEntryViewComponentImpl(
       }
     }
 
-    lifecycle.doOnDestroy {
-      if(model.entryHasChanged.value && model.saveState.value == SaveState.NotSaved) {
-        doPatchRequest()
-      }
-    }
   }
 
   override fun attachAlter(alterID: Int) {
@@ -153,7 +139,7 @@ class JournalEntryViewComponentImpl(
     if (!model.isLoaded.value || !model.entryHasChanged.value) return
     model.updateSaveState(SaveState.Saving)
 
-    coroutineScope.launch(Dispatchers.Default) {
+    coroutineScope.launch { 
       val original = model.initialEntry.value
       val content = (model.contentState.value as? JournalContentState.Ready)?.content
       if (original == null) {
@@ -170,15 +156,6 @@ class JournalEntryViewComponentImpl(
       model.updateSaveState(SaveState.Saved)
       pendingSaveEvent?.invoke()
     }
-  }
-
-  private fun doPatchRequest(callback: ((Boolean, APIResponse<JsonElement>) -> Unit)? = null) {
-    (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
-      HttpMethod.Patch,
-      "journals/${entryID}",
-      _model.buildJsonDiff { it },
-      callback
-    )
   }
 
   private class ModelImpl(
