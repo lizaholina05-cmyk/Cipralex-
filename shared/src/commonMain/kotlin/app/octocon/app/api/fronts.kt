@@ -17,7 +17,7 @@ fun clusterFrontData(
   val map = mutableMapOf<Triple<Int, Month, Int>, MutableList<FrontHistoryItem>>()
   val zone = TimeZone.currentSystemDefault()
   val now = kotlin.time.Clock.System.now()
-  fronts.forEach { front ->
+  fronts.sortedBy { it.timeStart }.forEach { front ->
     val start = front.timeStart.toLocalDateTime(zone)
     val end = (front.timeEnd ?: now).toLocalDateTime(zone)
     if (end < start) return@forEach
@@ -34,7 +34,7 @@ fun clusterFrontData(
           else -> FrontHistoryTimeType.ALL_DAY
         }
         map.getOrPut(key) { mutableListOf() }.add(
-          FrontHistoryItem(front.id, front.alterID, front.comment, start, end, type)
+          FrontHistoryItem(front.id, front.alterID, front.comment, start, end, type, front.timeEnd == null)
         )
       }
       if (year == end.year && month == end.month && day == end.dayOfMonth) break

@@ -229,6 +229,7 @@ internal class ApiInterfaceImpl(
   var socketSession: PhoenixSocketSession? = null
 
   private val localWriteMutex = Mutex()
+  private var localFrontSequence = 0L
 
   private val _initComplete = MutableStateFlow(false)
   override val initComplete: StateFlow<Boolean> = _initComplete
@@ -315,7 +316,24 @@ internal class ApiInterfaceImpl(
         _loadedAlters.tryEmit(emptyMap())
         val savedTags = readLocalList<MyTag>("octocon-local-tags.json")
         val savedJournals = readLocalList<GlobalJournalEntry>("octocon-local-journal.json")
-        val savedFronts = readLocalList<MyFrontItem>("octocon-local-fronts.json")
+        val savedFronts = withContext(Dispatchers.IO) {
+          val rawFronts = platformUtilities.readLocalData("octocon-local-fronts.json")
+          val frontModels = rawFronts?.let { raw ->
+            runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }.getOrNull()
+              ?: runCatching { globalSerializer.decodeFromString<List<MyFrontItem>>(raw).map { it.front } }.getOrNull()
+          }.orEmpty()
+          frontModels.map { front ->
+            val alter = savedAlters.firstOrNull { it.id == front.alterID }
+            val bare = alter?.let {
+              BareAlter(id = it.id, avatarUrl = it.avatarUrl, color = it.color, name = it.name, pronouns = it.pronouns, pinned = it.pinned)
+            } ?: BareAlter(id = front.alterID)
+            MyFrontItem(
+              alter = bare,
+              front = front,
+              primary = front.timeEnd == null && savedSystem?.primaryFront == front.alterID
+            )
+          }
+        }
         val savedAlterJournals = withContext(Dispatchers.IO) {
           platformUtilities.readLocalData("octocon-local-alter-journals.json")
             ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
@@ -973,11 +991,20 @@ internal class ApiInterfaceImpl(
     )
 
   override fun reloadFronts(pushLoadingState: Boolean) =
-    loadResourceOverSocket(
-      _fronts,
-      endpoint = "systems/me/fronting",
-      pushLoadingState = pushLoadingState
-    )
+    if (socketSession == null) {
+      // The local front list is the source of truth in guest mode; never replace it with an empty API result.
+      coroutineScope.launch {
+        if (_fronts.value !is APIState.Success) {
+          _fronts.emit(APIState.Success(emptyList()))
+        }
+      }
+    } else {
+      loadResourceOverSocket(
+        _fronts,
+        endpoint = "systems/me/fronting",
+        pushLoadingState = pushLoadingState
+      )
+    }
 
   override fun loadFrontHistory(
     monthYearPair: MonthYearPair,
@@ -1219,14 +1246,21 @@ internal class ApiInterfaceImpl(
   /* --------------- FRONTS --------------- */
 
   override fun endFront(alterID: Int) {
-    val now = kotlin.time.Clock.System.now()
-    val updated = (_fronts.value as? APIState.Success)?.data.orEmpty().map { item ->
-      if (item.front.alterID == alterID && item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val now = kotlin.time.Clock.System.now()
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val updated = current.map { item ->
+          if (item.front.alterID == alterID && item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
+        }
+        _fronts.value = APIState.Success(updated)
+        val system = (_systemMe.value as? APIState.Success)?.data
+        if (system?.primaryFront == alterID) _systemMe.value = APIState.Success(system.copy(primaryFront = null))
+        persistLocalFrontsLocked(updated)
+      }
+      clearAllFrontHistory()
+      platformUtilities.updateWidgets()
     }
-    _fronts.tryEmit(APIState.Success(updated))
-    persistLocalFronts()
-    if ((_systemMe.value as? APIState.Success)?.data?.primaryFront == alterID) setPrimaryFront(null)
-    platformUtilities.updateWidgets()
   }
 
   override fun startFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
@@ -1234,25 +1268,41 @@ internal class ApiInterfaceImpl(
   override fun setFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
 
   override fun setPrimaryFront(alterID: Int?) {
-    (_systemMe.value as? APIState.Success)?.data?.let { _systemMe.tryEmit(APIState.Success(it.copy(primaryFront = alterID))) }
-    val updated = (_fronts.value as? APIState.Success)?.data.orEmpty().map { it.copy(primary = it.front.alterID == alterID) }
-    _fronts.tryEmit(APIState.Success(updated))
-    persistLocalFronts()
-    platformUtilities.updateWidgets()
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        (_systemMe.value as? APIState.Success)?.data?.let { _systemMe.value = APIState.Success(it.copy(primaryFront = alterID)) }
+        val updated = (_fronts.value as? APIState.Success)?.data.orEmpty().map { it.copy(primary = it.front.alterID == alterID) }
+        _fronts.value = APIState.Success(updated)
+        persistLocalFrontsLocked(updated)
+      }
+      platformUtilities.updateWidgets()
+    }
   }
 
   override fun editFrontComment(frontID: String, comment: String) {
-    val updated = (_fronts.value as? APIState.Success)?.data.orEmpty().map { item ->
-      if (item.front.id == frontID) item.copy(front = item.front.copy(comment = comment.ifBlank { null })) else item
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val updated = current.map { item ->
+          if (item.front.id == frontID) item.copy(front = item.front.copy(comment = comment.ifBlank { null })) else item
+        }
+        _fronts.value = APIState.Success(updated)
+        persistLocalFrontsLocked(updated)
+      }
+      clearAllFrontHistory()
     }
-    _fronts.tryEmit(APIState.Success(updated))
-    persistLocalFronts()
   }
 
   override fun deleteFront(frontID: String) {
-    val updated = (_fronts.value as? APIState.Success)?.data.orEmpty().filterNot { it.front.id == frontID }
-    _fronts.tryEmit(APIState.Success(updated))
-    persistLocalFronts()
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val updated = current.filterNot { it.front.id == frontID }
+        _fronts.value = APIState.Success(updated)
+        persistLocalFrontsLocked(updated)
+      }
+      clearAllFrontHistory()
+    }
   }
 
   /* --------------- FRIENDS --------------- */
@@ -1345,15 +1395,23 @@ internal class ApiInterfaceImpl(
     }
 
   private fun persistLocalTags() = persistLocalList("octocon-local-tags.json", (_tags.value as? APIState.Success)?.data.orEmpty())
+  // Snapshot is read only after acquiring the mutex; callers that already hold it use the Locked variant.
   private fun persistLocalFronts() {
     coroutineScope.launch(Dispatchers.IO) {
       localWriteMutex.withLock {
-        val snapshot = (_fronts.value as? APIState.Success)?.data.orEmpty()
-        runCatching {
-          platformUtilities.writeLocalData("octocon-local-fronts.json", globalSerializer.encodeToString(snapshot))
-        }.onFailure { platformLog("Failed to save octocon-local-fronts.json: ${it.message}") }
+        persistLocalFrontsLocked((_fronts.value as? APIState.Success)?.data.orEmpty())
       }
     }
+  }
+
+  private suspend fun persistLocalFrontsLocked(fronts: List<MyFrontItem>) {
+    // Store the append-only interval list, not the UI wrapper containing alter/primary metadata.
+    runCatching {
+      platformUtilities.writeLocalData(
+        "octocon-local-fronts.json",
+        globalSerializer.encodeToString(fronts.map { it.front })
+      )
+    }.onFailure { platformLog("Failed to save octocon-local-fronts.json: ${it.message}") }
   }
   private fun persistLocalJournals() = persistLocalList("octocon-local-journal.json", (_globalJournals.value as? APIState.Success)?.data.orEmpty())
 
@@ -1393,20 +1451,37 @@ internal class ApiInterfaceImpl(
   }
 
   private fun addLocalFront(alterID: Int, closeExisting: Boolean) {
-    val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID } ?: return
-    val now = kotlin.time.Clock.System.now()
-    val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
-    val closed = if (closeExisting) current.map { if (it.front.timeEnd == null) it.copy(front = it.front.copy(timeEnd = now)) else it } else current
-    if (!closeExisting && current.any { it.front.alterID == alterID && it.front.timeEnd == null }) return
-    val front = MyFront(
-      id = "local-front-${now.toEpochMilliseconds()}-${current.size}-${alterID}", alterID = alterID,
-      timeStart = now, timeEnd = null, userID = "local-guest"
-    )
-    val bare = BareAlter(id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color, name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned)
-    _fronts.tryEmit(APIState.Success(closed + MyFrontItem(alter = bare, front = front, primary = false)))
-    persistLocalFronts()
-    if (closeExisting) setPrimaryFront(alterID)
-    platformUtilities.updateWidgets()
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID }
+          ?: return@withLock
+        val now = kotlin.time.Clock.System.now()
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        if (!closeExisting && current.any { it.front.alterID == alterID && it.front.timeEnd == null }) return@withLock
+
+        // Close all active intervals before appending the new interval; never alter closed records.
+        val closed = if (closeExisting) current.map { item ->
+          if (item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
+        } else current
+        val front = MyFront(
+          id = "local-front-${now.toEpochMilliseconds()}-${localFrontSequence++}-${alterID}",
+          alterID = alterID, timeStart = now, timeEnd = null, userID = "local-guest"
+        )
+        val bare = BareAlter(
+          id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color,
+          name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned
+        )
+        val updated = closed.map { it.copy(primary = it.front.alterID == alterID) } +
+          MyFrontItem(alter = bare, front = front, primary = true)
+        _fronts.value = APIState.Success(updated)
+        (_systemMe.value as? APIState.Success)?.data?.let {
+          _systemMe.value = APIState.Success(it.copy(primaryFront = alterID))
+        }
+        persistLocalFrontsLocked(updated)
+      }
+      clearAllFrontHistory()
+      platformUtilities.updateWidgets()
+    }
   }
 
   private fun updateGlobalJournalEntry(entryID: String, transform: (GlobalJournalEntry) -> GlobalJournalEntry) {

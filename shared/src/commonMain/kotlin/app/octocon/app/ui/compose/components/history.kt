@@ -35,6 +35,9 @@ import app.octocon.app.ui.compose.theme.ThemeFromColor
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.timeFormat
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.time.Duration.Companion.minutes
 import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
@@ -53,18 +56,31 @@ fun FrontHistoryItemCard(
   placeholderPainter: Painter,
   settings: Settings
 ) {
-  val timeText = when (frontHistoryItem.type) {
-    FrontHistoryTimeType.PARTIAL ->
-      "${frontHistoryItem.timeStarted.timeFormat()} - ${frontHistoryItem.timeEnded.timeFormat()}"
-
-    FrontHistoryTimeType.ALL_DAY ->
-      "All day"
-
-    FrontHistoryTimeType.INFINITIVE_START ->
-      "Until ${frontHistoryItem.timeEnded.timeFormat()}"
-
-    FrontHistoryTimeType.INFINITIVE_END ->
-      "From ${frontHistoryItem.timeStarted.timeFormat()}"
+  val zone = TimeZone.currentSystemDefault()
+  val interval = frontHistoryItem.timeEnded.toInstant(zone) - frontHistoryItem.timeStarted.toInstant(zone)
+  val showSeconds = interval < 1.minutes
+  fun formatTime(time: kotlinx.datetime.LocalDateTime): String =
+    if (showSeconds) {
+      "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}:${time.second.toString().padStart(2, '0')}"
+    } else {
+      time.timeFormat()
+    }
+  val startText = formatTime(frontHistoryItem.timeStarted)
+  val endText = formatTime(frontHistoryItem.timeEnded)
+  val timeText = if (frontHistoryItem.isActive) {
+    when (frontHistoryItem.type) {
+      FrontHistoryTimeType.PARTIAL -> "$startText - сейчас"
+      FrontHistoryTimeType.ALL_DAY -> "Весь день"
+      FrontHistoryTimeType.INFINITIVE_START -> "До сейчас"
+      FrontHistoryTimeType.INFINITIVE_END -> "С $startText"
+    }
+  } else {
+    when (frontHistoryItem.type) {
+      FrontHistoryTimeType.PARTIAL -> "$startText - $endText"
+      FrontHistoryTimeType.ALL_DAY -> "Весь день"
+      FrontHistoryTimeType.INFINITIVE_START -> "До $endText"
+      FrontHistoryTimeType.INFINITIVE_END -> "С $startText"
+    }
   }
 
   // var imageFailedToLoad by state(false)

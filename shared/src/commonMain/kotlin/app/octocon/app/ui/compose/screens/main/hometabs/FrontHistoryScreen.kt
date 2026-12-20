@@ -100,7 +100,8 @@ data class FrontHistoryItem(
   val comment: String?,
   val timeStarted: LocalDateTime,
   val timeEnded: LocalDateTime,
-  val type: FrontHistoryTimeType
+  val type: FrontHistoryTimeType,
+  val isActive: Boolean = false
 )
 
 @Composable
