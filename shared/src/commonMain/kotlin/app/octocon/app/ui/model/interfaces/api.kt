@@ -145,6 +145,7 @@ interface ApiInterface {
 
   /* --------------- GLOBAL JOURNALS --------------- */
   fun createGlobalJournalEntry(title: String)
+  fun updateLocalGlobalJournalEntry(entry: GlobalJournalEntry)
   fun deleteGlobalJournalEntry(entryID: String)
   fun lockGlobalJournalEntry(entryID: String)
   fun unlockGlobalJournalEntry(entryID: String)
@@ -2302,16 +2303,21 @@ internal class ApiInterfaceImpl(
 
   /* --------------- JOURNALS --------------- */
 
-  override fun createGlobalJournalEntry(title: String) =
-    sendAPIRequest(
-      Post,
-      "journals",
-      buildRequestBody(
-        mapOf(
-          "title" to globalSerializer.encodeToJsonElement(title)
-        )
-      )
+  override fun createGlobalJournalEntry(title: String) {
+    val now = kotlin.time.Clock.System.now()
+    val entry = GlobalJournalEntry(
+      id = "local-${now.toEpochMilliseconds()}", title = title, content = null,
+      color = null, locked = false, pinned = false, insertedAt = now,
+      updatedAt = now, userId = "local-guest", alters = emptyList()
     )
+    val current = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+    _globalJournals.tryEmit(APIState.Success(current + entry))
+  }
+
+  override fun updateLocalGlobalJournalEntry(entry: GlobalJournalEntry) {
+    val current = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+    _globalJournals.tryEmit(APIState.Success(current.map { if (it.id == entry.id) entry else it }))
+  }
 
   override fun deleteGlobalJournalEntry(entryID: String) =
     sendAPIRequest(
