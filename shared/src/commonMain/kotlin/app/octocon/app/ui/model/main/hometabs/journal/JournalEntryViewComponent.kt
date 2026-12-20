@@ -94,10 +94,8 @@ class JournalEntryViewComponentImpl(
 
         if(!model.isLoaded.value) {
           if(model.initialContentState.value != JournalContentState.Initial) return@collect
-          withContext(Dispatchers.Default) {
-            // Guest journal entries are plain local text; no encryption or API fetch.
-            _model.injectInitialEntry(it, it.content)
-          }
+          // Guest journal entries are plain local text; no encryption or API fetch.
+          _model.injectInitialEntry(it, it.content)
         } else {
           _model.reconcile(it)
         }
@@ -108,12 +106,12 @@ class JournalEntryViewComponentImpl(
 
   override fun attachAlter(alterID: Int) {
     if (!model.isLoaded.value) return
-    api.attachAlterToGlobalJournalEntry(entryID, alterID)
+    // Alter links are not supported in the offline-only journal yet.
   }
 
   override fun detachAlter(alterID: Int) {
     if (!model.isLoaded.value) return
-    api.detachAlterFromGlobalJournalEntry(entryID, alterID)
+    // Alter links are not supported in the offline-only journal yet.
   }
 
   private var pendingSaveEvent: (() -> Unit)? = null
@@ -256,24 +254,5 @@ class JournalEntryViewComponentImpl(
       _color.value = initialEntry.value!!.color
     }
 
-    fun buildJsonDiff(encryptData: (String) -> String) =
-      buildJsonObject {
-        if (_title.value != initialEntry.value!!.title)
-          put("title", _title.value)
-
-        if ((_contentState.value as JournalContentState.Ready).content != (_initialContentState.value as JournalContentState.Ready).content) {
-          if ((_contentState.value as JournalContentState.Ready).content == null) {
-            put("content", null)
-          } else {
-            put(
-              "content",
-              encryptData((_contentState.value as JournalContentState.Ready).content!!)
-            )
-          }
-        }
-
-        if (_color.value != initialEntry.value!!.color)
-          put("color", _color.value)
-      }.toString()
     }
 }
