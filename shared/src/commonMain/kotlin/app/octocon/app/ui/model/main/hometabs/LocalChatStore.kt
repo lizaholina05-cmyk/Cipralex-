@@ -71,7 +71,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
       val message = MessageEntity("msg-$now-${_messages.value.size}", chatId, senderId, senderName,
         text.trim(), now, replyToId = replyToId)
       _messages.value = _messages.value + message
-      _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = now) else it }
+      _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = now, lastOpenedAt = now, lastMessagePreview = text.trim(), lastMessageSenderName = senderName) else it }
       persistLocked()
     }
 

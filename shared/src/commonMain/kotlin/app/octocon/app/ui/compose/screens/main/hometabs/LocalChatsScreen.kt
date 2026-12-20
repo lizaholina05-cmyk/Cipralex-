@@ -1,5 +1,6 @@
 package app.octocon.app.ui.compose.screens.main.hometabs
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -12,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
@@ -19,15 +22,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
+import app.octocon.app.ui.compose.LocalNavigationType
+import app.octocon.app.ui.compose.NavigationType
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.loadLocalAvatarImage
+import io.github.vinceglb.filekit.FileKitType
+import io.github.vinceglb.filekit.readBytes
+import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -63,6 +74,21 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var debouncedSenderSearch by remember { mutableStateOf("") }
   var debouncedDirectSearch by remember { mutableStateOf("") }
   var debouncedGroupSearch by remember { mutableStateOf("") }
+  var chatMenuExpanded by remember { mutableStateOf(false) }
+
+  val chatAvatarPicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
+    val selectedChat = active
+    if (file != null && selectedChat != null) {
+      scope.launch {
+        val bytes = file.readBytes()
+        val newUri = platform.storeLocalSystemAvatar(bytes, "chat_${selectedChat.id}.jpg")
+        if (newUri != null) {
+          selectedChat.avatarUri?.let(platform::deleteLocalAvatar)
+          store.setAvatar(selectedChat.id, newUri)
+        }
+      }
+    }
+  }
 
   LaunchedEffect(Unit) { store.load() }
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
@@ -109,7 +135,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               color = MaterialTheme.colorScheme.surface
             ) {
               Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                ChatAvatar(chatTitle(chat), Modifier.size(54.dp))
+                ChatAvatar(chatTitle(chat), Modifier.size(54.dp), chat.avatarUri)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,16 +161,20 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       }
     }
   } else {
-    val chat = active!!
+    val chat = chats.firstOrNull { it.id == active!!.id } ?: active!!
     val allowedSenderIds = if (chat.type == ChatType.DIRECT && chat.participantIds.isNotEmpty()) chat.participantIds else alters.map { it.id }
     val sender = alters.firstOrNull { it.id == senderId }
     val visibleMessages = messages.filter { it.chatId == chat.id &&
       (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
     Scaffold(
+      modifier = Modifier.fillMaxSize().then(
+        if (LocalNavigationType.current == NavigationType.BOTTOM_BAR) Modifier.padding(bottom = 80.dp)
+        else Modifier
+      ),
       topBar = {
         TopAppBar(
           title = { Row(verticalAlignment = Alignment.CenterVertically) {
-            ChatAvatar(chatTitle(chat), Modifier.size(38.dp))
+            ChatAvatar(chatTitle(chat), Modifier.size(38.dp), chat.avatarUri)
             Spacer(Modifier.width(10.dp))
             Column {
               Text(chatTitle(chat), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -158,9 +188,36 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
           navigationIcon = { IconButton(onClick = { active = null; messageSearch = ""; messageSearchVisible = false }) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад")
           } },
-          actions = { IconButton(onClick = { messageSearchVisible = !messageSearchVisible; messageSearch = "" }) {
-            Icon(Icons.Rounded.Search, "Поиск сообщений")
-          } }
+          actions = {
+            IconButton(onClick = { messageSearchVisible = !messageSearchVisible; messageSearch = "" }) {
+              Icon(Icons.Rounded.Search, "Поиск сообщений")
+            }
+            if (chat.type != ChatType.DIRECT) {
+              Box {
+                IconButton(onClick = { chatMenuExpanded = true }) { Icon(Icons.Rounded.MoreVert, "Меню чата") }
+                DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
+                  DropdownMenuItem(
+                    text = { Text("Изменить аватар") },
+                    onClick = { chatMenuExpanded = false; chatAvatarPicker.launch() }
+                  )
+                  if (chat.avatarUri != null) {
+                    DropdownMenuItem(
+                      text = { Text("Удалить аватар") },
+                      leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                      onClick = {
+                        val oldUri = chat.avatarUri
+                        chatMenuExpanded = false
+                        scope.launch {
+                          store.setAvatar(chat.id, null)
+                          if (oldUri != null) platform.deleteLocalAvatar(oldUri)
+                        }
+                      }
+                    )
+                  }
+                }
+              }
+            }
+          }
         )
       },
       bottomBar = {
@@ -388,11 +445,19 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
 }
 
 @Composable
-private fun ChatAvatar(title: String, modifier: Modifier = Modifier) {
+private fun ChatAvatar(title: String, modifier: Modifier = Modifier, avatarUri: String? = null) {
+  val bitmap by produceState<ImageBitmap?>(initialValue = null, avatarUri) {
+    value = avatarUri?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
+  }
   Surface(modifier.clip(RoundedCornerShape(17.dp)), color = MaterialTheme.colorScheme.secondaryContainer) {
     Box(contentAlignment = Alignment.Center) {
-      Text(title.firstOrNull()?.uppercase() ?: "Ч", style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSecondaryContainer)
+      if (bitmap != null) {
+        Image(bitmap = bitmap!!, contentDescription = "$title avatar", contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize())
+      } else {
+        Text(title.firstOrNull()?.uppercase() ?: "Ч", style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onSecondaryContainer)
+      }
     }
   }
 }

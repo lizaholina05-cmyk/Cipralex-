@@ -15,7 +15,9 @@ data class ChatEntity(
   val avatarUri: String? = null,
   val createdAt: Long,
   val lastMessageAt: Long = createdAt,
-  val lastOpenedAt: Long = 0L
+  val lastOpenedAt: Long = 0L,
+  val lastMessagePreview: String = "",
+  val lastMessageSenderName: String = ""
 )
 
 @Serializable
