@@ -360,7 +360,7 @@ fun LocalChatsScreen(
                       senderId = allowedSenderIds.firstOrNull() ?: 0
                       senderSheet = true
                     }
-                    draft = ""; reply = null; pendingMedia = null
+                    draft = ""; reply = null; pendingMedia = emptyList()
                   } else if (current == null) senderSheet = true
                 },
                 enabled = (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null,
