@@ -3,7 +3,6 @@ package app.octocon.app.ui.model.main.hometabs.alters
 import androidx.compose.runtime.Composable
 import app.octocon.app.AlterSortingMethod
 import app.octocon.app.api.APIState
-import app.octocon.app.api.model.APIResponse
 import app.octocon.app.api.model.MyTag
 import app.octocon.app.api.model.SecurityLevel
 import app.octocon.app.ui.model.CommonInterface
@@ -27,7 +26,6 @@ import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.retainedInstance
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.essenty.lifecycle.doOnDestroy
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +36,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -176,7 +173,7 @@ class TagViewComponentImpl(
 
     lifecycle.doOnDestroy {
       if(model.tagHasChanged.value && model.saveState.value == SaveState.NotSaved) {
-        doPatchRequest()
+        commit()
       }
     }
   }
@@ -254,27 +251,23 @@ class TagViewComponentImpl(
       return
     }
 
-    model.updateSaveState(SaveState.Saving)
-    doPatchRequest { isSuccess, response ->
-      if(isSuccess) {
-        pendingSaveEvent?.invoke()
-      } else {
-        showSnackbar?.invoke(response.error ?: "Failed to save tag.")
-      }
-      _model.updateSaveState(
-        if (isSuccess) SaveState.Saved
-        else SaveState.Error
-      )
+    val initial = model.initialTag.value ?: run {
+      model.updateSaveState(SaveState.Error)
+      return
     }
-  }
-
-  private fun doPatchRequest(callback: ((Boolean, APIResponse<JsonElement>) -> Unit)? = null) {
-    (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
-      HttpMethod.Patch,
-      "systems/me/tags/${tagID}",
-      _model.buildJsonDiff(),
-      callback
+    model.updateSaveState(SaveState.Saving)
+    (api as ApiInterfaceImpl).updateLocalTag(
+      initial.copy(
+        name = model.name.value,
+        color = model.color.value,
+        description = model.description.value,
+        securityLevel = model.securityLevel.value,
+        alters = model.alters.value,
+        parentTagID = model.parentTagID.value
+      )
     )
+    model.updateSaveState(SaveState.Saved)
+    pendingSaveEvent?.invoke()
   }
 
   override fun setAlterSortingMethod(alterSortingMethod: AlterSortingMethod) {
