@@ -29,5 +29,7 @@ data class MessageEntity(
   val text: String,
   val createdAt: Long,
   val editedAt: Long? = null,
-  val replyToId: String? = null
+  val replyToId: String? = null,
+  val mediaUri: String? = null,
+  val mediaType: String? = null
 )

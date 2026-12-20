@@ -14,6 +14,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image as ImageAttachment
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -40,6 +42,8 @@ import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.utils.PlatformUtilities
 import app.octocon.app.utils.directlyCompressImage
 import app.octocon.app.utils.loadLocalAvatarImage
+import app.octocon.app.utils.loadLocalChatMediaImage
+import app.octocon.app.utils.saveLocalChatMedia
 import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
@@ -72,6 +76,8 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var groupCreating by remember { mutableStateOf(false) }
   var senderId by remember { mutableIntStateOf(0) }
   var draft by remember { mutableStateOf("") }
+  var pendingMedia by remember { mutableStateOf<app.octocon.app.utils.LocalChatMedia?>(null) }
+  var viewingMedia by remember { mutableStateOf<String?>(null) }
   var reply by remember { mutableStateOf<String?>(null) }
   var editing by remember { mutableStateOf<MessageEntity?>(null) }
   var editDraft by remember { mutableStateOf("") }
@@ -102,6 +108,17 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             }
           }
         }
+      }
+    }
+  )
+
+  val chatMediaPicker = rememberFilePickerLauncher(
+    type = FileKitType.Image,
+    mode = FileKitMode.Single,
+    onResult = { file ->
+      if (file != null) scope.launch {
+        pendingMedia = saveLocalChatMedia(file, platform)
+        if (pendingMedia == null) platform.showAlert("Не удалось сохранить изображение. Выберите другой файл.")
       }
     }
   )
@@ -161,7 +178,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                       Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                   }
-                  Text(last?.let { "${it.senderName}: ${it.text}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
+                  Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium)
                 }
@@ -244,6 +261,14 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       bottomBar = {
         Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
           Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (pendingMedia != null) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                ChatMediaPreview(pendingMedia!!.uri, Modifier.size(56.dp), 160)
+                IconButton(onClick = { pendingMedia = null }, modifier = Modifier.size(32.dp)) {
+                  Icon(Icons.Rounded.Close, "Убрать вложение")
+                }
+              }
+            }
             if (reply != null) {
               val replied = messages.firstOrNull { it.id == reply }
               Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -266,7 +291,11 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                   }
                 }
               }
-              Spacer(Modifier.width(8.dp))
+              Spacer(Modifier.width(4.dp))
+              IconButton(onClick = { chatMediaPicker.launch() }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.ImageAttachment, "Прикрепить изображение")
+              }
+              Spacer(Modifier.width(2.dp))
               OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 modifier = Modifier.weight(1f).heightIn(min = 40.dp),
@@ -278,17 +307,17 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               FilledIconButton(
                 onClick = {
                   val current = sender
-                  if (draft.isNotBlank() && current != null) scope.launch {
+                  if ((draft.isNotBlank() || pendingMedia != null) && current != null) scope.launch {
                     if (current.id in allowedSenderIds) {
-                      store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                      store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia?.uri, pendingMedia?.type)
                     } else {
                       senderId = allowedSenderIds.firstOrNull() ?: 0
                       senderSheet = true
                     }
-                    draft = ""; reply = null
+                    draft = ""; reply = null; pendingMedia = null
                   } else if (current == null) senderSheet = true
                 },
-                enabled = draft.isNotBlank() && sender != null,
+                enabled = (draft.isNotBlank() || pendingMedia != null) && sender != null,
                 modifier = Modifier.size(40.dp)
               ) { Icon(Icons.AutoMirrored.Rounded.Send, "Отправить") }
             }
@@ -335,7 +364,16 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                       Spacer(Modifier.height(4.dp))
                     }
-                    Text(message.text, style = MaterialTheme.typography.bodyLarge)
+                    if (message.mediaUri != null) {
+                      ChatMediaPreview(
+                        message.mediaUri,
+                        Modifier.widthIn(max = 260.dp).heightIn(max = 300.dp).clip(RoundedCornerShape(12.dp))
+                          .clickable { viewingMedia = message.mediaUri },
+                        480
+                      )
+                      if (message.text.isNotBlank()) Spacer(Modifier.height(5.dp))
+                    }
+                    if (message.text.isNotBlank()) Text(message.text, style = MaterialTheme.typography.bodyLarge)
                     Text(clock(message.createdAt) + if (message.editedAt != null) " · изменено" else "",
                       style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.align(Alignment.End).padding(top = 3.dp))
@@ -366,6 +404,17 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             }
           }
           Spacer(Modifier.height(20.dp))
+        }
+      }
+    }
+  }
+
+  viewingMedia?.let { uri ->
+    androidx.compose.ui.window.Dialog(onDismissRequest = { viewingMedia = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+      Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).clickable { viewingMedia = null }, contentAlignment = Alignment.Center) {
+        ChatMediaPreview(uri, Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(12.dp), 2048, ContentScale.Fit)
+        IconButton(onClick = { viewingMedia = null }, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) {
+          Icon(Icons.Rounded.Close, "Закрыть", tint = androidx.compose.ui.graphics.Color.White)
         }
       }
     }
@@ -558,4 +607,24 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
 private fun clock(ms: Long): String {
   val minute = (ms / 60000L) % 1440L
   return "${(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}"
+}
+
+
+@Composable
+private fun ChatMediaPreview(
+  uri: String,
+  modifier: Modifier = Modifier,
+  maxSide: Int = 480,
+  contentScale: ContentScale = ContentScale.Fit
+) {
+  val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
+    value = loadLocalChatMediaImage(uri, maxSide)
+  }
+  if (bitmap != null) {
+    Image(bitmap!!, contentDescription = "Изображение в сообщении", modifier = modifier, contentScale = contentScale)
+  } else {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+      Text("Изображение недоступно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
 }

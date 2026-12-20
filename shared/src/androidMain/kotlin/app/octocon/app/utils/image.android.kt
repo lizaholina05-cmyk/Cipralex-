@@ -124,3 +124,98 @@ private object LocalAvatarBitmapCache {
 
 actual suspend fun loadLocalAvatarImage(url: String): ImageBitmap? =
   LocalAvatarBitmapCache.load(url)
+
+
+private object LocalChatMediaBitmapCache {
+  private val memory = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+  }
+
+  suspend fun load(uri: String, maxSide: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    val path = runCatching { Uri.parse(uri).path }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@withContext null
+    val file = File(path)
+    if (!file.isFile || file.length() <= 0L || file.length() > 80L * 1024L * 1024L) return@withContext null
+    val key = "${file.absolutePath}:${file.length()}:${file.lastModified()}:$maxSide"
+    val bitmap = synchronized(memory) { memory.get(key) } ?: run {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(file.absolutePath, bounds)
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight.toLong() > 100_000_000L) return@withContext null
+      var sample = 1
+      while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > maxSide.coerceAtLeast(64)) sample *= 2
+      val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }) }.getOrNull() ?: return@withContext null
+      synchronized(memory) { memory.put(key, decoded) }
+      decoded
+    }
+    bitmap.asImageBitmap()
+  }
+}
+
+actual suspend fun loadLocalChatMediaImage(uri: String, maxSide: Int): ImageBitmap? =
+  LocalChatMediaBitmapCache.load(uri, maxSide)
+
+actual suspend fun saveLocalChatMedia(file: PlatformFile, platformUtilities: PlatformUtilities): LocalChatMedia? = withContext(Dispatchers.IO) {
+  runCatching {
+    val context = platformUtilities.context
+    val sourceUri = file.uri
+    val mime = context.contentResolver.getType(sourceUri).orEmpty().lowercase()
+    val sourceName = sourceUri.lastPathSegment.orEmpty().lowercase()
+    val isGif = mime == "image/gif" || sourceName.endsWith(".gif")
+    val directory = File(context.filesDir, "chat_media").apply { check(mkdirs() || isDirectory) }
+    val id = generateUUID().replace(Regex("[^A-Za-z0-9_-]"), "")
+    val destination = File(directory, "msg_${id}.${if (isGif) "gif" else "jpg"}")
+    val temporary = File(directory, destination.name + ".tmp")
+    val sourceTemp = File(directory, ".${id}.source")
+    try {
+      context.contentResolver.openInputStream(sourceUri).use { input ->
+        requireNotNull(input) { "Не удалось открыть изображение" }
+        sourceTemp.outputStream().use { output ->
+          val buffer = ByteArray(32 * 1024)
+          var total = 0L
+          while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 80L * 1024L * 1024L) { "Файл изображения слишком большой" }
+            output.write(buffer, 0, count)
+          }
+        }
+      }
+      if (isGif) {
+        sourceTemp.copyTo(temporary, overwrite = true)
+      } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceTemp.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight.toLong() <= 100_000_000L) {
+          "Повреждённое или слишком большое изображение"
+        }
+        var sample = 1
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1280) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(sourceTemp.absolutePath, BitmapFactory.Options().apply {
+          inSampleSize = sample
+          inPreferredConfig = Bitmap.Config.ARGB_8888
+        }) ?: error("Не удалось декодировать изображение")
+        try {
+          val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+          val resized = if (scale < 1f) Bitmap.createScaledBitmap(
+            bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1), true
+          ) else bitmap
+          try {
+            temporary.outputStream().use { output ->
+              check(resized.compress(Bitmap.CompressFormat.JPEG, 85, output))
+            }
+          } finally {
+            if (resized !== bitmap) resized.recycle()
+          }
+        } finally {
+          bitmap.recycle()
+        }
+      }
+      check(temporary.renameTo(destination)) { "Не удалось сохранить изображение" }
+      LocalChatMedia("file://${destination.absolutePath}", if (isGif) "GIF" else "IMAGE")
+    } finally {
+      sourceTemp.delete()
+      temporary.delete()
+    }
+  }.getOrNull()
+}

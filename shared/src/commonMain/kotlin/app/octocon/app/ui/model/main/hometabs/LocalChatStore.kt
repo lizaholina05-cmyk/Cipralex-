@@ -107,13 +107,13 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     chat
   }
 
-  suspend fun send(chatId: String, senderId: Int, senderName: String, text: String, replyToId: String? = null) =
+  suspend fun send(chatId: String, senderId: Int, senderName: String, text: String, replyToId: String? = null, mediaUri: String? = null, mediaType: String? = null) =
     mutex.withLock {
       val now = currentTimeMillis()
       val message = MessageEntity("msg-$now-${_messages.value.size}", chatId, senderId, senderName,
-        text.trim(), now, replyToId = replyToId)
+        text.trim(), now, replyToId = replyToId, mediaUri = mediaUri, mediaType = mediaType)
       _messages.value = _messages.value + message
-      _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = now, lastOpenedAt = now, lastMessagePreview = text.trim(), lastMessageSenderName = senderName) else it }
+      _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = now, lastOpenedAt = now, lastMessagePreview = text.trim().ifBlank { if (mediaUri != null) "📷 Изображение" else "" }, lastMessageSenderName = senderName) else it }
       persistLocked()
     }
 
