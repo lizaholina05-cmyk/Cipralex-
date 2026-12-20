@@ -21,7 +21,7 @@ actual interface PlatformUtilities : CommonPlatformUtilities {
     writeDownsampledAvatar(File(context.filesDir, "avatars/alter_$alterID.jpg"), bytes)
 
   override fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? {
-    val safeName = fileName.substringAfterLast('/').substringAfterLast('\\\\')
+    val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
       .replace(Regex("[^A-Za-z0-9._-]"), "_")
       .ifBlank { "system-avatar.jpg" }
     return writeDownsampledAvatar(File(context.filesDir, "avatars/system_$safeName"), bytes)
