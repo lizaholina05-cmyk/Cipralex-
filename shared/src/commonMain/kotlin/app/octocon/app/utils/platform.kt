@@ -128,6 +128,7 @@ interface CommonPlatformUtilities {
   fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? = null
   fun storeLocalChatAvatar(chatId: String, bytes: ByteArray): String? = null
   fun deleteLocalChatAvatar(chatId: String) = Unit
+  fun invalidateLocalChatAvatarCache(chatId: String) = Unit
   fun deleteLocalChatMedia(uri: String) = Unit
   fun deleteLocalAvatar(avatarPath: String) = Unit
   fun debugAvatarBackupExists(): Boolean = false
