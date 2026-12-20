@@ -131,26 +131,58 @@ class MainActivity : AppCompatActivity() {
         callback?.invoke(emptyList(), "Выбор папки отменён.")
       } else {
         val permission = runCatching {
+          contentResolver.takePersistableUriPermission(
+            treeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+          )
+        }.recoverCatching {
           contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         if (permission.isFailure) {
-          callback?.invoke(emptyList(), "Не удалось сохранить разрешение на чтение выбранной папки.")
+          callback?.invoke(emptyList(), "Не удалось сохранить разрешение на чтение корневой папки: " + (permission.exceptionOrNull()?.message ?: "нет доступа"))
         } else {
           GlobalScope.launch(Dispatchers.IO) {
+            val found = linkedSetOf<String>()
+            val visited = mutableSetOf<String>()
+            fun logFolderError(label: String, error: Throwable) {
+              runCatching {
+                val file = filesDir.resolve("crash_log.txt")
+                file.appendText(
+                  "\n[Тест аватарок / DocumentFile] $label: ${error.message ?: error::class.java.simpleName}\n" +
+                    error.stackTraceToString().takeLast(12_000) + "\n"
+                )
+              }
+            }
             val result = runCatching {
+              // fromTreeUri вызывается ровно один раз — только для URI, возвращённого системным picker.
               val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
-                ?: error("Не удалось открыть выбранную папку")
-              val found = linkedSetOf<String>()
-              val visited = mutableSetOf<String>()
+                ?: error("DocumentFile не открыл корневой treeUri: $treeUri")
               fun visit(directory: DocumentFile) {
-                if (!visited.add(directory.uri.toString())) return
-                directory.listFiles().forEach { child ->
-                  if (child.isDirectory) visit(child)
-                  else if (child.isFile) {
-                    val extension = child.name?.substringAfterLast('.', "")?.lowercase()
-                    val mime = child.type ?: contentResolver.getType(child.uri)
-                    if (extension in setOf("jpg", "jpeg", "png", "webp") && mime?.startsWith("image/") == true) {
-                      found.add(child.uri.toString())
+                val directoryKey = directory.uri.toString()
+                if (!visited.add(directoryKey)) return
+                val children = try {
+                  directory.listFiles()
+                } catch (error: Throwable) {
+                  logFolderError("Не удалось перечислить папку $directoryKey", error)
+                  return
+                }
+                children.forEach { child ->
+                  if (child.isDirectory) {
+                    visit(child)
+                  } else if (child.isFile) {
+                    val childUri = child.uri
+                    val name = child.name ?: childUri.lastPathSegment ?: "без имени"
+                    val extension = name.substringAfterLast('.', "").lowercase()
+                    if (extension in setOf("jpg", "jpeg", "png", "webp")) {
+                      try {
+                        // Проверяем чтение именно готового URI дочернего DocumentFile.
+                        contentResolver.openInputStream(childUri)?.use { input ->
+                          if (input.read() < 0) throw java.io.FileNotFoundException("Пустой или недоступный файл")
+                        } ?: throw java.io.FileNotFoundException("openInputStream вернул null")
+                        found.add(childUri.toString())
+                      } catch (error: Throwable) {
+                        logFolderError("Пропущен файл $name ($childUri)", error)
+                      }
                     }
                   }
                 }
@@ -162,10 +194,11 @@ class MainActivity : AppCompatActivity() {
               result.onSuccess { uris ->
                 callback?.invoke(
                   uris,
-                  if (uris.isEmpty()) "В выбранной папке и её подпапках не найдены JPG, JPEG, PNG или WEBP изображения."
+                  if (uris.isEmpty()) "Не удалось прочитать изображения. Проверь разрешение корневой папки; подробности записаны в CipraconCrash."
                   else null
                 )
               }.onFailure { error ->
+                logFolderError("Ошибка обхода корневой папки $treeUri", error)
                 callback?.invoke(emptyList(), "Не удалось прочитать папку: " + (error.message ?: "нет доступа"))
               }
             }
