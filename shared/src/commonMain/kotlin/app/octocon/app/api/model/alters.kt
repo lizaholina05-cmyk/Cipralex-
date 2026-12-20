@@ -1,5 +1,7 @@
 package app.octocon.app.api.model
 
+import androidx.compose.runtime.Immutable
+
 import app.octocon.app.utils.AssumedUTCInstantSerializer
 import kotlin.time.Instant
 import kotlinx.serialization.EncodeDefault
@@ -50,6 +52,7 @@ data class BareAlter(
  * @property updatedAt The date at which the alter was last updated.
  * @property userID The system ID to which this alter belongs.
  */
+@Immutable
 @Serializable
 data class MyAlter(
   @SerialName("avatar_url")

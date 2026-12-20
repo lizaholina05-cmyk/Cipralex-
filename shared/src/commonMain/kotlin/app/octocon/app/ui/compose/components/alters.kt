@@ -860,18 +860,18 @@ internal fun AlterCardPlaceholderImage(
 ) {
   // ThemeFromColor supplies alter-specific colors; draw a lightweight Compose placeholder
   // without allocating a Bitmap or creating an AndroidView for every LazyColumn row.
-  val initial = alter.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "•"
+  val initial = remember(alter.id, alter.name) { alter.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "•" }
+  val placeholderBrush = remember(
+    alter.id, alter.color,
+    MaterialTheme.colorScheme.primaryContainer,
+    MaterialTheme.colorScheme.tertiaryContainer
+  ) {
+    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.tertiaryContainer))
+  }
   Box(
     modifier = imageModifier.fillMaxSize()
       .clip(MaterialTheme.shapes.medium)
-      .background(
-        Brush.linearGradient(
-          listOf(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.tertiaryContainer
-          )
-        )
-      ),
+      .background(placeholderBrush),
     contentAlignment = Alignment.Center
   ) {
     Text(

@@ -298,6 +298,7 @@ internal class ApiInterfaceImpl(
   override fun loadClient(initialToken: String, settingsInterface: SettingsInterface) =
     coroutineScope.launch {
       // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
+      val localStartupStarted = kotlin.time.TimeSource.Monotonic.markNow()
       token.value = ""
       if (!_initComplete.value) {
         val defaultSystem = MySystem(
@@ -305,27 +306,30 @@ internal class ApiInterfaceImpl(
           showSystemTag = false, fields = emptyList(), encryptionInitialized = false
         )
         val savedSystem = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("octocon-local-system.json")
+          (platformUtilities.readLocalData("system_profile.json") ?: platformUtilities.readLocalData("octocon-local-system.json"))
             ?.let { runCatching { globalSerializer.decodeFromString<MySystem>(it) }.getOrNull() }
         }
         _systemMe.tryEmit(APIState.Success(savedSystem ?: defaultSystem))
+        val localLoadStarted = kotlin.time.TimeSource.Monotonic.markNow()
         val savedAlters = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("octocon-local-alters.json")
+          (platformUtilities.readLocalData("alters.json") ?: platformUtilities.readLocalData("octocon-local-alters.json"))
             ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
             .orEmpty()
         }
+        platformLog("CipraconPerf: loaded ${savedAlters.size} alters in ${localLoadStarted.elapsedNow().inWholeMilliseconds}ms")
+        val savedAltersById = savedAlters.associateBy { it.id }
         _alters.tryEmit(APIState.Success(savedAlters))
         _loadedAlters.tryEmit(emptyMap())
         val savedTags = readLocalList<MyTag>("octocon-local-tags.json")
-        val savedJournals = readLocalList<GlobalJournalEntry>("octocon-local-journal.json")
+        val savedJournals = readLocalList<GlobalJournalEntry>("journal.json", "octocon-local-journal.json")
         val savedFronts = withContext(Dispatchers.IO) {
-          val rawFronts = platformUtilities.readLocalData("octocon-local-fronts.json")
+          val rawFronts = (platformUtilities.readLocalData("fronts.json") ?: platformUtilities.readLocalData("octocon-local-fronts.json"))
           val frontModels = rawFronts?.let { raw ->
             runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }.getOrNull()
               ?: runCatching { globalSerializer.decodeFromString<List<MyFrontItem>>(raw).map { it.front } }.getOrNull()
           }.orEmpty()
           frontModels.map { front ->
-            val alter = savedAlters.firstOrNull { it.id == front.alterID }
+            val alter = savedAltersById[front.alterID]
             val bare = alter?.let {
               BareAlter(id = it.id, avatarUrl = it.avatarUrl, color = it.color, name = it.name, pronouns = it.pronouns, pinned = it.pinned)
             } ?: BareAlter(id = front.alterID)
@@ -352,6 +356,7 @@ internal class ApiInterfaceImpl(
         )
         _friends.tryEmit(APIState.Success(emptyList()))
         _initComplete.tryEmit(true)
+        platformLog("CipraconPerf: local startup completed in ${localStartupStarted.elapsedNow().inWholeMilliseconds}ms")
       }
     }
 
@@ -1410,9 +1415,10 @@ internal class ApiInterfaceImpl(
     persistLocalJournals()
   }
 
-  private suspend inline fun <reified T> readLocalList(fileName: String): List<T> =
+  private suspend inline fun <reified T> readLocalList(fileName: String, legacyFileName: String? = null): List<T> =
     withContext(Dispatchers.IO) {
-      platformUtilities.readLocalData(fileName)
+      (platformUtilities.readLocalData(fileName)
+        ?: legacyFileName?.let(platformUtilities::readLocalData))
         ?.let { runCatching { globalSerializer.decodeFromString<List<T>>(it) }.getOrNull() }
         .orEmpty()
     }
@@ -1431,12 +1437,12 @@ internal class ApiInterfaceImpl(
     // Store the append-only interval list, not the UI wrapper containing alter/primary metadata.
     runCatching {
       platformUtilities.writeLocalData(
-        "octocon-local-fronts.json",
+        "fronts.json",
         globalSerializer.encodeToString(fronts.map { it.front })
       )
     }.onFailure { platformLog("Failed to save octocon-local-fronts.json: ${it.message}") }
   }
-  private fun persistLocalJournals() = persistLocalList("octocon-local-journal.json", (_globalJournals.value as? APIState.Success)?.data.orEmpty())
+  private fun persistLocalJournals() = persistLocalList("journal.json", (_globalJournals.value as? APIState.Success)?.data.orEmpty())
 
   private inline fun <reified T> persistLocalList(fileName: String, value: T) {
     coroutineScope.launch(Dispatchers.IO) {
@@ -1543,12 +1549,12 @@ internal class ApiInterfaceImpl(
     // Coalesce bursts of edits (e.g. rapid field changes) into one background JSON write.
     localAltersPersistJob?.cancel()
     localAltersPersistJob = coroutineScope.launch(Dispatchers.IO) {
-      delay(250)
+      delay(400)
       localWriteMutex.withLock {
         val snapshot = (_alters.value as? APIState.Success)?.data ?: return@withLock
         runCatching {
           platformUtilities.writeLocalData(
-            "octocon-local-alters.json",
+            "alters.json",
             globalSerializer.encodeToString(snapshot)
           )
         }.onFailure { platformLog("Failed to save local alters: ${it.message}") }
@@ -1706,7 +1712,7 @@ internal class ApiInterfaceImpl(
     coroutineScope.launch(Dispatchers.IO) {
       localWriteMutex.withLock {
         runCatching {
-          platformUtilities.writeLocalData("octocon-local-system.json", globalSerializer.encodeToString(updated))
+          platformUtilities.writeLocalData("system_profile.json", globalSerializer.encodeToString(updated))
         }.onFailure { platformLog("Failed to save local system profile: ${it.message}") }
       }
     }

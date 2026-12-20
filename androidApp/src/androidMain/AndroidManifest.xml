@@ -22,6 +22,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Octocon.Main"
         tools:ignore="DataExtractionRules,UnusedAttribute">
+        <profileable android:shell="true" />
         <receiver android:name=".glance.FrontWidgetReceiver"
             android:exported="true">
             <intent-filter>
