@@ -104,33 +104,8 @@ class JournalEntryViewComponentImpl(
         if(!model.isLoaded.value) {
           if(model.initialContentState.value != JournalContentState.Initial) return@collect
           withContext(Dispatchers.Default) {
-            (api as ApiInterfaceImpl).sendAPIRequest<GlobalJournalEntry>(
-              HttpMethod.Get,
-              "journals/${it.id}"
-            ) { isSuccess, result ->
-              coroutineScope.launch(Dispatchers.Default) {
-                if(isSuccess) {
-                  var shouldInject = true
-                  var textContent = result.data!!.content
-
-                  if(textContent?.startsWith("enc|") == true) {
-                    try {
-                      textContent = platformUtilities.decryptData(textContent, settings.data.value)
-                    } catch (e: IllegalStateException) {
-                      shouldInject = false
-                      componentContext.settings.clearEncryptionKey()
-                      popSelf()
-                    }
-                  } else if (!textContent.isNullOrBlank()) {
-                    _model.displayUnencryptedWarning()
-                  }
-
-                  if(shouldInject) {
-                    _model.injectInitialEntry(result.data, textContent)
-                  }
-                }
-              }
-            }
+            // Guest journal entries are plain local text; no encryption or API fetch.
+            _model.injectInitialEntry(it, it.content)
           }
         } else {
           _model.reconcile(it)
@@ -197,7 +172,7 @@ class JournalEntryViewComponentImpl(
     (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
       HttpMethod.Patch,
       "journals/${entryID}",
-      _model.buildJsonDiff { platformUtilities.encryptData(it, settings.data.value) },
+      _model.buildJsonDiff { it },
       callback
     )
   }
