@@ -126,8 +126,13 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     text: String,
     replyToId: String? = null,
     media: List<LocalChatMedia>
-  ) = mutex.withLock {
-    if (media.isEmpty()) return@withLock
+  ): Int = mutex.withLock {
+    require(media.isNotEmpty()) { "Список медиа пуст." }
+    val targetChat = _chats.value.singleOrNull { it.id == chatId }
+      ?: error("Чат $chatId отсутствует в локальном chats.json.")
+    require(targetChat.type == ChatType.GENERAL || senderId in targetChat.participantIds) {
+      "Альтер $senderId не является участником чата «${targetChat.title}»."
+    }
     val now = currentTimeMillis()
     val existingMessages = _messages.value
     val groupId = generateUUID()
@@ -146,16 +151,19 @@ class LocalChatStore(private val platform: PlatformUtilities) {
       )
     }
     _messages.value = existingMessages + newMessages
-    val preview = text.trim().ifBlank { "📷 Изображение" }
+    val preview = text.trim().ifBlank {
+      if (media.size == 1) "📷 Изображение" else "📷 ${media.size} изображений"
+    }
     _chats.value = _chats.value.map {
       if (it.id == chatId) it.copy(
         lastMessageAt = now,
-        lastOpenedAt = now,
+        // Keep lastOpenedAt unchanged so newly inserted messages remain unread.
         lastMessagePreview = preview,
         lastMessageSenderName = senderName
       ) else it
     }
     persistLocked()
+    newMessages.size
   }
 
   suspend fun debugEnsureStressChat() = mutex.withLock {

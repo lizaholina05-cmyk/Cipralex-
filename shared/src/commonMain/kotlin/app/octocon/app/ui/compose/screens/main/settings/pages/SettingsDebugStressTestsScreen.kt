@@ -64,7 +64,8 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
   var chatCount by remember { mutableStateOf(50) }
   var selectedImageUris by remember { mutableStateOf(DebugImageSourceCache.uris) }
   var folderMessage by remember { mutableStateOf(DebugImageSourceCache.message ?: "Папка не выбрана.") }
-  var selectedChatId by remember { mutableStateOf("general") }
+  var selectedChatId by remember { mutableStateOf("") }
+  var mediaTargetChatId by remember { mutableStateOf<String?>(null) }
   var chatMenuExpanded by remember { mutableStateOf(false) }
   var includeGeneralChat by remember { mutableStateOf(false) }
   var mediaCount by remember { mutableStateOf(50) }
@@ -149,8 +150,11 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           }
           "chatmedia" -> {
             check(selectedImageUris.isNotEmpty()) { "Сначала выбери папку с изображениями." }
-            val chat = store.chats.value.firstOrNull { it.id == selectedChatId }
-              ?: error("Выбранный чат больше не существует. Выбери чат из списка заново.")
+            val targetChatId = mediaTargetChatId ?: selectedChatId
+            check(targetChatId.isNotBlank()) { "Чат для медиа не выбран." }
+            store.load()
+            val chat = store.chats.value.singleOrNull { it.id == targetChatId }
+              ?: error("Чат с ID $targetChatId не найден в chats.json. Обнови список и выбери его снова.")
             val eligible = when (chat.type) {
               app.octocon.app.api.model.ChatType.GENERAL -> senders
               app.octocon.app.api.model.ChatType.GROUP,
@@ -196,14 +200,27 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
                 }
               }
               check(media.isNotEmpty()) { "Не удалось подготовить ни одного изображения. Проверь файлы и разрешение к папке." }
-              store.sendMedia(
-                chat.id, sender.first, sender.second,
-                if (mediaWithCaption) "Тестовое вложение из локальной папки" else "",
+              val previousCount = store.messages.value.count { it.chatId == chat.id && it.mediaUri != null }
+              val insertedCount = store.sendMedia(
+                chatId = targetChatId,
+                senderId = sender.first,
+                senderName = sender.second,
+                text = if (mediaWithCaption) "Тестовое вложение из локальной папки" else "",
                 media = media
               )
+              check(insertedCount == media.size) {
+                "Хранилище добавило $insertedCount из ${media.size} вложений в чат ${chat.title}."
+              }
+              store.load()
+              val persistedCount = store.messages.value.count {
+                it.chatId == targetChatId && it.mediaUri != null
+              } - previousCount
+              check(persistedCount == media.size) {
+                "Проверка chat_messages.json не прошла: для ${chat.title} записано $persistedCount из ${media.size} вложений."
+              }
             }
             problems = listOf(
-              "Чат назначения: ${chat.title} (${chat.id})",
+              "Чат назначения: ${chat.title} ($targetChatId)",
               "Добавлено сообщений с вложениями: ${media.size}",
               "Ошибок чтения файлов: ${mediaFailures}",
               "Отправитель: ${sender.second}"
@@ -285,7 +302,9 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
             component.platformUtilities.readCrashLog().orEmpty() + "\\n[Стресс-тесты локального чата] " + detail
           )
         }
+        runCatching { component.platformUtilities.showAlert("Стресс-тест чата: $detail") }
       } finally {
+        mediaTargetChatId = null
         running = false
         operationJob = null
       }
@@ -397,7 +416,14 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
               androidx.compose.material3.Checkbox(checked = mediaWithCaption, onCheckedChange = { mediaWithCaption = it })
               Text("Добавлять подпись")
             }
-            Button(onClick = { confirmAction = "chatmedia" }, enabled = !running && selectedImageUris.isNotEmpty() && chats.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Наполнить чат картинками из папки") }
+            Button(
+              onClick = {
+                mediaTargetChatId = selectedChatId
+                confirmAction = "chatmedia"
+              },
+              enabled = !running && selectedImageUris.isNotEmpty() && selectedMediaChat != null,
+              modifier = Modifier.fillMaxWidth()
+            ) { Text("Наполнить чат картинками из папки") }
             if (running && total > 0) {
               Text("Прогресс: $progress / $total", color = MaterialTheme.colorScheme.primary)
               Button(onClick = { operationJob?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Отмена") }

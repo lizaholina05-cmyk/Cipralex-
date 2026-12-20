@@ -140,7 +140,11 @@ fun LocalChatsScreen(
     }
   )
 
-  LaunchedEffect(active?.id) { onChatOpenChanged(active != null) }
+  LaunchedEffect(active?.id) {
+    // Refresh local JSON when entering a chat or returning to the chat list.
+    store.load()
+    onChatOpenChanged(active != null)
+  }
   DisposableEffect(Unit) {
     onDispose { onChatOpenChanged(false) }
   }
