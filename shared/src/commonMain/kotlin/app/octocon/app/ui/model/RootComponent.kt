@@ -75,17 +75,14 @@ class RootComponentImpl(
   override val api: ApiInterface = _api
 
   override fun tryLoadClient(token: String?) {
-    if(token == null || api.initComplete.value)
-      return
-    api.loadClient(token, settings)
+    if (api.initComplete.value) return
+    api.loadClient("", settings)
   }
 
   private val navigator = StackNavigation<Config>()
 
   init {
-    if (!initialSettings.stealthModeEnabled && !initialSettings.tokenIsProtected && initialSettings.token != null) {
-      tryLoadClient(initialSettings.token)
-    }
+    tryLoadClient(null)
     coroutineScope.launch {
       platformEventFlow.collect { event ->
         when (event) {
@@ -120,13 +117,7 @@ class RootComponentImpl(
   override val stack: Value<ChildStack<*, RootComponent.Child>> = _stack
 
   private fun getInitialStack(initialSettings: Settings, deepLinkURL: String?): List<Config> {
-    return listOf(when {
-      initialSettings.token == null -> Config.Login
-      initialSettings.stealthModeEnabled -> Config.StealthApp
-      initialSettings.tokenIsProtected -> Config.PINEntry
-      !initialSettings.hasViewedOnboarding -> Config.Onboarding
-      else -> Config.MainApp(deepLinkURL)
-    })
+    return listOf(Config.MainApp(deepLinkURL))
   }
 
   private fun child(config: Config, componentContext: ComponentContext): RootComponent.Child {
