@@ -1272,7 +1272,8 @@ internal class ApiInterfaceImpl(
     }
   }
 
-  override fun startFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
+  // Adding a co-fronter preserves every other active alter; setting a front replaces the current set.
+  override fun startFront(alterID: Int) = addLocalFront(alterID, closeExisting = false)
 
   override fun setFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
 
