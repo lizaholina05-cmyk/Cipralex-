@@ -99,7 +99,7 @@ internal class MainAppComponentImpl(
   override fun navigateToAlters() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Alters)
   override fun navigateToHistory() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.FrontHistory)
   override fun navigateToJournal() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Journal)
-  override fun navigateToChats() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Friends)
+  override fun navigateToChats() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Chats)
 
   override fun navigateToHomeTabs() = navigator.bringToFront(Config.HomeTabs())
   override fun navigateToProfile() = navigator.bringToFront(Config.Profile)

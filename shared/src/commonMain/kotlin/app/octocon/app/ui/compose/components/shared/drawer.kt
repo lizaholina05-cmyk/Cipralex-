@@ -237,7 +237,7 @@ fun AndroidModalNavigationDrawer(
               stack.active.instance is MainAppComponent.Child.HomeTabsChild,
               { component.navigateToHomeTabs(); toggleDrawer(false) },
               if(isSinglet) Res.string.chats.compose else Res.string.home.compose,
-              if(isSinglet) Icons.Rounded.Chat else Icons.Rounded.Home,
+              if(isSinglet) Icons.Rounded.Groups2 else Icons.Rounded.Home,
               toggleDrawer
             )
           }

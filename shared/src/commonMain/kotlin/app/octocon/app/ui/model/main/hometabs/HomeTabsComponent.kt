@@ -53,7 +53,7 @@ class HomeTabsComponentImpl(
     lifecycle.subscribe(object : Lifecycle.Callbacks {
       private fun navigateToChatsIfNecessary() {
         if(settings.data.value.isSinglet) {
-          navigationWrapper(Config.Friends)
+          navigationWrapper(Config.Chats)
         }
       }
 
@@ -70,7 +70,7 @@ class HomeTabsComponentImpl(
 
   override fun navigateToAlters() = navigationWrapper(Config.Alters)
   override fun navigateToHistory() = navigationWrapper(Config.FrontHistory)
-  override fun navigateToChats() = navigationWrapper(Config.Friends)
+  override fun navigateToChats() = navigationWrapper(Config.Chats)
   override fun navigateToJournal() = navigationWrapper(Config.Journal)
 
   private fun child(config: Config, componentContext: MainComponentContext): HomeTabsComponent.Child {
@@ -88,7 +88,7 @@ class HomeTabsComponentImpl(
           FrontHistoryComponentImpl(componentContext = componentContext)
         )
 
-      Config.Friends ->
+      Config.Chats ->
         HomeTabsComponent.Child.ChatsChild()
 
       Config.Journal ->
