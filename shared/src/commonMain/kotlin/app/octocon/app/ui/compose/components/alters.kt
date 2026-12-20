@@ -474,16 +474,18 @@ private fun SwipeAlterCardWrapper(
       DismissType.NONE -> {}
 
       DismissType.NORMAL -> {
-        if (isFronting) {
-          launchEndFront(alter.id)
-        } else {
+        if (!isFronting) {
+          // First swipe adds a co-fronter; it does not replace the primary alter.
           launchStartFront(alter.id)
+        } else if (!isPrimary) {
+          // Swiping an existing co-fronter promotes it without ending its interval.
+          launchSetPrimaryFront(alter.id)
         }
       }
 
       DismissType.EXTENDED -> {
-        if (isFronting) {
-          launchSetPrimaryFront(if (isPrimary) null else alter.id)
+        if (isFronting && !isPrimary) {
+          launchSetPrimaryFront(alter.id)
         }
       }
     }
@@ -603,15 +605,11 @@ private fun BidirectionalSwipeAlterCardWrapper(
 
     if (willDismiss) {
       if (dragOffset.value < 0) {
-        if (isFronting) {
-          launchEndFront(alter.id)
-        } else {
-          launchStartFront(alter.id)
-        }
-      } else {
-        if (isFronting) {
-          launchSetPrimaryFront(if (isPrimary) null else alter.id)
-        }
+        // Left swipe only adds a missing alter. Removing remains in the context menu.
+        if (!isFronting) launchStartFront(alter.id)
+      } else if (isFronting && !isPrimary) {
+        // Right swipe promotes a co-fronter; other active fronters stay active.
+        launchSetPrimaryFront(alter.id)
       }
     }
   }
