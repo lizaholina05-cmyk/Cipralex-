@@ -6,12 +6,21 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
@@ -19,8 +28,8 @@ import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.utils.PlatformUtilities
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -33,179 +42,358 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var active by remember { mutableStateOf<ChatEntity?>(null) }
   var query by remember { mutableStateOf("") }
   var debouncedQuery by remember { mutableStateOf("") }
-  var createMenu by remember { mutableStateOf(false) }
-  var picker by remember { mutableStateOf(false) }
+  var createDialog by remember { mutableStateOf(false) }
+  var directDialog by remember { mutableStateOf(false) }
   var groupDialog by remember { mutableStateOf(false) }
+  var senderSheet by remember { mutableStateOf(false) }
   var groupName by remember { mutableStateOf("") }
-  var groupQuery by remember { mutableStateOf("") }
-  var members by remember { mutableStateOf(setOf<Int>()) }
-  var sender by remember { mutableIntStateOf(0) }
-  var senderDialog by remember { mutableStateOf(false) }
+  var groupSearch by remember { mutableStateOf("") }
+  var directSearch by remember { mutableStateOf("") }
+  var senderSearch by remember { mutableStateOf("") }
+  var directFirst by remember { mutableIntStateOf(-1) }
+  var directSecond by remember { mutableIntStateOf(-1) }
+  var groupMembers by remember { mutableStateOf(setOf<Int>()) }
+  var senderId by remember { mutableIntStateOf(0) }
   var draft by remember { mutableStateOf("") }
   var reply by remember { mutableStateOf<String?>(null) }
   var editing by remember { mutableStateOf<MessageEntity?>(null) }
   var editDraft by remember { mutableStateOf("") }
-  var messageQuery by remember { mutableStateOf("") }
-  var showMessageSearch by remember { mutableStateOf(false) }
+  var messageSearchVisible by remember { mutableStateOf(false) }
+  var messageSearch by remember { mutableStateOf("") }
+  var debouncedSenderSearch by remember { mutableStateOf("") }
+  var debouncedDirectSearch by remember { mutableStateOf("") }
+  var debouncedGroupSearch by remember { mutableStateOf("") }
+
   LaunchedEffect(Unit) { store.load() }
   LaunchedEffect(query) { delay(180); debouncedQuery = query }
-  LaunchedEffect(alters) { if (sender == 0) sender = alters.firstOrNull()?.id ?: 0 }
+  LaunchedEffect(senderSearch) { delay(180); debouncedSenderSearch = senderSearch }
+  LaunchedEffect(directSearch) { delay(180); debouncedDirectSearch = directSearch }
+  LaunchedEffect(groupSearch) { delay(180); debouncedGroupSearch = groupSearch }
+  LaunchedEffect(alters) {
+    if (senderId == 0) senderId = alters.firstOrNull()?.id ?: 0
+  }
+
+  fun alterName(id: Int): String = alters.firstOrNull { it.id == id }?.name ?: "Альтер #$id"
+  fun chatTitle(chat: ChatEntity): String = when (chat.type) {
+    ChatType.GENERAL -> "Общий чат"
+    ChatType.DIRECT -> chat.participantIds.joinToString(" · ") { alterName(it) }.ifBlank { chat.title }
+    ChatType.GROUP -> chat.title
+  }
 
   if (active == null) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Чаты") }, actions = {
-      TextButton(onClick = { createMenu = true }) { Text("＋") }
-    }) }) { pad ->
-      Column(Modifier.fillMaxSize().padding(pad)) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(12.dp),
-          placeholder = { Text("Поиск чатов") }, singleLine = true)
-        val rows = chats.filter { it.title.contains(debouncedQuery, true) ||
-          messages.lastOrNull { m -> m.chatId == it.id }?.text?.contains(query, true) == true
+    Scaffold(topBar = {
+      TopAppBar(title = { Text("Чаты") }, actions = {
+        IconButton(onClick = { createDialog = true }) { Icon(Icons.Rounded.Add, "Создать чат") }
+      })
+    }) { padding ->
+      Column(Modifier.fillMaxSize().padding(padding)) {
+        OutlinedTextField(
+          value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+          placeholder = { Text("Поиск чатов") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true
+        )
+        val visibleChats = chats.filter { chat ->
+          chatTitle(chat).contains(debouncedQuery, true) ||
+            messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
         }.sortedWith(compareByDescending<ChatEntity> { it.type == ChatType.GENERAL || it.isPinned }
           .thenByDescending { it.lastMessageAt })
-        if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          Text("Чатов пока нет", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LazyColumn {
-          items(rows, key = { it.id }) { chat ->
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+          items(visibleChats, key = { it.id }) { chat ->
             val last = messages.lastOrNull { it.chatId == chat.id }
             val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
-            Row(Modifier.fillMaxWidth().clickable {
-              active = chat
-              scope.launch { store.markOpened(chat.id) }
-            }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-              Avatar(chat.title, Modifier.size(52.dp)); Spacer(Modifier.width(12.dp))
-              Column(Modifier.weight(1f)) {
-                Text(chat.title, fontWeight = FontWeight.SemiBold)
-                Text(last?.let { "${it.senderName}: ${it.text}" } ?: "Нет сообщений",
-                  maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-              Column(horizontalAlignment = Alignment.End) {
-                Text(last?.let { clock(it.createdAt) }.orEmpty(), style = MaterialTheme.typography.labelSmall)
-                if (unread > 0) Badge { Text(unread.toString()) }
+            Surface(
+              modifier = Modifier.fillMaxWidth().clickable {
+                active = chat
+                senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+                scope.launch { store.markOpened(chat.id) }
+              },
+              color = MaterialTheme.colorScheme.surface
+            ) {
+              Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChatAvatar(chatTitle(chat), Modifier.size(54.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (chat.type == ChatType.GENERAL || chat.isPinned) {
+                      Spacer(Modifier.width(5.dp))
+                      Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                  }
+                  Text(last?.let { "${it.senderName}: ${it.text}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                  if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  if (unread > 0) Badge { Text(unread.toString()) }
+                }
               }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
           }
         }
       }
     }
   } else {
     val chat = active!!
-    val rows = messages.filter { it.chatId == chat.id &&
-      (messageQuery.isBlank() || it.text.contains(messageQuery, true)) }
+    val allowedSenderIds = if (chat.type == ChatType.DIRECT && chat.participantIds.isNotEmpty()) chat.participantIds else alters.map { it.id }
+    val sender = alters.firstOrNull { it.id == senderId }
+    val visibleMessages = messages.filter { it.chatId == chat.id &&
+      (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
     Scaffold(
-      topBar = { TopAppBar(
-        title = { Row(verticalAlignment = Alignment.CenterVertically) {
-          Avatar(chat.title, Modifier.size(36.dp)); Spacer(Modifier.width(8.dp)); Text(chat.title)
-        } },
-        navigationIcon = { TextButton(onClick = { active = null; messageQuery = "" }) { Text("‹") } },
-        actions = { TextButton(onClick = { showMessageSearch = !showMessageSearch; messageQuery = "" }) { Text("⌕") } }
-      ) },
-      bottomBar = {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp)) {
-          if (reply != null) TextButton(onClick = { reply = null }) { Text("Ответ выбран · отменить") }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { senderDialog = true }) {
-              Text(alters.firstOrNull { it.id == sender }?.name ?: "Отправитель")
+      topBar = {
+        TopAppBar(
+          title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            ChatAvatar(chatTitle(chat), Modifier.size(38.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+              Text(chatTitle(chat), maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(when (chat.type) {
+                ChatType.GENERAL -> "Общий чат · локально"
+                ChatType.DIRECT -> "Личный чат"
+                ChatType.GROUP -> "${chat.participantIds.size} участников"
+              }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение") })
-            TextButton(onClick = {
-              val a = alters.firstOrNull { it.id == sender }
-              if (draft.isNotBlank() && a != null) scope.launch {
-                store.send(chat.id, a.id, a.name ?: "Альтер", draft, reply)
-                draft = ""; reply = null
-              } else senderDialog = true
-            }) { Text("➤") }
+          } },
+          navigationIcon = { IconButton(onClick = { active = null; messageSearch = ""; messageSearchVisible = false }) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад")
+          } },
+          actions = { IconButton(onClick = { messageSearchVisible = !messageSearchVisible; messageSearch = "" }) {
+            Icon(Icons.Rounded.Search, "Поиск сообщений")
+          } }
+        )
+      },
+      bottomBar = {
+        Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
+          Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (reply != null) {
+              val replied = messages.firstOrNull { it.id == reply }
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Ответ: ${replied?.senderName ?: "сообщение"}", modifier = Modifier.weight(1f),
+                  color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = { reply = null }) { Text("Отмена") }
+              }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+              FilledTonalButton(
+                onClick = { senderSheet = true },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(24.dp)
+              ) {
+                ChatAvatar(sender?.name ?: "?", Modifier.size(25.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Пишет: ${sender?.name ?: "вы"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(" ▾")
+              }
+              Spacer(Modifier.width(8.dp))
+              OutlinedTextField(
+                value = draft, onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Сообщение") },
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4
+              )
+              Spacer(Modifier.width(6.dp))
+              FilledIconButton(
+                onClick = {
+                  val current = sender
+                  if (draft.isNotBlank() && current != null) scope.launch {
+                    store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                    draft = ""; reply = null
+                  } else if (current == null) senderSheet = true
+                },
+                enabled = draft.isNotBlank() && sender != null,
+                modifier = Modifier.size(48.dp)
+              ) { Icon(Icons.AutoMirrored.Rounded.Send, "Отправить") }
+            }
           }
         }
       }
-    ) { pad ->
-      Column(Modifier.fillMaxSize().padding(pad)) {
-        if (showMessageSearch) OutlinedTextField(messageQuery, { messageQuery = it },
-          Modifier.fillMaxWidth().padding(8.dp), placeholder = { Text("Поиск сообщений") })
-        if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          Text("Пока нет сообщений. Начните разговор.")
-        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(rows, key = { it.id }) { m ->
-            Column(Modifier.fillMaxWidth().combinedClickable(
-              onClick = { reply = m.id },
-              onLongClick = { if (m.senderAlterId == sender) { editing = m; editDraft = m.text } else reply = m.id }
-            ), horizontalAlignment = if (m.senderAlterId == sender) Alignment.End else Alignment.Start) {
-              Text(m.senderName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-              Surface(shape = RoundedCornerShape(16.dp),
-                color = if (m.senderAlterId == sender) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.widthIn(max = 300.dp).padding(12.dp)) {
-                  if (m.replyToId != null) Text("↳ Ответ", style = MaterialTheme.typography.labelSmall)
-                  Text(m.text)
-                  Text(clock(m.createdAt) + if (m.editedAt != null) " · изменено" else "",
-                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.End))
+    ) { padding ->
+      Column(Modifier.fillMaxSize().padding(padding)) {
+        if (messageSearchVisible) OutlinedTextField(messageSearch, { messageSearch = it },
+          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), placeholder = { Text("Поиск сообщений") }, singleLine = true)
+        if (visibleMessages.isEmpty()) {
+          Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Пока нет сообщений. Напишите первым.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        } else LazyColumn(
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+          items(visibleMessages, key = { it.id }) { message ->
+            val own = message.senderAlterId == senderId
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
+              verticalAlignment = Alignment.Bottom) {
+              if (!own) ChatAvatar(message.senderName, Modifier.size(30.dp))
+              Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 5.dp).combinedClickable(
+                onClick = { reply = message.id },
+                onLongClick = { editing = message; editDraft = message.text }
+              )) {
+                Text(message.senderName, style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                Surface(
+                  shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp,
+                    bottomStart = if (own) 18.dp else 5.dp, bottomEnd = if (own) 5.dp else 18.dp),
+                  color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                  Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                    message.replyToId?.let { id ->
+                      val parent = messages.firstOrNull { it.id == id }
+                      Text("↳ ${parent?.senderName ?: "Ответ"}: ${parent?.text.orEmpty()}",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                      Spacer(Modifier.height(4.dp))
+                    }
+                    Text(message.text, style = MaterialTheme.typography.bodyLarge)
+                    Text(clock(message.createdAt) + if (message.editedAt != null) " · изменено" else "",
+                      style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.align(Alignment.End).padding(top = 3.dp))
+                  }
                 }
               }
+              if (own) ChatAvatar(message.senderName, Modifier.size(30.dp))
             }
           }
         }
       }
     }
-  }
-
-  if (createMenu) AlertDialog(onDismissRequest = { createMenu = false },
-    title = { Text("Создать чат") },
-    text = { Column {
-      TextButton(onClick = { createMenu = false; picker = true }) { Text("Новый личный чат") }
-      TextButton(onClick = { createMenu = false; groupDialog = true }) { Text("Новая группа") }
-    } }, confirmButton = { TextButton(onClick = { createMenu = false }) { Text("Закрыть") } })
-
-  if (picker) {
-    var search by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { picker = false }, title = { Text("Выберите альтера") },
-      text = { Column(Modifier.heightIn(max = 460.dp)) {
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Поиск") })
-        LazyColumn { items(alters.filter { (it.name ?: "").contains(search, true) ||
-          (it.pronouns ?: "").contains(search, true) }, key = { it.id }) { a ->
-          TextButton(onClick = { scope.launch { active = store.createDirect(a.id, a.name ?: "Альтер", sender.takeIf { it != a.id } ?: alters.firstOrNull { it.id != a.id }?.id); store.markOpened(active!!.id) }; picker = false }) {
-            Text("${a.name ?: "Без имени"} · ${a.pronouns ?: ""}")
+    if (senderSheet) {
+      ModalBottomSheet(onDismissRequest = { senderSheet = false }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 620.dp)) {
+          Text("Кто пишет?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
+          OutlinedTextField(senderSearch, { senderSearch = it }, Modifier.fillMaxWidth(),
+            placeholder = { Text("Поиск по имени и местоимениям") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+          LazyColumn(Modifier.weight(1f, fill = false).padding(top = 8.dp)) {
+            items(alters.filter { it.id in allowedSenderIds && ((it.name ?: "").contains(debouncedSenderSearch, true) ||
+              (it.pronouns ?: "").contains(debouncedSenderSearch, true)) }, key = { it.id }) { alter ->
+              ListItem(
+                headlineContent = { Text(alter.name ?: "Без имени") },
+                supportingContent = { Text(alter.pronouns.orEmpty()) },
+                leadingContent = { ChatAvatar(alter.name ?: "?", Modifier.size(42.dp)) },
+                modifier = Modifier.fillMaxWidth().clickable { senderId = alter.id; senderSheet = false; senderSearch = "" }
+              )
+            }
           }
-        } }
-      } }, confirmButton = { TextButton(onClick = { picker = false }) { Text("Отмена") } })
-  }
-
-  if (groupDialog) AlertDialog(onDismissRequest = { groupDialog = false },
-    title = { Text("Новая группа") },
-    text = { Column(Modifier.heightIn(max = 480.dp)) {
-      OutlinedTextField(groupName, { groupName = it }, Modifier.fillMaxWidth(), label = { Text("Название") })
-      OutlinedTextField(groupQuery, { groupQuery = it }, Modifier.fillMaxWidth(), label = { Text("Поиск альтеров") })
-      LazyColumn { items(alters.filter { (it.name ?: "").contains(groupQuery, true) }, key = { it.id }) { a ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Checkbox(a.id in members, { members = if (it) members + a.id else members - a.id })
-          Text(a.name ?: "Без имени")
-        }
-      } }
-    } }, confirmButton = { TextButton(onClick = {
-      scope.launch { store.createGroup(groupName, members.toList()) }
-      groupDialog = false; groupName = ""; members = emptySet()
-    }) { Text("Создать") } }, dismissButton = { TextButton(onClick = { groupDialog = false }) { Text("Отмена") } })
-
-  if (senderDialog) AlertDialog(onDismissRequest = { senderDialog = false },
-    title = { Text("Кто отправляет?") },
-    text = { LazyColumn(Modifier.heightIn(max = 460.dp)) {
-      items(alters, key = { it.id }) { a ->
-        TextButton(onClick = { sender = a.id; senderDialog = false }) {
-          Text("${a.name ?: "Без имени"} · ${a.pronouns ?: ""}")
+          Spacer(Modifier.height(20.dp))
         }
       }
-    } }, confirmButton = { TextButton(onClick = { senderDialog = false }) { Text("Закрыть") } })
+    }
+  }
 
-  editing?.let { m -> AlertDialog(onDismissRequest = { editing = null }, title = { Text("Изменить сообщение") },
-    text = { OutlinedTextField(editDraft, { editDraft = it }) },
-    confirmButton = { TextButton(onClick = { scope.launch { store.edit(m.id, editDraft) }; editing = null }) { Text("Сохранить") } },
-    dismissButton = { TextButton(onClick = { editing = null }) { Text("Отмена") } }) }
+  if (createDialog) AlertDialog(
+    onDismissRequest = { createDialog = false },
+    title = { Text("Создать чат") },
+    text = { Column {
+      TextButton(onClick = { createDialog = false; directDialog = true; directFirst = -1; directSecond = -1; directSearch = "" }) { Text("Личный чат · два участника") }
+      TextButton(onClick = { createDialog = false; groupDialog = true; groupSearch = "" }) { Text("Новая группа") }
+    } },
+    confirmButton = { TextButton(onClick = { createDialog = false }) { Text("Закрыть") } }
+  )
+
+  if (directDialog) {
+    val filtered = alters.filter { (it.name ?: "").contains(debouncedDirectSearch, true) ||
+      (it.pronouns ?: "").contains(debouncedDirectSearch, true) }
+    AlertDialog(
+      onDismissRequest = { directDialog = false },
+      title = { Text(if (directFirst < 0) "Выберите участника A" else "Выберите участника B") },
+      text = { Column(Modifier.heightIn(max = 520.dp)) {
+        Text("Участник A: ${if (directFirst < 0) "не выбран" else alterName(directFirst)}")
+        Text("Участник B: ${if (directSecond < 0) "не выбран" else alterName(directSecond)}")
+        OutlinedTextField(directSearch, { directSearch = it }, Modifier.fillMaxWidth(),
+          placeholder = { Text("Поиск по имени и местоимениям") }, singleLine = true)
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+          items(filtered, key = { it.id }) { alter ->
+            val alreadyChosen = alter.id == directFirst || alter.id == directSecond
+            ListItem(
+              headlineContent = { Text(alter.name ?: "Без имени") },
+              supportingContent = { Text(alter.pronouns.orEmpty()) },
+              leadingContent = { ChatAvatar(alter.name ?: "?", Modifier.size(38.dp)) },
+              trailingContent = { if (alreadyChosen) Text("✓", color = MaterialTheme.colorScheme.primary) },
+              modifier = Modifier.fillMaxWidth().clickable {
+                if (directFirst < 0) directFirst = alter.id
+                else if (alter.id != directFirst) directSecond = alter.id
+              }
+            )
+          }
+        }
+      } },
+      confirmButton = {
+        TextButton(enabled = directFirst >= 0 && directSecond >= 0, onClick = {
+          scope.launch {
+            val chat = store.createDirect(directFirst, alterName(directFirst), directSecond)
+            active = chat
+            senderId = directFirst
+            store.markOpened(chat.id)
+          }
+          directDialog = false
+        }) { Text("Создать / открыть") }
+      },
+      dismissButton = { TextButton(onClick = {
+        if (directFirst >= 0 && directSecond < 0) directFirst = -1 else directDialog = false
+      }) { Text(if (directFirst >= 0 && directSecond < 0) "Назад" else "Отмена") } }
+    )
+  }
+
+  if (groupDialog) {
+    val filtered = alters.filter { (it.name ?: "").contains(debouncedGroupSearch, true) ||
+      (it.pronouns ?: "").contains(debouncedGroupSearch, true) }
+    AlertDialog(
+      onDismissRequest = { groupDialog = false },
+      title = { Text("Новая группа") },
+      text = { Column(Modifier.heightIn(max = 560.dp)) {
+        OutlinedTextField(groupName, { groupName = it }, Modifier.fillMaxWidth(), label = { Text("Название группы") }, singleLine = true)
+        OutlinedTextField(groupSearch, { groupSearch = it }, Modifier.fillMaxWidth(),
+          placeholder = { Text("Поиск участников") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+        Text("Выбрано: ${groupMembers.size}", style = MaterialTheme.typography.labelMedium)
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+          items(filtered, key = { it.id }) { alter ->
+            ListItem(
+              headlineContent = { Text(alter.name ?: "Без имени") },
+              supportingContent = { Text(alter.pronouns.orEmpty()) },
+              leadingContent = { ChatAvatar(alter.name ?: "?", Modifier.size(38.dp)) },
+              trailingContent = { Checkbox(alter.id in groupMembers, { checked ->
+                groupMembers = if (checked) groupMembers + alter.id else groupMembers - alter.id
+              }) }
+            )
+          }
+        }
+      } },
+      confirmButton = { TextButton(enabled = groupMembers.isNotEmpty(), onClick = {
+        scope.launch {
+          val chat = store.createGroup(groupName, groupMembers.toList())
+          active = chat
+          senderId = groupMembers.first()
+          store.markOpened(chat.id)
+        }
+        groupDialog = false; groupName = ""; groupMembers = emptySet()
+      }) { Text("Создать") } },
+      dismissButton = { TextButton(onClick = { groupDialog = false }) { Text("Отмена") } }
+    )
+  }
+
+  editing?.let { message ->
+    AlertDialog(
+      onDismissRequest = { editing = null },
+      title = { Text("Изменить сообщение") },
+      text = { OutlinedTextField(editDraft, { editDraft = it }, modifier = Modifier.fillMaxWidth()) },
+      confirmButton = { TextButton(enabled = editDraft.isNotBlank(), onClick = {
+        scope.launch { store.edit(message.id, editDraft) }
+        editing = null
+      }) { Text("Сохранить") } },
+      dismissButton = { TextButton(onClick = { editing = null }) { Text("Отмена") } }
+    )
+  }
 }
 
 @Composable
-private fun Avatar(title: String, modifier: Modifier = Modifier) {
-  Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-    Box(contentAlignment = Alignment.Center) { Text(title.firstOrNull()?.uppercase() ?: "Ч") }
+private fun ChatAvatar(title: String, modifier: Modifier = Modifier) {
+  Surface(modifier.clip(RoundedCornerShape(17.dp)), color = MaterialTheme.colorScheme.secondaryContainer) {
+    Box(contentAlignment = Alignment.Center) {
+      Text(title.firstOrNull()?.uppercase() ?: "Ч", style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
   }
 }
 
