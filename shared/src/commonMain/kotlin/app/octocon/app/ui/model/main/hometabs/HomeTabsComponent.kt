@@ -2,6 +2,8 @@ package app.octocon.app.ui.model.main.hometabs
 
 import app.octocon.app.ui.model.MainComponentContext
 import app.octocon.app.ui.model.interfaces.SettingsInterface
+import app.octocon.app.ui.model.interfaces.ApiInterface
+import app.octocon.app.utils.PlatformUtilities
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
@@ -25,7 +27,7 @@ interface HomeTabsComponent {
   sealed interface Child {
     class AltersChild(val component: AltersComponent) : Child
     class FrontHistoryChild(val component: FrontHistoryComponent) : Child
-    class ChatsChild : Child
+    class ChatsChild(val api: ApiInterface, val platformUtilities: PlatformUtilities) : Child
     class JournalChild(val component: JournalComponent) : Child
   }
 }
@@ -89,7 +91,7 @@ class HomeTabsComponentImpl(
         )
 
       Config.Chats ->
-        HomeTabsComponent.Child.ChatsChild()
+        HomeTabsComponent.Child.ChatsChild(api, platformUtilities)
 
       Config.Journal ->
         HomeTabsComponent.Child.JournalChild(
