@@ -59,10 +59,54 @@ class LocalChatStore(private val platform: PlatformUtilities) {
         val uri = chat.avatarUri
         if (uri != null && !usedAvatarUris.add(uri)) chat.copy(avatarUri = null) else chat
       }
-      val normalizedChats = isolatedChats
+      val normalizedChats = sortChats(isolatedChats)
       _chats.value = normalizedChats
       _messages.value = messages
       if (normalizedChats != chats) persistLocked()
+    }
+  }
+
+  private fun sortChats(items: List<ChatEntity>): List<ChatEntity> = items.sortedWith(
+    compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
+      .thenByDescending { it.lastMessageAt }
+  )
+
+  suspend fun setUserPinned(chatId: String, pinned: Boolean) = mutex.withLock {
+    val updated = _chats.value.map { chat ->
+      if (chat.id == chatId && chat.type != ChatType.GENERAL) chat.copy(userPinned = pinned) else chat
+    }
+    _chats.value = sortChats(updated)
+    persistLocked()
+  }
+
+  suspend fun renameChat(chatId: String, title: String) = mutex.withLock {
+    val safeTitle = title.trim()
+    require(safeTitle.isNotEmpty()) { "Название чата не может быть пустым." }
+    _chats.value = _chats.value.map { if (it.id == chatId) it.copy(title = safeTitle) else it }
+    persistLocked()
+  }
+
+  suspend fun updateGroupParticipants(chatId: String, participantIds: List<Int>) = mutex.withLock {
+    val chat = _chats.value.firstOrNull { it.id == chatId } ?: error("Чат не найден.")
+    require(chat.type == ChatType.GROUP) { "Участников можно менять только в группе." }
+    val unique = participantIds.distinct()
+    require(unique.size >= 2) { "В группе должно быть минимум два участника." }
+    _chats.value = _chats.value.map { if (it.id == chatId) it.copy(participantIds = unique) else it }
+    persistLocked()
+  }
+
+  suspend fun deleteChat(chatId: String, clearOnly: Boolean = false) = mutex.withLock {
+    val chat = _chats.value.firstOrNull { it.id == chatId } ?: return@withLock
+    if (chat.type == ChatType.GENERAL && !clearOnly) error("Общий чат нельзя удалить.")
+    val removedMessages = _messages.value.filter { it.chatId == chatId }
+    val mediaUris = removedMessages.mapNotNull { it.mediaUri }.distinct()
+    _messages.value = _messages.value.filterNot { it.chatId == chatId }
+    if (!clearOnly) _chats.value = _chats.value.filterNot { it.id == chatId }
+    else _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = it.createdAt, lastOpenedAt = 0L, lastMessagePreview = "", lastMessageSenderName = "") else it }
+    persistLocked()
+    withContext(Dispatchers.IO) {
+      mediaUris.forEach { runCatching { platform.deleteLocalChatMedia(it) } }
+      if (!clearOnly) runCatching { platform.deleteLocalChatAvatar(chatId) }
     }
   }
 
