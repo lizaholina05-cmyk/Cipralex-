@@ -7,10 +7,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import app.octocon.app.ui.compose.LocalChildPanelsMode
 import app.octocon.app.ui.compose.components.shared.BackNavigationButton
 import app.octocon.app.ui.compose.components.shared.OctoScaffold
@@ -59,6 +65,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
   var selectedImageUris by remember { mutableStateOf(DebugImageSourceCache.uris) }
   var folderMessage by remember { mutableStateOf(DebugImageSourceCache.message ?: "Папка не выбрана.") }
   var selectedChatId by remember { mutableStateOf("general") }
+  var chatMenuExpanded by remember { mutableStateOf(false) }
   var includeGeneralChat by remember { mutableStateOf(false) }
   var mediaCount by remember { mutableStateOf(50) }
   var mediaWithCaption by remember { mutableStateOf(true) }
@@ -70,6 +77,13 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
   LaunchedEffect(store) { store.load() }
   val senders = alters.ensureData.map { it.id to (it.name ?: "Альтер ${it.id}") }
   val actualSenders = senders.ifEmpty { listOf(0 to "Тест") }
+  val selectedMediaChat = chats.firstOrNull { it.id == selectedChatId }
+  LaunchedEffect(chats) {
+    if (chats.none { it.id == selectedChatId }) {
+      selectedChatId = chats.firstOrNull { it.type == app.octocon.app.api.model.ChatType.GENERAL }?.id
+        ?: chats.firstOrNull()?.id.orEmpty()
+    }
+  }
 
   fun runConfirmed(action: String) {
     confirmAction = null
@@ -136,10 +150,27 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           "chatmedia" -> {
             check(selectedImageUris.isNotEmpty()) { "Сначала выбери папку с изображениями." }
             val chat = store.chats.value.firstOrNull { it.id == selectedChatId }
-              ?: store.chats.value.firstOrNull { it.type == app.octocon.app.api.model.ChatType.GENERAL }
-              ?: error("Чат не найден.")
-            val eligible = actualSenders.filter { chat.type == app.octocon.app.api.model.ChatType.GENERAL || it.first in chat.participantIds }
-            check(eligible.isNotEmpty()) { "В выбранном чате нет доступных отправителей." }
+              ?: error("Выбранный чат больше не существует. Выбери чат из списка заново.")
+            val eligible = when (chat.type) {
+              app.octocon.app.api.model.ChatType.GENERAL -> senders
+              app.octocon.app.api.model.ChatType.GROUP,
+              app.octocon.app.api.model.ChatType.DIRECT -> {
+                check(chat.participantIds.isNotEmpty()) {
+                  if (chat.type == app.octocon.app.api.model.ChatType.GROUP) "В группе нет участников." else "В личном чате нет участников."
+                }
+                val matching = chat.participantIds.distinct().mapNotNull { id ->
+                  senders.firstOrNull { it.first == id }
+                }
+                check(matching.isNotEmpty()) {
+                  "Не найден локальный альтер-отправитель среди участников выбранного чата."
+                }
+                matching
+              }
+            }
+            check(eligible.isNotEmpty()) {
+              if (chat.type == app.octocon.app.api.model.ChatType.GENERAL) "Нет локальных альтеров для отправки."
+              else "Не найден локальный альтер-отправитель среди участников выбранного чата."
+            }
             val sender = eligible.first()
             val media = mutableListOf<app.octocon.app.utils.LocalChatMedia>()
             var mediaFailures = 0
@@ -153,19 +184,30 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
                     val item = component.platformUtilities.storeDebugChatMedia(uri)
                     if (item != null) media += item else mediaFailures++
                   } catch (cancel: CancellationException) { throw cancel }
-                  catch (_: Throwable) { mediaFailures++ }
+                  catch (error: Throwable) {
+                    mediaFailures++
+                    component.platformUtilities.writeLocalData(
+                      "crash_log.txt",
+                      component.platformUtilities.readCrashLog().orEmpty() +
+                        "\\n[Наполнение чата медиа] ${chat.title}: ${error.message ?: error::class.simpleName}"
+                    )
+                  }
                   withContext(Dispatchers.Main) { progress = index + 1 }
                 }
               }
-              if (media.isNotEmpty()) {
-                store.sendMedia(
-                  chat.id, sender.first, sender.second,
-                  if (mediaWithCaption) "Тестовое вложение из локальной папки" else "",
-                  media = media
-                )
-              }
+              check(media.isNotEmpty()) { "Не удалось подготовить ни одного изображения. Проверь файлы и разрешение к папке." }
+              store.sendMedia(
+                chat.id, sender.first, sender.second,
+                if (mediaWithCaption) "Тестовое вложение из локальной папки" else "",
+                media = media
+              )
             }
-            problems = listOf("Создано сообщений: " + media.size + "; ошибок: " + mediaFailures)
+            problems = listOf(
+              "Чат назначения: ${chat.title} (${chat.id})",
+              "Добавлено сообщений с вложениями: ${media.size}",
+              "Ошибок чтения файлов: ${mediaFailures}",
+              "Отправитель: ${sender.second}"
+            )
           }
           "restorechat" -> {
             val json = component.platformUtilities.readLocalData("avatars_backup/chat_avatar_urls.json")
@@ -231,8 +273,18 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           appendLine("Размер chat_messages.json: $jsonSize символов")
           append(detail)
         }
+      } catch (cancel: CancellationException) {
+        report = "Операция отменена."
+        throw cancel
       } catch (error: Throwable) {
-        report = "Ошибка теста: ${error.message ?: error::class.simpleName}"
+        val detail = error.message ?: error::class.simpleName ?: "неизвестная ошибка"
+        report = "Ошибка теста: $detail"
+        runCatching {
+          component.platformUtilities.writeLocalData(
+            "crash_log.txt",
+            component.platformUtilities.readCrashLog().orEmpty() + "\\n[Стресс-тесты локального чата] " + detail
+          )
+        }
       } finally {
         running = false
         operationJob = null
@@ -280,11 +332,62 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
             }
             Button(onClick = { confirmAction = "chatavatars" }, enabled = !running && selectedImageUris.isNotEmpty() && chats.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Назначить аватарки чатам из папки") }
             Button(onClick = { confirmAction = "restorechat" }, enabled = !running && component.platformUtilities.debugChatAvatarBackupExists(), modifier = Modifier.fillMaxWidth()) { Text("Восстановить прежние аватарки чатов") }
-            Text("Чат для медиа: " + (chats.firstOrNull { it.id == selectedChatId }?.title ?: "Общий чат"))
-            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              chats.take(4).forEach { chat ->
-                TextButton(onClick = { selectedChatId = chat.id }) {
-                  Text(if (selectedChatId == chat.id) "• " + chat.title.take(12) else chat.title.take(12))
+            Text("Чат для медиа")
+            Box(modifier = Modifier.fillMaxWidth()) {
+              Button(
+                onClick = { chatMenuExpanded = true },
+                enabled = !running && chats.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                  Text(
+                    when (selectedMediaChat?.type) {
+                      app.octocon.app.api.model.ChatType.GENERAL -> "🌐"
+                      app.octocon.app.api.model.ChatType.DIRECT -> "👤"
+                      app.octocon.app.api.model.ChatType.GROUP -> "👥"
+                      null -> "💬"
+                    }
+                  )
+                  Spacer(Modifier.height(0.dp).widthIn(min = 8.dp))
+                  Text(
+                    selectedMediaChat?.title ?: "Выбрать чат",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                  )
+                }
+              }
+              DropdownMenu(
+                expanded = chatMenuExpanded,
+                onDismissRequest = { chatMenuExpanded = false },
+                modifier = Modifier.widthIn(min = 120.dp, max = 320.dp)
+              ) {
+                chats.forEach { chat ->
+                  DropdownMenuItem(
+                    text = {
+                      Text(
+                        chat.title.ifBlank { "Без названия" },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(min = 120.dp, max = 280.dp)
+                      )
+                    },
+                    leadingIcon = {
+                      Text(
+                        when (chat.type) {
+                          app.octocon.app.api.model.ChatType.GENERAL -> "🌐"
+                          app.octocon.app.api.model.ChatType.DIRECT -> "👤"
+                          app.octocon.app.api.model.ChatType.GROUP -> "👥"
+                        }
+                      )
+                    },
+                    onClick = {
+                      selectedChatId = chat.id
+                      chatMenuExpanded = false
+                    }
+                  )
                 }
               }
             }
