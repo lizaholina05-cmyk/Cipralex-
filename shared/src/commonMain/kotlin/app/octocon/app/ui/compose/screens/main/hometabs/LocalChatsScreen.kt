@@ -200,36 +200,68 @@ fun LocalChatsScreen(
           items(visibleChats, key = { it.id }) { chat ->
             val last = messages.lastOrNull { it.chatId == chat.id }
             val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
-            Surface(
-              modifier = Modifier.fillMaxWidth().combinedClickable(
-                onClick = {
-                  active = chat
-                  onChatOpenChanged(true)
-                  senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
-                  scope.launch { store.markOpened(chat.id) }
-                },
-                onLongClick = { actionChat = chat }
-              ),
-              color = MaterialTheme.colorScheme.surface
-            ) {
-              Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
-                      Spacer(Modifier.width(5.dp))
-                      Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            val dismissState = rememberSwipeToDismissBoxState(
+              confirmValueChange = { target ->
+                if (target == SwipeToDismissBoxValue.EndToStart && chat.type != ChatType.GENERAL) {
+                  scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
+                }
+                false
+              }
+            )
+            SwipeToDismissBox(
+              state = dismissState,
+              enableDismissFromStartToEnd = false,
+              enableDismissFromEndToStart = chat.type != ChatType.GENERAL,
+              backgroundContent = {
+                Row(
+                  Modifier.fillMaxSize()
+                    .background(if (chat.userPinned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 22.dp),
+                  horizontalArrangement = Arrangement.End,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Icon(Icons.Rounded.PushPin, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                  Spacer(Modifier.width(8.dp))
+                  Text(if (chat.userPinned) "Открепить" else "Закрепить", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+              },
+              content = {
+                Surface(
+                  modifier = Modifier.fillMaxWidth().combinedClickable(
+                    onClick = {
+                      active = chat
+                      onChatOpenChanged(true)
+                      senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+                      scope.launch { store.markOpened(chat.id) }
+                    },
+                    onLongClick = { actionChat = chat }
+                  ),
+                  color = MaterialTheme.colorScheme.surface
+                ) {
+                  Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
+                          Spacer(Modifier.width(5.dp))
+                          Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                        if (chat.userPinned) {
+                          Spacer(Modifier.width(4.dp))
+                          Text("Закреплён", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                      }
+                      Text(last?.let { "\${it.senderName}: \${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                      if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                      if (unread > 0) Badge { Text(unread.toString()) }
                     }
                   }
-                  Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium)
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                  if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  if (unread > 0) Badge { Text(unread.toString()) }
                 }
               }
             }
