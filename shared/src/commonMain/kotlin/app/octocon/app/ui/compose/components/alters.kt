@@ -1432,11 +1432,14 @@ fun LazyAlterList(
 
   var firstItemNotVisible by state(false)
   val fuse = remember { Fuse() }
+  val frontingByAlterId = remember(frontingData) { frontingData.toMap() }
+  val allAltersById = remember(allAlters) { allAlters.associateBy { it.id } }
   var isSearching by state(false)
   var searchQuery by state("")
   var searchResults by state(sortedAlters.filter { it.id !in excludeList })
 
-  LaunchedEffect(searchQuery, sortedAlters) {
+  LaunchedEffect(searchQuery, sortedAlters, excludeList) {
+    delay(180)
     var setSearchingJob: Job? = null
     val result = if (searchQuery.isBlank()) {
       sortedAlters.filter { it.id !in excludeList }
@@ -1542,7 +1545,7 @@ fun LazyAlterList(
           }
         }
         if (!tagsCollapsed || isNested) {
-          items(tags, key = { it.id }) {
+          items(tags, key = { it.id }, contentType = { "tag" }) {
             TagCard(
               tag = it,
               iconPainter = folderPainter,
@@ -1610,13 +1613,12 @@ fun LazyAlterList(
         item {
           AlterCarousel(
             carouselState = carouselState,
-            alters = remember(
-              allAlters,
-              pinnedAlters
-            ) { pinnedAlters.mapNotNull { id -> allAlters.find { it.id == id } } },
+            alters = remember(allAltersById, pinnedAlters) {
+              pinnedAlters.mapNotNull { id -> allAltersById[id] }
+            },
             onClick = launchViewAlter,
             onDoubleClick = { id ->
-              if (id in frontingData.map { it.first }) {
+              if (id in frontingByAlterId) {
                 launchEndFront(id)
               } else {
                 launchStartFront(id)
@@ -1634,14 +1636,14 @@ fun LazyAlterList(
         }
       }
 
-      items(searchResults.size, key = { searchResults[it].id }) { index ->
+      items(searchResults.size, key = { searchResults[it].id }, contentType = { "alter" }) { index ->
         val alter = searchResults[index]
         AlterCard(
           imageContext = imageContext,
           placeholderPainter = placeholderPainter,
           alter = alter,
-          isFronting = alter.id in frontingData.map { it.first },
-          frontComment = frontingData.find { it.first == alter.id }?.second,
+          isFronting = frontingByAlterId.containsKey(alter.id),
+          frontComment = frontingByAlterId[alter.id],
           isPrimary = primaryFront == alter.id,
           onClick = { launchViewAlter(alter.id) },
           onLongClick = {
