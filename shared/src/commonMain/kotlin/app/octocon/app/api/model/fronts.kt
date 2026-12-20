@@ -1,12 +1,9 @@
 package app.octocon.app.api.model
 
-import androidx.compose.runtime.Immutable
-
 import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-@Immutable
 @Serializable
 data class MyFrontItem(
   val alter: BareAlter,
@@ -14,7 +11,6 @@ data class MyFrontItem(
   val primary: Boolean
 )
 
-@Immutable
 @Serializable
 data class MyFront(
   val id: String,
@@ -29,7 +25,6 @@ data class MyFront(
   val userID: String,
 )
 
-@Immutable
 @Serializable
 data class BareFront(
   @SerialName("alter_id")
