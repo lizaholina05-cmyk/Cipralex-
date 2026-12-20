@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
@@ -230,6 +231,7 @@ internal class ApiInterfaceImpl(
 
   private val localWriteMutex = Mutex()
   private var localFrontSequence = 0L
+  private var localAltersPersistJob: Job? = null
 
   private val _initComplete = MutableStateFlow(false)
   override val initComplete: StateFlow<Boolean> = _initComplete
@@ -1538,9 +1540,12 @@ internal class ApiInterfaceImpl(
   }
 
   private fun persistLocalAlters() {
-    val snapshot = (_alters.value as? APIState.Success)?.data ?: return
-    coroutineScope.launch(Dispatchers.IO) {
+    // Coalesce bursts of edits (e.g. rapid field changes) into one background JSON write.
+    localAltersPersistJob?.cancel()
+    localAltersPersistJob = coroutineScope.launch(Dispatchers.IO) {
+      delay(250)
       localWriteMutex.withLock {
+        val snapshot = (_alters.value as? APIState.Success)?.data ?: return@withLock
         runCatching {
           platformUtilities.writeLocalData(
             "octocon-local-alters.json",
