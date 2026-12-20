@@ -169,7 +169,7 @@ fun JournalEntryListScreen(
       )
     },
     floatingActionButton = {
-      if (!ready || settings.encryptedEncryptionKey == null) return@OctoScaffold
+      if (!ready) return@OctoScaffold
       Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.End
@@ -197,35 +197,6 @@ fun JournalEntryListScreen(
       is APIState.Success -> {
         if (!ready) {
           IndeterminateProgressSpinner()
-          return@OctoScaffold
-        }
-
-        if (settings.encryptedEncryptionKey == null) {
-          LazyColumn(
-            contentPadding = PaddingValues(GLOBAL_PADDING),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
-          ) {
-            if(system.ensureData.encryptionInitialized) {
-              item {
-                RecoverEncryptionCard(
-                  api = api,
-                  settings = component.settings,
-                  modifier = Modifier.fillMaxWidth()
-                )
-              }
-              item {
-                ResetEncryptionCard(api = api, modifier = Modifier.fillMaxWidth())
-              }
-            } else {
-              item {
-                SetupEncryptionCard(
-                  api = api,
-                  settings = component.settings
-                )
-              }
-            }
-          }
           return@OctoScaffold
         }
 
