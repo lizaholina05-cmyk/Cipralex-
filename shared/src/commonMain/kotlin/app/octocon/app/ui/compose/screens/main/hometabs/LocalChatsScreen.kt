@@ -307,13 +307,10 @@ fun LocalChatsScreen(
                       text = { Text("Удалить аватар") },
                       leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                       onClick = {
-                        val oldUri = chat.avatarUri
                         chatMenuExpanded = false
                         scope.launch {
                           store.setAvatar(chat.id, null)
-                          if (oldUri != null && oldUri.endsWith("/avatars/chat_${chat.id}.webp")) {
-                            platform.deleteLocalAvatar(oldUri)
-                          }
+                          platform.deleteLocalChatAvatar(chat.id)
                         }
                       }
                     )
