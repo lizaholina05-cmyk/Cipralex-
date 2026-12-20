@@ -16,9 +16,9 @@
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
-        android:icon="@mipmap/octo_launcher"
+        android:icon="@drawable/clipboard_img"
         android:label="Cipracon"
-        android:roundIcon="@mipmap/octo_launcher_round"
+        android:roundIcon="@drawable/clipboard_img"
         android:supportsRtl="true"
         android:theme="@style/Theme.Octocon.Main"
         tools:ignore="DataExtractionRules,UnusedAttribute">
@@ -41,82 +41,57 @@
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data android:scheme="https" />
                 <data android:host="api.octocon.app" />
                 <data android:pathPattern="/auth/token" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data android:scheme="https" />
                 <data android:host="api.octocon.app" />
                 <data android:pathPattern="/link_success/google" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data android:scheme="https" />
                 <data android:host="api.octocon.app" />
                 <data android:pathPattern="/link_success/discord" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data android:scheme="https" />
                 <data android:host="octocon.app" />
                 <data android:pathPattern="/deep/auth/token" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data android:scheme="https" />
                 <data android:host="octocon.app" />
                 <data android:pathPattern="/deep/link_success/google" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
+                <category android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data android:scheme="https" />
                 <data android:host="octocon.app" />
                 <data android:pathPattern="/deep/link_success/discord" />
             </intent-filter>
-            <!--
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="https" />
-                <data android:host="api.octocon.app" />
-                <data android:pathPattern="/auth/token" />
-            </intent-filter>
-            -->
-
         </activity>
 
         <service
@@ -132,22 +107,22 @@
             android:value="@drawable/ic_stat_name" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
-            android:value="#4F89FD" /> <!-- Required: set your sentry.io project identifier (DSN) -->
+            android:value="#4F89FD" />
         <meta-data
             android:name="io.sentry.dsn"
-            android:value="https://de05e582fe2980115c36f512c74788e8@o4506836867022848.ingest.us.sentry.io/4506131075104768" /> <!-- enable automatic breadcrumbs for user interactions (clicks, swipes, scrolls) -->
+            android:value="https://de05e582fe2980115c36f512c74788e8@o4506836867022848.ingest.us.sentry.io/4506131075104768" />
         <meta-data
             android:name="io.sentry.traces.user-interaction.enable"
-            android:value="true" /> <!-- disable screenshot for crashes -->
+            android:value="true" />
         <meta-data
             android:name="io.sentry.attach-screenshot"
-            android:value="false" /> <!-- enable view hierarchy for crashes -->
+            android:value="false" />
         <meta-data
             android:name="io.sentry.attach-view-hierarchy"
-            android:value="true" /> <!-- enable the performance API by setting a sample-rate, adjust in production env -->
+            android:value="true" />
         <meta-data
             android:name="io.sentry.traces.sample-rate"
-            android:value="1.0" /> <!-- enable profiling when starting transactions, adjust in production env -->
+            android:value="1.0" />
         <meta-data
             android:name="io.sentry.traces.profiling.sample-rate"
             android:value="1.0" />
