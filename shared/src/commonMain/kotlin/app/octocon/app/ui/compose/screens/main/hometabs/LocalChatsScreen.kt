@@ -175,8 +175,8 @@ fun LocalChatsScreen(
 
   fun alterName(id: Int): String = alters.firstOrNull { it.id == id }?.name ?: "Альтер #$id"
   fun chatTitle(chat: ChatEntity): String = when (chat.type) {
-    ChatType.GENERAL -> "Общий чат"
-    ChatType.DIRECT -> chat.participantIds.joinToString(" · ") { alterName(it) }.ifBlank { chat.title }
+    ChatType.GENERAL -> chat.title.ifBlank { "Общий чат" }
+    ChatType.DIRECT -> chat.title.ifBlank { chat.participantIds.joinToString(" · ") { alterName(it) } }
     ChatType.GROUP -> chat.title
   }
 
