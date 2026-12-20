@@ -152,11 +152,9 @@ import octoconapp.shared.generated.resources.wipe_alters_body
 fun SettingsRootScreen(
   component: SettingsRootComponent
 ) {
-  val account_options = Res.string.account_options.compose
   val notifications = Res.string.notifications.compose
   val login_methods = Res.string.login_methods.compose
   val import_alters = Res.string.import_alters.compose
-  val danger_zone = Res.string.danger_zone.compose
   val app_info = Res.string.app_info.compose
   val app = Res.string.app.compose
 
@@ -170,7 +168,6 @@ fun SettingsRootScreen(
 
   val isSinglet = settingsData.isSinglet
 
-  val setShowPushNotifications = LocalSetShowPushNotifications.current
 
   OctoScaffold(
     topBar = { topAppBarState, scrollBehavior, _ ->
@@ -217,31 +214,14 @@ fun SettingsRootScreen(
               text = Res.string.security.compose,
               spotlightDescription = Res.string.tooltip_settings_security_desc.compose,
               onClick = component::navigateToSecurity
-            ) }
-          )
-
-          SettingsSection(
-            account_options,
-            settingsData,
-            {
-              if(!isSinglet) {
-                SettingsNavigationItem(
-                  cardGroupPosition = it,
-                  text = Res.string.custom_fields.compose,
-                  spotlightDescription = Res.string.tooltip_custom_fields_desc.compose,
-                  onClick = component::navigateToCustomFields
-                )
-              }
-            },
-            { SettingsSingletMode(if(isSinglet) CardGroupPosition.SINGLE else CardGroupPosition.END, settings) }
-          )
-
-          SettingsSection(
-            danger_zone,
-            settingsData,
-            { SettingsResetSettings(it, settings::nukeEverything) },
-            { if(!isSinglet) { SettingsWipeAlters(it, api) } },
-            { SettingsDeleteAccount(it, api::deleteAccount) }
+            ) },
+            { if (!isSinglet) SettingsNavigationItem(
+              cardGroupPosition = it,
+              text = Res.string.custom_fields.compose,
+              spotlightDescription = Res.string.tooltip_custom_fields_desc.compose,
+              onClick = component::navigateToCustomFields
+            ) },
+            { SettingsSingletMode(CardGroupPosition.END, settings) }
           )
 
           SettingsSection(
@@ -252,8 +232,7 @@ fun SettingsRootScreen(
               text = Res.string.open_source_licenses.compose,
               spotlightDescription = Res.string.tooltip_open_source_licenses_desc.compose,
               onClick = component::navigateToOpenSourceLicenses
-            ) },
-            { SettingsServerStatus(it, platformUtilities::openURL) }
+            ) }
           )
 
           item {
