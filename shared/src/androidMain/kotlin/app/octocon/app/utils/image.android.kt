@@ -96,8 +96,7 @@ private object LocalAvatarBitmapCache {
     cachedFiles.forEach { path -> runCatching { File(path).delete() } }
     val context = BuildConfig.applicationContext
     if (context != null) {
-      val cacheMaterial = if (source.name.startsWith("chat_") && source.parentFile?.name == "avatars") canonicalPath else key
-    val cacheKey = MessageDigest.getInstance("SHA-256").digest(cacheMaterial.toByteArray()).joinToString("") { "%02x".format(it) }
+      val cacheKey = MessageDigest.getInstance("SHA-256").digest(canonicalPath.toByteArray()).joinToString("") { "%02x".format(it) }
       runCatching { File(File(context.cacheDir, "avatars_small"), "$cacheKey.webp").delete() }
     }
     synchronized(memory) {
@@ -114,7 +113,8 @@ private object LocalAvatarBitmapCache {
     val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}:$url"
     val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
     val canonicalPath = runCatching { source.canonicalPath }.getOrDefault(source.absolutePath)
-    val cacheKey = MessageDigest.getInstance("SHA-256").digest(canonicalPath.toByteArray()).joinToString("") { "%02x".format(it) }
+    val cacheMaterial = if (source.name.startsWith("chat_") && source.parentFile?.name == "avatars") canonicalPath else key
+    val cacheKey = MessageDigest.getInstance("SHA-256").digest(cacheMaterial.toByteArray()).joinToString("") { "%02x".format(it) }
     val cached = File(cacheDir, "$cacheKey.webp")
     synchronized(diskFilesBySource) {
       diskFilesBySource.getOrPut(canonicalPath) { mutableSetOf() }.add(cached.absolutePath)
