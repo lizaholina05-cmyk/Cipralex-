@@ -131,7 +131,7 @@ internal class AlterJournalEntryViewComponentImpl(
       return
     }
     val content = (model.contentState.value as? JournalContentState.Ready)?.content
-    (api as ApiInterfaceImpl).updateLocalAlterJournalEntry(
+    api.updateLocalAlterJournalEntry(
       alterID,
       initial.copy(title = model.title.value, content = content, color = model.color.value)
     )

@@ -145,6 +145,8 @@ interface ApiInterface {
 
   /* --------------- GLOBAL JOURNALS --------------- */
   fun createGlobalJournalEntry(title: String)
+  fun updateLocalGlobalJournalEntry(entry: GlobalJournalEntry)
+  fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry)
   fun deleteGlobalJournalEntry(entryID: String)
   fun lockGlobalJournalEntry(entryID: String)
   fun unlockGlobalJournalEntry(entryID: String)
@@ -1363,7 +1365,7 @@ internal class ApiInterfaceImpl(
     _tags.tryEmit(APIState.Success(current.map { if (it.id == tag.id) tag else it }))
   }
 
-  fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry) {
+  override fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry) {
     val current = _alterJournals.value[alterID].orEmpty()
     _alterJournals.value = _alterJournals.value + (alterID to current.map {
       if (it.id == entry.id) entry else it
