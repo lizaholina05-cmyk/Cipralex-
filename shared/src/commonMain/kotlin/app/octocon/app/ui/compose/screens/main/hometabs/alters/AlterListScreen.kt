@@ -130,11 +130,13 @@ fun AlterListScreen(
     }
   }
 
+  // Only open intervals represent the current front. Closed intervals remain in history.
   val sortedFronts: List<MyFrontItem> by derive {
     if (!fronts.isSuccess) return@derive emptyList()
 
+    val activeFronts = fronts.ensureData.filter { it.front.timeEnd == null }
     val primaryFront = (system as? APIState.Success<MySystem>)?.data?.primaryFront
-    val (primary, rest) = fronts.ensureData.partition { it.front.alterID == primaryFront }
+    val (primary, rest) = activeFronts.partition { it.front.alterID == primaryFront }
 
     return@derive primary + rest.sortedBy { it.front.timeStart }
   }
