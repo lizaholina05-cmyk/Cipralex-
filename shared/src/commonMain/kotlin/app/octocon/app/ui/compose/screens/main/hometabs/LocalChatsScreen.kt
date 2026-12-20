@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,9 +28,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.octocon.app.api.model.Alter
 import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
+import app.octocon.app.ui.compose.components.AlterCardPlaceholderImage
 import app.octocon.app.ui.compose.LocalNavigationType
 import app.octocon.app.ui.compose.NavigationType
 import app.octocon.app.ui.model.interfaces.ApiInterface
@@ -58,7 +61,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
   var directDialog by remember { mutableStateOf(false) }
   var groupDialog by remember { mutableStateOf(false) }
   var senderSheet by remember { mutableStateOf(false) }
-  var groupName by remember { mutableStateOf("") }
+  var groupName by rememberSaveable { mutableStateOf("") }
   var groupSearch by remember { mutableStateOf("") }
   var directSearch by remember { mutableStateOf("") }
   var senderSearch by remember { mutableStateOf("") }
@@ -181,7 +184,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       topBar = {
         TopAppBar(
           title = { Row(verticalAlignment = Alignment.CenterVertically) {
-            ChatAvatar(chatTitle(chat), Modifier.size(38.dp), chat.avatarUri)
+            if (chat.type == ChatType.DIRECT) AlterChatAvatar(sender, Modifier.size(38.dp)) else ChatAvatar(chatTitle(chat), Modifier.size(38.dp), chat.avatarUri)
             Spacer(Modifier.width(10.dp))
             Column {
               Text(chatTitle(chat), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -244,7 +247,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(24.dp)
               ) {
-                ChatAvatar(sender?.name ?: "?", Modifier.size(25.dp))
+                AlterChatAvatar(sender, Modifier.size(25.dp))
                 Spacer(Modifier.width(7.dp))
                 Text("Пишет: ${sender?.name ?: "вы"}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(" ▾")
@@ -290,7 +293,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             val own = message.senderAlterId == senderId
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
               verticalAlignment = Alignment.Bottom) {
-              if (!own) ChatAvatar(message.senderName, Modifier.size(30.dp))
+              if (!own) AlterChatAvatar(alters.firstOrNull { it.id == message.senderAlterId }, Modifier.size(30.dp))
               Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 5.dp).combinedClickable(
                 onClick = { reply = message.id },
                 onLongClick = { editing = message; editDraft = message.text }
@@ -335,7 +338,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
               ListItem(
                 headlineContent = { Text(alter.name ?: "Без имени") },
                 supportingContent = { Text(alter.pronouns.orEmpty()) },
-                leadingContent = { ChatAvatar(alter.name ?: "?", Modifier.size(42.dp)) },
+                leadingContent = { AlterChatAvatar(alter, Modifier.size(42.dp)) },
                 modifier = Modifier.fillMaxWidth().clickable { senderId = alter.id; senderSheet = false; senderSearch = "" }
               )
             }
@@ -373,7 +376,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
             ListItem(
               headlineContent = { Text(alter.name ?: "Без имени") },
               supportingContent = { Text(alter.pronouns.orEmpty()) },
-              leadingContent = { ChatAvatar(alter.name ?: "?", Modifier.size(38.dp)) },
+              leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
               trailingContent = { if (alreadyChosen) Text("✓", color = MaterialTheme.colorScheme.primary) },
               modifier = Modifier.fillMaxWidth().clickable {
                 if (directFirst < 0) directFirst = alter.id
@@ -407,7 +410,7 @@ fun LocalChatsScreen(api: ApiInterface, platform: PlatformUtilities) {
       onDismissRequest = { groupDialog = false },
       title = { Text("Новая группа") },
       text = { Column(Modifier.heightIn(max = 560.dp)) {
-        OutlinedTextField(groupName, { groupName = it }, Modifier.fillMaxWidth(), label = { Text("Название группы") }, singleLine = true)
+        OutlinedTextField(value = groupName, onValueChange = { groupName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название группы") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
         OutlinedTextField(groupSearch, { groupSearch = it }, Modifier.fillMaxWidth(),
           placeholder = { Text("Поиск участников") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
         Text("Выбрано: ${groupMembers.size}", style = MaterialTheme.typography.labelMedium)
@@ -465,6 +468,32 @@ private fun ChatAvatar(title: String, modifier: Modifier = Modifier, avatarUri: 
         Text(title.firstOrNull()?.uppercase() ?: "Ч", style = MaterialTheme.typography.titleMedium,
           color = MaterialTheme.colorScheme.onSecondaryContainer)
       }
+    }
+  }
+}
+
+@Composable
+private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
+  if (alter == null) {
+    ChatAvatar("?", modifier)
+    return
+  }
+
+  val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
+  val bitmap by produceState<ImageBitmap?>(initialValue = null, localAvatarUrl) {
+    value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
+  }
+
+  Box(modifier) {
+    if (bitmap != null) {
+      Image(
+        bitmap = bitmap!!,
+        contentDescription = "${alter.name ?: "Альтер"} avatar",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+      )
+    } else {
+      AlterCardPlaceholderImage(alter, Modifier.fillMaxSize())
     }
   }
 }
