@@ -960,7 +960,976 @@ internal class ApiInterfaceImpl(
     force: Boolean,
     pushLoadingState: Boolean,
     successCallback: (() -> Unit)?
+package app.octocon.app.ui.model.interfaces
+
+import app.octocon.app.api.APIState
+import app.octocon.app.api.ChannelMessage
+import app.octocon.app.api.FriendRequests
+import app.octocon.app.api.KeyResponse
+import app.octocon.app.api.LinkTokenResponse
+import app.octocon.app.api.PhoenixSocketSession
+import app.octocon.app.api.SocketAdapterResponse
+import app.octocon.app.api.buildEndpointPayload
+import app.octocon.app.api.clusterFrontData
+import app.octocon.app.api.connectToPhoenixChannel
+import app.octocon.app.api.model.APIError
+import app.octocon.app.api.model.APIResponse
+import app.octocon.app.api.model.AlterJournalEntry
+import app.octocon.app.api.model.CollatedFriendData
+import app.octocon.app.api.model.CollatedFriendDataRaw
+import app.octocon.app.api.model.CustomField
+import app.octocon.app.api.model.CustomFieldType
+import app.octocon.app.api.model.FriendRequest
+import app.octocon.app.api.model.FriendshipContainer
+import app.octocon.app.api.model.FriendshipLevel
+import app.octocon.app.api.model.GlobalJournalEntry
+import app.octocon.app.api.model.MyAlter
+import app.octocon.app.api.model.MyFront
+import app.octocon.app.api.model.MyFrontItem
+import app.octocon.app.api.model.MySystem
+import app.octocon.app.api.model.MyTag
+import app.octocon.app.api.model.Poll
+import app.octocon.app.api.model.PollType
+import app.octocon.app.api.model.SocketInitResponse
+import app.octocon.app.api.parseAmbiguousID
+import app.octocon.app.api.toState
+import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryItem
+import app.octocon.app.utils.MonthYearPair
+import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.globalSerializer
+import app.octocon.app.utils.ioDispatcher
+import app.octocon.app.utils.monthDays
+import app.octocon.app.utils.platformLog
+import app.octocon.app.utils.sortedLocaleAware
+import com.arkivanov.essenty.instancekeeper.InstanceKeeper
+import io.ktor.client.call.body
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpMethod.Companion.Delete
+import io.ktor.http.HttpMethod.Companion.Get
+import io.ktor.http.HttpMethod.Companion.Post
+import io.ktor.http.HttpMethod.Companion.Put
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.Month
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Instant
+
+interface ApiInterface {
+  val token: StateFlow<String>
+  var firebaseMessagingToken: String?
+  val initComplete: StateFlow<Boolean>
+  val eventFlow: Flow<ChannelMessage>
+  val errorFlow: Flow<APIError>
+  val systemMe: StateFlow<APIState<MySystem>>
+  val alters: StateFlow<APIState<List<MyAlter>>>
+  val loadedAlters: StateFlow<Map<Int, APIState<MyAlter>>>
+  val tags: StateFlow<APIState<List<MyTag>>>
+  val globalJournals: StateFlow<APIState<List<GlobalJournalEntry>>>
+  val alterJournals: StateFlow<Map<Int, List<AlterJournalEntry>>>
+  val polls: StateFlow<APIState<List<Poll>>>
+  val fronts: StateFlow<APIState<List<MyFrontItem>>>
+  val frontHistory: StateFlow<Map<MonthYearPair, APIState<List<Pair<Triple<Int, Month, Int>, MutableList<FrontHistoryItem>>>>>>
+  val friends: StateFlow<APIState<List<FriendshipContainer>>>
+  val friendDataMap: StateFlow<Map<String, APIState<CollatedFriendData>>>
+  val friendRequests: StateFlow<APIState<FriendRequests>>
+  val encryptionIsInitializing: StateFlow<Boolean>
+
+  fun loadClient(initialToken: String, settingsInterface: SettingsInterface): Job
+  fun logOut(soft: Boolean = true)
+
+  /* --------------- ENCRYPTION --------------- */
+  suspend fun generateRecoveryCode(): Pair<String, String>
+  fun setupEncryption(recoveryCodeJWE: String, settingsInterface: SettingsInterface)
+  fun resetEncryption()
+  fun recoverEncryption(recoveryCode: String, settingsInterface: SettingsInterface, onFailure: (error: String) -> Unit)
+  /* --------------- RESOURCES --------------- */
+  fun reloadAlters(pushLoadingState: Boolean = true): Job
+  fun reloadTags(pushLoadingState: Boolean = true): Job
+  fun reloadFronts(pushLoadingState: Boolean = true): Job
+  fun loadFrontHistory(
+    monthYearPair: MonthYearPair,
+    force: Boolean = false,
+    pushLoadingState: Boolean = true,
+    successCallback: (() -> Unit)? = null
+  )
+  fun reloadFriends(pushLoadingState: Boolean = true): Job
+  fun reloadFriendRequests(pushLoadingState: Boolean = true): Job
+  fun reloadGlobalJournals(pushLoadingState: Boolean = true): Job
+  fun loadAlterJournals(alterID: Int)
+  fun reloadPolls(pushLoadingState: Boolean = true): Job
+
+  /* --------------- API --------------- */
+
+  /* --------------- ALTERS --------------- */
+  fun createAlter(name: String)
+  fun deleteAlter(alterID: Int)
+  fun loadAlter(alterID: Int)
+  fun setAlterPinned(alterID: Int, pinned: Boolean)
+  fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any
+  fun removeAlterAvatar(alterID: Int)
+
+  /* --------------- FRIENDS --------------- */
+  fun sendFriendRequest(friendID: String)
+  fun cancelFriendRequest(friendID: String)
+  fun acceptFriendRequest(friendID: String)
+  fun rejectFriendRequest(friendID: String)
+  fun removeFriend(friendID: String)
+  fun loadFriend(friendID: String)
+  fun trustFriend(friendID: String)
+  fun untrustFriend(friendID: String)
+
+  /* --------------- FRONTS --------------- */
+  fun endFront(alterID: Int)
+  fun startFront(alterID: Int)
+  fun setFront(alterID: Int)
+  fun setPrimaryFront(alterID: Int?)
+  fun editFrontComment(frontID: String, comment: String)
+  fun deleteFront(frontID: String)
+
+  /* --------------- GLOBAL JOURNALS --------------- */
+  fun createGlobalJournalEntry(title: String)
+  fun deleteGlobalJournalEntry(entryID: String)
+  fun lockGlobalJournalEntry(entryID: String)
+  fun unlockGlobalJournalEntry(entryID: String)
+  fun pinGlobalJournalEntry(entryID: String)
+  fun unpinGlobalJournalEntry(entryID: String)
+
+  /* --------------- ALTER JOURNALS --------------- */
+  fun createAlterJournalEntry(alterID: Int, title: String)
+  fun deleteAlterJournalEntry(entryID: String)
+  fun attachAlterToGlobalJournalEntry(entryID: String, alterID: Int)
+  fun detachAlterFromGlobalJournalEntry(entryID: String, alterID: Int)
+  fun lockAlterJournalEntry(entryID: String)
+  fun unlockAlterJournalEntry(entryID: String)
+  fun pinAlterJournalEntry(entryID: String)
+  fun unpinAlterJournalEntry(entryID: String)
+
+  /* --------------- TAGS --------------- */
+  fun createTag(name: String)
+  fun createTag(name: String, parentTagID: String)
+  fun deleteTag(tagID: String)
+  fun attachAlterToTag(tagID: String, alterID: Int)
+  fun detachAlterFromTag(tagID: String, alterID: Int)
+  fun setParentTagID(tagID: String, parentTagID: String)
+  fun removeParentTagID(tagID: String)
+
+  /* --------------- POLLS --------------- */
+  fun createPoll(title: String, type: PollType, timeEnd: Instant?)
+  fun deletePoll(pollID: String)
+
+  /* --------------- CUSTOM FIELDS --------------- */
+  fun createCustomField(name: String, type: CustomFieldType)
+  fun deleteCustomField(id: String)
+  fun editCustomField(id: String, field: CustomField)
+  fun relocateCustomField(id: String, index: Int)
+
+  /* --------------- SETTINGS --------------- */
+  fun provideFirebaseMessagingToken(token: String)
+  fun updatePushNotificationToken()
+  fun invalidatePushNotificationToken()
+
+  fun tryLinkDiscord(openUri: (String) -> Unit)
+  fun tryUnlinkDiscord()
+  fun tryLinkGoogle(openUri: (String) -> Unit)
+  fun tryUnlinkEmail()
+  fun tryLinkApple(openUri: (String) -> Unit)
+  fun tryUnlinkApple()
+
+  fun updateUsername(username: String)
+  fun updateDescription(description: String?)
+  fun setSystemAvatar(bytes: ByteArray, fileName: String)
+  fun removeSystemAvatar()
+
+  fun importSP(spToken: String)
+  fun importPK(pkToken: String)
+
+  fun deleteAccount()
+  fun wipeAlters()
+}
+
+internal class ApiInterfaceImpl(
+  val coroutineScope: CoroutineScope,
+  val platformUtilities: PlatformUtilities
+) : ApiInterface, InstanceKeeper.Instance {
+  /* --------------- STATE --------------- */
+
+  override val token = MutableStateFlow("")
+
+  override var firebaseMessagingToken: String? = null
+
+  var socketSession: PhoenixSocketSession? = null
+
+  private val _initComplete = MutableStateFlow(false)
+  override val initComplete: StateFlow<Boolean> = _initComplete
+
+  private val _eventFlow: MutableSharedFlow<ChannelMessage> = MutableSharedFlow()
+  override val eventFlow: Flow<ChannelMessage> = _eventFlow
+
+  @Suppress("PropertyName")
+  val _errorFlow: MutableSharedFlow<APIError> = MutableSharedFlow()
+  override val errorFlow: Flow<APIError> = _errorFlow
+
+  private val _systemMe = MutableStateFlow<APIState<MySystem>>(APIState.Loading())
+  override val systemMe: StateFlow<APIState<MySystem>> = _systemMe
+
+  private val _alters = MutableStateFlow<APIState<List<MyAlter>>>(APIState.Loading())
+  override val alters: StateFlow<APIState<List<MyAlter>>> = _alters
+
+  private val _loadedAlters = MutableStateFlow<Map<Int, APIState<MyAlter>>>(hashMapOf())
+  override val loadedAlters: StateFlow<Map<Int, APIState<MyAlter>>> = _loadedAlters
+
+  private val _tags = MutableStateFlow<APIState<List<MyTag>>>(APIState.Loading())
+  override val tags: StateFlow<APIState<List<MyTag>>> = _tags
+
+  private val _globalJournals =
+    MutableStateFlow<APIState<List<GlobalJournalEntry>>>(APIState.Loading())
+  override val globalJournals: StateFlow<APIState<List<GlobalJournalEntry>>> = _globalJournals
+
+  private val _alterJournals =
+    MutableStateFlow<Map<Int, List<AlterJournalEntry>>>(hashMapOf())
+  override val alterJournals: StateFlow<Map<Int, List<AlterJournalEntry>>> = _alterJournals
+
+  private val _polls = MutableStateFlow<APIState<List<Poll>>>(APIState.Loading())
+  override val polls: StateFlow<APIState<List<Poll>>> = _polls
+
+  private val _fronts = MutableStateFlow<APIState<List<MyFrontItem>>>(APIState.Loading())
+  override val fronts: StateFlow<APIState<List<MyFrontItem>>> = _fronts
+
+  private val _frontHistory =
+    MutableStateFlow<
+        Map<MonthYearPair,
+            APIState<List<Pair<Triple<Int, Month, Int>, MutableList<FrontHistoryItem>>>>
+            >
+        >(hashMapOf())
+
+  override val frontHistory: StateFlow<
+      Map<MonthYearPair,
+          APIState<List<Pair<Triple<Int, Month, Int>, MutableList<FrontHistoryItem>>>>
+          >
+      > = _frontHistory
+
+  private val _friends = MutableStateFlow<APIState<List<FriendshipContainer>>>(APIState.Loading())
+  override val friends: StateFlow<APIState<List<FriendshipContainer>>> = _friends
+
+  private val _friendDataMap =
+    MutableStateFlow<Map<String, APIState<CollatedFriendData>>>(hashMapOf())
+  override val friendDataMap: StateFlow<Map<String, APIState<CollatedFriendData>>> = _friendDataMap
+
+  private val _friendRequests = MutableStateFlow<APIState<FriendRequests>>(APIState.Loading())
+  override val friendRequests: StateFlow<APIState<FriendRequests>> = _friendRequests
+
+  private val _encryptionIsInitializing: MutableStateFlow<Boolean> = MutableStateFlow(false)
+  override val encryptionIsInitializing: StateFlow<Boolean> = _encryptionIsInitializing
+
+  override fun loadClient(initialToken: String, settingsInterface: SettingsInterface) =
+    coroutineScope.launch {
+      // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
+      token.value = ""
+      if (!_initComplete.value) {
+        _systemMe.tryEmit(
+          APIState.Success(
+            MySystem(
+              autoproxyMode = "off",
+              id = "local-guest",
+              lifetimeAlterCount = 0,
+              showSystemTag = false,
+              fields = emptyList(),
+              encryptionInitialized = false
+            )
+          )
+        )
+        _alters.tryEmit(APIState.Success(emptyList()))
+        _loadedAlters.tryEmit(emptyMap())
+        _tags.tryEmit(APIState.Success(emptyList()))
+        _globalJournals.tryEmit(APIState.Success(emptyList()))
+        _alterJournals.tryEmit(emptyMap())
+        _polls.tryEmit(APIState.Success(emptyList()))
+        _fronts.tryEmit(APIState.Success(emptyList()))
+        _friends.tryEmit(APIState.Success(emptyList()))
+        _initComplete.tryEmit(true)
+      }
+    }
+
+  override fun logOut(soft: Boolean) {
+    if (soft) invalidatePushNotificationToken()
+    _initComplete.tryEmit(false)
+    token.value = ""
+    socketSession?.disconnect()
+  }
+
+  override suspend fun generateRecoveryCode(): Pair<String, String> {
+    return platformUtilities.generateRecoveryCode()
+  }
+
+  override fun setupEncryption(recoveryCodeJWE: String, settingsInterface: SettingsInterface) {
+    coroutineScope.launch(Dispatchers.Default) {
+      // val publicKeyPEM = platformUtilities.getPublicKey()
+
+      sendAPIRequest<KeyResponse>(
+        Post,
+        "settings/setup-encryption",
+        buildRequestBody(
+          mapOf(
+            "recovery_code" to globalSerializer.encodeToJsonElement(recoveryCodeJWE)
+            // "public_key" to globalSerializer.encodeToJsonElement(publicKeyPEM),
+          )
+        )
+      ) { isSuccess, response ->
+        coroutineScope.launch {
+          withContext(Dispatchers.Default) {
+            if (isSuccess) {
+              _encryptionIsInitializing.tryEmit(true)
+              val encryptedKey = response.data!!.key
+              val decryptedKey = platformUtilities.decryptEncryptionKey(encryptedKey)
+
+              platformUtilities.setupEncryptionKey(decryptedKey)?.let {
+                settingsInterface.pushSettings(it)
+              }
+              _encryptionIsInitializing.tryEmit(false)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  override fun resetEncryption() =
+    sendAPIRequest(
+      Post,
+      "settings/reset-encryption"
+    )
+
+  override fun recoverEncryption(
+    recoveryCode: String,
+    settingsInterface: SettingsInterface,
+    onFailure: (error: String) -> Unit
   ) {
+    coroutineScope.launch(Dispatchers.Default) {
+      sendAPIRequest<KeyResponse>(
+        Post,
+        "settings/recover-encryption",
+        buildRequestBody(
+          mapOf(
+            "recovery_code" to globalSerializer.encodeToJsonElement(
+              platformUtilities.recoveryCodeToJWE(
+                recoveryCode.chunked(4).joinToString("-")
+              )
+            )
+          )
+        )
+      ) { isSuccess, response ->
+        coroutineScope.launch {
+          withContext(Dispatchers.Default) {
+            if (isSuccess) {
+              _encryptionIsInitializing.tryEmit(true)
+              val encryptedKey = response.data!!.key
+              val decryptedKey = platformUtilities.decryptEncryptionKey(encryptedKey)
+
+              platformUtilities.setupEncryptionKey(decryptedKey)?.let {
+                settingsInterface.pushSettings(it)
+              }
+              _encryptionIsInitializing.tryEmit(false)
+            } else {
+              onFailure(response.error!!)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private fun handleChannelMessage(message: ChannelMessage, settingsInterface: SettingsInterface) {
+    when (message) {
+      is ChannelMessage.AlterDeleted -> {
+        if (_alters.value !is APIState.Success) return
+        _alters.tryEmit(APIState.Success(_alters.value.ensureData.filter { it.id != message.alterID }))
+        if (_loadedAlters.value.containsKey(message.alterID)) {
+          _loadedAlters.tryEmit(
+            _loadedAlters.value.toMutableMap().apply {
+              this.remove(message.alterID)
+            }
+          )
+        }
+        // We need to invalidate the front history so there isn't a stale reference
+        if (_frontHistory.value.isEmpty()) {
+          clearAllFrontHistory()
+        }
+      }
+
+      is ChannelMessage.AlterCreated -> {
+        if (_alters.value !is APIState.Success) return
+        _alters.tryEmit(APIState.Success(_alters.value.ensureData.plus(message.alter)))
+        _loadedAlters.tryEmit(
+          _loadedAlters.value.toMutableMap().apply {
+            this[message.alter.id] = APIState.Success(message.alter)
+          }
+        )
+      }
+
+      is ChannelMessage.AltersCreated -> {
+        if (_alters.value !is APIState.Success) return
+        _alters.tryEmit(APIState.Success(_alters.value.ensureData.plus(message.alters)))
+      }
+
+      is ChannelMessage.AlterUpdated -> {
+        if (_alters.value !is APIState.Success) return
+        _alters.tryEmit(APIState.Success(_alters.value.ensureData.map {
+          if (it.id == message.alter.id) {
+            message.alter
+          } else {
+            it
+          }
+        }))
+        if (_loadedAlters.value.containsKey(message.alter.id)) {
+          _loadedAlters.tryEmit(
+            _loadedAlters.value.toMutableMap().apply {
+              this[message.alter.id] = APIState.Success(message.alter)
+            }
+          )
+        }
+      }
+
+      is ChannelMessage.FrontingEnded -> {
+        if (_fronts.value !is APIState.Success) return
+        _fronts.tryEmit(APIState.Success(_fronts.value.ensureData.filter { it.front.alterID != message.alterID }))
+        clearAllFrontHistory()
+      }
+
+      is ChannelMessage.FrontingStarted -> {
+        if (_fronts.value !is APIState.Success) return
+        _fronts.tryEmit(
+          APIState.Success(
+            _fronts.value.ensureData.plus(
+              message.frontItem
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.FrontUpdated -> {
+        if (_fronts.value !is APIState.Success) return
+
+        if (_fronts.value.ensureData.none { it.front.id == message.frontItem.front.id }) {
+          _frontHistory.tryEmit(
+            _frontHistory.value.mapValues { (_, value) ->
+              return@mapValues if (value.isSuccess) {
+                APIState.Success(value.ensureData.map { (triple, second) ->
+                  Pair(triple, second.map {
+                    if (it.frontID == message.frontItem.front.id) {
+                      it.copy(comment = message.frontItem.front.comment)
+                    } else it
+                  })
+                })
+                value
+              } else {
+                value
+              }
+            }
+          )
+        } else {
+          _fronts.tryEmit(APIState.Success(_fronts.value.ensureData.map {
+            if (it.front.id == message.frontItem.front.id) message.frontItem else it
+          }))
+        }
+      }
+
+      is ChannelMessage.FrontDeleted -> {
+        if (_fronts.value !is APIState.Success) return
+        if (_frontHistory.value.isEmpty()) return
+
+        _frontHistory.tryEmit(
+          _frontHistory.value.mapValues { (_, value) ->
+            return@mapValues if (value.isSuccess) {
+              APIState.Success(value.ensureData.map { (triple, second) ->
+                Pair(triple, second.filter { it.frontID != message.frontID }.toMutableList())
+              })
+            } else {
+              value
+            }
+          }
+        )
+      }
+
+      is ChannelMessage.FrontingSet -> {
+        if (_fronts.value !is APIState.Success) return
+        _fronts.tryEmit(APIState.Success(listOf(message.frontItem)))
+      }
+
+      is ChannelMessage.PrimaryFrontSet -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              primaryFront = message.alterID
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.TagCreated -> {
+        if (_tags.value !is APIState.Success) return
+        _tags.tryEmit(
+          APIState.Success(
+            _tags.value.ensureData.plus(message.tag).sortedLocaleAware { it.name }
+          )
+        )
+      }
+
+      is ChannelMessage.TagDeleted -> {
+        if (_tags.value !is APIState.Success) return
+        _tags.tryEmit(
+          APIState.Success(
+            _tags.value.ensureData.filter { it.id != message.tagID }.map {
+              // Make all children root tags
+              if (it.parentTagID == message.tagID) {
+                it.copy(parentTagID = null)
+              } else {
+                it
+              }
+            }
+          )
+        )
+      }
+
+      is ChannelMessage.TagUpdated -> {
+        if (_tags.value !is APIState.Success) return
+        _tags.tryEmit(
+          APIState.Success(
+            _tags.value.ensureData.map {
+              if (it.id == message.tag.id) {
+                message.tag
+              } else {
+                it
+              }
+            }.sortedLocaleAware { it.name }
+          )
+        )
+      }
+
+      is ChannelMessage.FieldsUpdated -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              fields = message.fields
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.SelfUpdated -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            message.data
+          )
+        )
+      }
+
+      is ChannelMessage.UsernameUpdated -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              username = message.username
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.FriendAdded -> {
+        if (_friends.value !is APIState.Success) return
+
+        _friends.tryEmit(
+          APIState.Success(
+            _friends.value.ensureData.plus(
+              FriendshipContainer(
+                friend = message.friend,
+                friendship = message.friendship,
+                fronting = message.fronting
+              )
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.FriendRemoved -> {
+        if (_friends.value !is APIState.Success) return
+        _friends.tryEmit(
+          APIState.Success(
+            _friends.value.ensureData.filter { it.friend.id != message.friendID }
+          )
+        )
+      }
+
+      is ChannelMessage.FriendRequestReceived -> {
+        if (_friendRequests.value !is APIState.Success) return
+
+        _friendRequests.tryEmit(
+          APIState.Success(
+            _friendRequests.value.ensureData.copyWithAppendIncoming(
+              FriendRequest.Incoming(
+                request = message.request,
+                system = message.system
+              )
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.FriendRequestRemoved -> {
+        if (_friendRequests.value !is APIState.Success) return
+        _friendRequests.tryEmit(
+          APIState.Success(
+            _friendRequests.value.ensureData.copy(
+              incoming = _friendRequests.value.ensureData.incoming.filter {
+                it.system.id != message.systemID
+              },
+              outgoing = _friendRequests.value.ensureData.outgoing.filter {
+                it.system.id != message.systemID
+              }
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.FriendRequestSent -> {
+        if (_friendRequests.value !is APIState.Success) return
+
+        _friendRequests.tryEmit(
+          APIState.Success(
+            _friendRequests.value.ensureData.copyWithAppendOutgoing(
+              FriendRequest.Outgoing(
+                request = message.request,
+                system = message.system
+              )
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.FriendTrusted -> {
+        if (_friends.value !is APIState.Success) return
+        _friends.tryEmit(
+          APIState.Success(
+            _friends.value.ensureData.map {
+              if (it.friend.id == message.friendID) {
+                it.copy(friendship = it.friendship.copy(level = FriendshipLevel.TrustedFriend))
+              } else {
+                it
+              }
+            }
+          )
+        )
+      }
+
+      is ChannelMessage.FriendUntrusted -> {
+        if (_friends.value !is APIState.Success) return
+        _friends.tryEmit(
+          APIState.Success(
+            _friends.value.ensureData.map {
+              if (it.friend.id == message.friendID) {
+                it.copy(friendship = it.friendship.copy(level = FriendshipLevel.Friend))
+              } else {
+                it
+              }
+            }
+          )
+        )
+      }
+
+      is ChannelMessage.GlobalJournalEntryCreated -> {
+        if (_globalJournals.value !is APIState.Success) return
+        _globalJournals.tryEmit(
+          APIState.Success(
+            _globalJournals.value.ensureData.plus(message.entry)
+              .sortedByDescending { it.insertedAt }
+          )
+        )
+      }
+
+      is ChannelMessage.GlobalJournalEntryDeleted -> {
+        if (_globalJournals.value !is APIState.Success) return
+        _globalJournals.tryEmit(
+          APIState.Success(
+            _globalJournals.value.ensureData.filter { it.id != message.entryID }
+          )
+        )
+      }
+
+      is ChannelMessage.GlobalJournalEntryUpdated -> {
+        if (_globalJournals.value !is APIState.Success) return
+        _globalJournals.tryEmit(
+          APIState.Success(
+            _globalJournals.value.ensureData.map {
+              if (it.id == message.entry.id) {
+                message.entry
+              } else {
+                it
+              }
+            }.sortedByDescending { it.insertedAt }
+          )
+        )
+      }
+
+      is ChannelMessage.AlterJournalEntryCreated -> {
+        val newMap = _alterJournals.value.toMutableMap()
+        newMap[message.entry.alterID] =
+          newMap[message.entry.alterID].orEmpty().plus(message.entry)
+
+        _alterJournals.tryEmit(newMap)
+      }
+
+      is ChannelMessage.AlterJournalEntryDeleted -> {
+        _alterJournals.tryEmit(
+          _alterJournals.value.mapValues { (_, value) ->
+            value.filter { it.id != message.entryID }
+          }
+        )
+      }
+
+      is ChannelMessage.AlterJournalEntryUpdated -> {
+        val newMap = _alterJournals.value.toMutableMap()
+        newMap[message.entry.alterID] = newMap[message.entry.alterID].orEmpty().map {
+          if (it.id == message.entry.id) {
+            message.entry
+          } else {
+            it
+          }
+        }
+
+        _alterJournals.tryEmit(newMap)
+      }
+
+      is ChannelMessage.PollCreated -> {
+        if (_polls.value !is APIState.Success) return
+        _polls.tryEmit(
+          APIState.Success(
+            _polls.value.ensureData.plus(message.poll)
+          )
+        )
+      }
+
+      is ChannelMessage.PollUpdated -> {
+        if (_polls.value !is APIState.Success) return
+        _polls.tryEmit(
+          APIState.Success(
+            _polls.value.ensureData.map {
+              if (it.id == message.poll.id) {
+                message.poll
+              } else {
+                it
+              }
+            }
+          )
+        )
+      }
+
+      is ChannelMessage.PollDeleted -> {
+        if (_polls.value !is APIState.Success) return
+        _polls.tryEmit(
+          APIState.Success(
+            _polls.value.ensureData.filter { it.id != message.pollID }
+          )
+        )
+      }
+
+      is ChannelMessage.DiscordAccountLinked -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              discordID = message.discordID
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.GoogleAccountLinked -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              email = message.email
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.AppleAccountLinked -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              appleID = message.appleID
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.DiscordAccountUnlinked -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              discordID = null
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.GoogleAccountUnlinked -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              email = null
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.AppleAccountUnlinked -> {
+        if (_systemMe.value !is APIState.Success) return
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              appleID = null
+            )
+          )
+        )
+      }
+
+      is ChannelMessage.EncryptedDataWiped -> {
+        _alterJournals.tryEmit(hashMapOf())
+        _globalJournals.tryEmit(APIState.Success(emptyList()))
+        if (_systemMe.value is APIState.Success) {
+          _systemMe.tryEmit(
+            APIState.Success(_systemMe.value.ensureData.copy(encryptionInitialized = false))
+          )
+        }
+      }
+
+      is ChannelMessage.AccountDeleted -> {
+        logOut(soft = false)
+        settingsInterface.nukeEverything(true)
+      }
+
+      is ChannelMessage.AltersWiped -> {
+        _alters.tryEmit(APIState.Success(emptyList()))
+        _loadedAlters.tryEmit(hashMapOf())
+        _systemMe.tryEmit(
+          APIState.Success(
+            _systemMe.value.ensureData.copy(
+              primaryFront = null,
+              lifetimeAlterCount = 0
+            )
+          )
+        )
+        clearAllFrontHistory()
+      }
+
+      is ChannelMessage.BatchedInitAlters -> {
+        val base = if(_alters.value is APIState.Loading) emptyList() else _alters.value.ensureData
+        _alters.tryEmit(APIState.Success(base + message.alters))
+        println("Received batched alters init #${message.batchIndex} of ${message.totalBatches} with ${message.alters.size} alters")
+      }
+      is ChannelMessage.BatchedInitTags -> {
+        val base = if(_tags.value is APIState.Loading) emptyList() else _tags.value.ensureData
+        val data = base.plus(message.tags).let {
+          if(message.batchIndex == message.totalBatches) {
+            it.sortedLocaleAware { tag -> tag.name }
+          } else it
+        }
+        _tags.tryEmit(APIState.Success(data))
+
+        println("Received batched tags init #${message.batchIndex} of ${message.totalBatches} with ${message.tags.size} tags")
+      }
+      is ChannelMessage.BatchedInitFronts -> {
+        val base = if(_fronts.value is APIState.Loading) emptyList() else _fronts.value.ensureData
+        _fronts.tryEmit(APIState.Success(base + message.fronts))
+        println("Received batched fronts init #${message.batchIndex} of ${message.totalBatches} with ${message.fronts.size} fronts")
+      }
+      is ChannelMessage.BatchedInitComplete -> {
+        _initComplete.value = true
+      }
+
+      is ChannelMessage.SPImportComplete -> {
+        reloadAlters(true)
+        reloadFronts(true)
+        reloadTags(true)
+      }
+
+      is ChannelMessage.PKImportComplete -> {
+        reloadAlters(true)
+        reloadFronts(true)
+        reloadTags(true)
+      }
+
+      is ChannelMessage.Error -> {
+        // TODO: Snackbar?
+        platformLog("Error: ${message.error}")
+      }
+
+      else -> {}
+    }
+  }
+
+  /* --------------- BULK RESOURCES --------------- */
+  override fun reloadAlters(pushLoadingState: Boolean) =
+    loadResourceOverSocket(
+      _alters,
+      endpoint = "systems/me/alters",
+      pushLoadingState = pushLoadingState
+    )
+
+  override fun reloadTags(pushLoadingState: Boolean) =
+    loadResourceOverSocket(
+      _tags,
+      endpoint = "systems/me/tags",
+      pushLoadingState = pushLoadingState,
+      postProcessorFunction = { it.sortedLocaleAware { tag -> tag.name } }
+    )
+
+  override fun reloadFronts(pushLoadingState: Boolean) =
+    loadResourceOverSocket(
+      _fronts,
+      endpoint = "systems/me/fronting",
+      pushLoadingState = pushLoadingState
+    )
+
+  override fun loadFrontHistory(
+    monthYearPair: MonthYearPair,
+    force: Boolean,
+    pushLoadingState: Boolean,
+    successCallback: (() -> Unit)?
+  ) {
+    if (socketSession == null) {
+      _frontHistory.tryEmit(_frontHistory.value.toMutableMap().apply {
+        this[monthYearPair] = APIState.Success(emptyList())
+      })
+      successCallback?.invoke()
+      return
+    }
     val startAnchor =
       LocalDateTime(
         monthYearPair.first,
@@ -1074,6 +2043,18 @@ internal class ApiInterfaceImpl(
     noinline postProcessorFunction: ((ResponseType) -> ResponseType)? = null
   ) =
     coroutineScope.launch {
+      // No socket exists in guest mode. Complete list resources locally instead
+      // of publishing Loading and waiting for a response that can never arrive.
+      if (socketSession == null) {
+        @Suppress("UNCHECKED_CAST")
+        val emptyValue: ResponseType = when (endpoint) {
+          "systems/me/alters", "systems/me/tags", "systems/me/fronting",
+          "friends", "journals", "polls" -> emptyList<Any>() as ResponseType
+          else -> return@launch
+        }
+        stateFlow.emit(APIState.Success(postProcessorFunction?.invoke(emptyValue) ?: emptyValue))
+        return@launch
+      }
       if (pushLoadingState) {
         stateFlow.emit(APIState.Loading())
       }
