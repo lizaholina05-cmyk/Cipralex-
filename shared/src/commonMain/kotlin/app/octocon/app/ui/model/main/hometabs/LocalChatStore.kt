@@ -44,13 +44,14 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     }
   }
 
-  suspend fun createDirect(alterId: Int, title: String): ChatEntity = mutex.withLock {
+  suspend fun createDirect(alterId: Int, title: String, secondAlterId: Int? = null): ChatEntity = mutex.withLock {
+    val participantIds = listOfNotNull(alterId, secondAlterId).distinct().sorted()
     val existing = _chats.value.firstOrNull {
-      it.type == ChatType.DIRECT && it.participantIds.toSet() == setOf(alterId)
+      it.type == ChatType.DIRECT && it.participantIds.sorted() == participantIds
     }
     if (existing != null) return@withLock existing
     val now = currentTimeMillis()
-    val chat = ChatEntity("direct-$alterId", ChatType.DIRECT, title, listOf(alterId), createdAt = now)
+    val chat = ChatEntity("direct-${participantIds.joinToString("-")}", ChatType.DIRECT, title, participantIds, createdAt = now)
     _chats.value = _chats.value + chat
     persistLocked()
     chat
