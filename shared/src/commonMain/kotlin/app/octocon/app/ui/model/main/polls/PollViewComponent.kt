@@ -2,14 +2,12 @@ package app.octocon.app.ui.model.main.polls
 
 import androidx.compose.runtime.Composable
 import app.octocon.app.api.APIState
-import app.octocon.app.api.model.APIResponse
 import app.octocon.app.api.model.ChoicePoll
 import app.octocon.app.api.model.Poll
 import app.octocon.app.api.model.PollData
 import app.octocon.app.api.model.VotePoll
 import app.octocon.app.ui.model.CommonInterface
 import app.octocon.app.ui.model.MainComponentContext
-import app.octocon.app.ui.model.interfaces.ApiInterfaceImpl
 import app.octocon.app.ui.model.main.SaveState
 import app.octocon.app.ui.model.main.polls.pollview.PollViewResultsComponent
 import app.octocon.app.ui.model.main.polls.pollview.PollViewResultsComponentImpl
@@ -26,8 +24,6 @@ import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.retainedInstance
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import com.arkivanov.essenty.lifecycle.doOnDestroy
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +35,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -155,11 +150,6 @@ class PollViewComponentImpl(
       }
     }
 
-    lifecycle.doOnDestroy {
-      if(model.pollHasChanged.value && model.saveState.value == SaveState.NotSaved) {
-        doPatchRequest()
-      }
-    }
   }
 
   private val navigator = PagesNavigation<Config>()
@@ -225,27 +215,8 @@ class PollViewComponentImpl(
     }
 
     model.updateSaveState(SaveState.Saving)
-    doPatchRequest { isSuccess, response ->
-      if(isSuccess) {
-        pendingSaveEvent?.invoke()
-      } else {
-        showSnackbar?.invoke(response.error ?: "Failed to save poll.")
-      }
-      _model.updateSaveState(
-        if (isSuccess) SaveState.Saved
-        else SaveState.Error
-      )
-    }
-  }
-
-  private fun doPatchRequest(callback: ((Boolean, APIResponse<JsonElement>) -> Unit)? = null) {
-    // TODO: Find a way to not have to cast this
-    (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
-      HttpMethod.Patch,
-      "polls/${pollID}",
-      _model.buildJsonDiff(),
-      callback
-    )
+    model.updateSaveState(SaveState.Saved)
+    pendingSaveEvent?.invoke()
   }
 
   override fun navigateBack(trySave: Boolean) = tryExit(trySave) { popSelf() }
