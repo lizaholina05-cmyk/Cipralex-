@@ -26,7 +26,9 @@ interface SettingsComponent : CommonInterface, BackHandlerOwner {
   fun navigateToSecurity()
   fun navigateToCustomFields()
   fun navigateToOpenSourceLicenses()
+  fun navigateToDebug()
   fun navigateToDebugStressTests()
+  fun navigateToDebugAvatarTest()
 
   fun onBackPressed()
 
@@ -38,7 +40,9 @@ interface SettingsComponent : CommonInterface, BackHandlerOwner {
     class SettingsSecurityChild(val component: SettingsSecurityComponent) : DetailsChild
     class SettingsCustomFieldsChild(val component: SettingsCustomFieldsComponent) : DetailsChild
     class SettingsOpenSourceLicensesChild(val component: SettingsOpenSourceLicensesComponent) : DetailsChild
+    class SettingsDebugChild(val component: SettingsDebugComponent) : DetailsChild
     class SettingsDebugStressTestsChild(val component: SettingsDebugStressTestsComponent) : DetailsChild
+    class SettingsDebugAvatarTestChild(val component: SettingsDebugAvatarTestComponent) : DetailsChild
   }
 }
 
@@ -62,7 +66,7 @@ class SettingsComponentImpl(
           navigateToSecurityFun = ::navigateToSecurity,
           navigateToCustomFieldsFun = ::navigateToCustomFields,
           navigateToOpenSourceLicensesFun = ::navigateToOpenSourceLicenses,
-          navigateToDebugStressTestsFun = ::navigateToDebugStressTests,
+          navigateToDebugFun = ::navigateToDebug,
           navigateToLoginScreenFun = navigateToLoginScreen
         )
       },
@@ -76,7 +80,9 @@ class SettingsComponentImpl(
   override fun navigateToSecurity() = navigator.activateDetails(DetailsConfig.Security)
   override fun navigateToCustomFields() = navigator.activateDetails(DetailsConfig.CustomFields)
   override fun navigateToOpenSourceLicenses() = navigator.activateDetails(DetailsConfig.OpenSourceLicenses)
+  override fun navigateToDebug() = navigator.activateDetails(DetailsConfig.Debug)
   override fun navigateToDebugStressTests() = navigator.activateDetails(DetailsConfig.DebugStressTests)
+  override fun navigateToDebugAvatarTest() = navigator.activateDetails(DetailsConfig.DebugAvatarTest)
 
   override fun onBackPressed() = navigator.pop()
 
@@ -116,7 +122,9 @@ class SettingsComponentImpl(
           )
         )
 
+      is DetailsConfig.Debug -> DetailsChild.SettingsDebugChild(SettingsDebugComponentImpl(componentContext, navigator::pop, ::navigateToDebugStressTests, ::navigateToDebugAvatarTest))
       is DetailsConfig.DebugStressTests -> DetailsChild.SettingsDebugStressTestsChild(SettingsDebugStressTestsComponentImpl(componentContext, navigator::pop))
+      is DetailsConfig.DebugAvatarTest -> DetailsChild.SettingsDebugAvatarTestChild(SettingsDebugAvatarTestComponentImpl(componentContext, navigator::pop))
 
       is DetailsConfig.OpenSourceLicenses ->
         DetailsChild.SettingsOpenSourceLicensesChild(
@@ -146,6 +154,10 @@ class SettingsComponentImpl(
     data object OpenSourceLicenses : DetailsConfig
 
     @Serializable
+    data object Debug : DetailsConfig
+    @Serializable
     data object DebugStressTests : DetailsConfig
+    @Serializable
+    data object DebugAvatarTest : DetailsConfig
   }
 }

@@ -110,7 +110,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
         navigation = {
           if (LocalChildPanelsMode.current == ChildPanelsMode.SINGLE) BackNavigationButton(component::navigateBack)
         },
-        titleTextState = TitleTextState("Тресс-тесты локального чата"),
+        titleTextState = TitleTextState("Стресс-тесты локального чата"),
         topAppBarState = topAppBarState,
         scrollBehavior = scrollBehavior
       )

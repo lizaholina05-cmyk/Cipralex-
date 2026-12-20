@@ -159,6 +159,65 @@ class MainActivity : AppCompatActivity() {
       return "file://${file.absolutePath}"
     }
 
+    override fun debugAvatarBackupExists(): Boolean =
+      context.filesDir.resolve("avatars_backup/avatar_urls.json").isFile
+
+    override fun debugCreateAvatarBackup(avatarUrlsJson: String): Boolean = runCatching {
+      val source = context.filesDir.resolve("avatars")
+      val backup = context.filesDir.resolve("avatars_backup")
+      if (backup.exists()) return@runCatching backup.resolve("avatar_urls.json").isFile
+      check(backup.mkdirs() || backup.isDirectory)
+      source.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
+        .forEach { file -> file.copyTo(backup.resolve(file.name), overwrite = false) }
+      backup.resolve("avatar_urls.json").writeText(avatarUrlsJson)
+      true
+    }.getOrDefault(false)
+
+    override fun debugRestoreAvatarFiles(): Boolean = runCatching {
+      val backup = context.filesDir.resolve("avatars_backup")
+      if (!backup.resolve("avatar_urls.json").isFile) return@runCatching false
+      val destination = context.filesDir.resolve("avatars").apply { mkdirs() }
+      destination.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
+        .forEach { it.delete() }
+      backup.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("\\d+\\.webp")) }
+        .forEach { it.copyTo(destination.resolve(it.name), overwrite = true) }
+      true
+    }.getOrDefault(false)
+
+    override fun debugDeleteAvatarBackup() {
+      context.filesDir.resolve("avatars_backup").deleteRecursively()
+    }
+
+    override fun debugAvatarStorageReport(): String = runCatching {
+      val directory = context.filesDir.resolve("avatars")
+      val files = directory.listFiles().orEmpty().filter { it.isFile }
+      val largest = files.maxByOrNull { it.length() }
+      "Размер папки avatars: " + files.sumOf { it.length() } + " байт; файлов: " + files.size +
+        "; самый большой: " + (largest?.name ?: "—") + " (" + (largest?.length() ?: 0) + " байт)"
+    }.getOrDefault("Не удалось прочитать папку avatars")
+
+    override fun debugAvatarMemoryReport(): String {
+      val runtime = Runtime.getRuntime()
+      return "Java heap: totalMemory=" + runtime.totalMemory() + " байт, freeMemory=" +
+        runtime.freeMemory() + " байт; native heap=" + android.os.Debug.getNativeHeapAllocatedSize() + " байт"
+    }
+
+    override fun prepareDebugAvatarSquare(bytes: ByteArray): ByteArray {
+      val source = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        ?: throw IllegalArgumentException("Не удалось декодировать изображение")
+      try {
+        val side = minOf(source.width, source.height)
+        val left = (source.width - side) / 2
+        val top = (source.height - side) / 2
+        val square = android.graphics.Bitmap.createBitmap(source, left, top, side, side)
+        try {
+          val output = java.io.ByteArrayOutputStream()
+          check(square.compress(android.graphics.Bitmap.CompressFormat.WEBP, 88, output))
+          return output.toByteArray()
+        } finally { square.recycle() }
+      } finally { source.recycle() }
+    }
+
     override fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String {
       val extension = fileName.substringAfterLast('.', "jpg").lowercase()
         .takeIf { it.matches(Regex("[a-z0-9]{1,5}")) } ?: "jpg"
@@ -169,7 +228,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun deleteLocalAvatar(avatarPath: String) {
       runCatching {
-        val filename = avatarPath.substringAfterLast('/')
+        val filename = avatarPath.substringBefore('?').substringAfterLast('/')
         context.filesDir.resolve("avatars").resolve(filename).delete()
       }
     }

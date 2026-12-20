@@ -132,6 +132,8 @@ interface ApiInterface {
   fun loadAlter(alterID: Int)
   fun setAlterPinned(alterID: Int, pinned: Boolean)
   fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any
+  suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean
+  suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>)
   fun removeAlterAvatar(alterID: Int)
 
   /* --------------- FRIENDS --------------- */
@@ -1232,6 +1234,26 @@ internal class ApiInterfaceImpl(
   override fun setAlterPinned(alterID: Int, pinned: Boolean) {
     val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID } ?: return
     updateLocalAlter(alter.copy(pinned = pinned))
+  }
+
+  override suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+    val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withContext false
+    val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withContext false
+    val versionedPath = localPath.substringBefore('?') + "?v=" + kotlin.time.Clock.System.now().toEpochMilliseconds()
+    updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+    true
+  }
+
+  override suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>) = withContext(Dispatchers.IO) {
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    val updated = current.map { alter ->
+      if (urls.containsKey(alter.id)) alter.copy(avatarUrl = urls[alter.id]) else alter
+    }
+    _alters.tryEmit(APIState.Success(updated))
+    _loadedAlters.value = _loadedAlters.value + updated.associate { it.id to APIState.Success(it) }
+    localWriteMutex.withLock {
+      platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(updated))
+    }
   }
 
   override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String) =

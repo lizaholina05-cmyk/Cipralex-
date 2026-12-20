@@ -96,7 +96,7 @@ private object LocalAvatarBitmapCache {
     val source = File(sourcePath)
     if (!source.isFile) return@withContext null
 
-    val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}"
+    val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}:$url"
     val bitmap = synchronized(memory) { memory.get(key) } ?: run {
       val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
       val cacheKey = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }

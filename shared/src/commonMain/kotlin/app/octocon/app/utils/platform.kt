@@ -128,6 +128,13 @@ interface CommonPlatformUtilities {
   fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? = null
   fun storeLocalChatAvatar(chatId: String, bytes: ByteArray): String? = null
   fun deleteLocalAvatar(avatarPath: String) = Unit
+  fun debugAvatarBackupExists(): Boolean = false
+  fun debugCreateAvatarBackup(avatarUrlsJson: String): Boolean = false
+  fun debugRestoreAvatarFiles(): Boolean = false
+  fun debugDeleteAvatarBackup() = Unit
+  fun debugAvatarStorageReport(): String = "Недоступно на этой платформе"
+  fun debugAvatarMemoryReport(): String = "Недоступно на этой платформе"
+  fun prepareDebugAvatarSquare(bytes: ByteArray): ByteArray = bytes
   fun readCrashLog(): String? = readLocalData("crash_log.txt")
   fun clearCrashLog() = writeLocalData("crash_log.txt", "")
 

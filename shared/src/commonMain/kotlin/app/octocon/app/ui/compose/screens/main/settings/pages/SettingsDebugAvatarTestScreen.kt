@@ -1,0 +1,248 @@
+package app.octocon.app.ui.compose.screens.main.settings.pages
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.octocon.app.ui.compose.LocalChildPanelsMode
+import app.octocon.app.ui.compose.components.shared.BackNavigationButton
+import app.octocon.app.ui.compose.components.shared.OctoScaffold
+import app.octocon.app.ui.compose.components.shared.OctoTopBar
+import app.octocon.app.ui.compose.components.shared.TitleTextState
+import app.octocon.app.ui.model.main.settings.SettingsDebugAvatarTestComponent
+import app.octocon.app.utils.globalSerializer
+import com.arkivanov.decompose.ExperimentalDecomposeApi
+import com.arkivanov.decompose.router.panels.ChildPanelsMode
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.readBytes
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlin.time.TimeSource
+import kotlin.time.measureTime
+
+@OptIn(ExperimentalDecomposeApi::class)
+@Composable
+fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
+  val alters = component.api.alters.collectAsState().value.ensureData
+  val scope = rememberCoroutineScope()
+  var selectedFiles by remember { mutableStateOf<List<PlatformFile>>(emptyList()) }
+  var confirmStart by remember { mutableStateOf(false) }
+  var confirmRestore by remember { mutableStateOf(false) }
+  var progress by remember { mutableIntStateOf(0) }
+  var total by remember { mutableIntStateOf(0) }
+  var running by remember { mutableStateOf(false) }
+  var report by remember { mutableStateOf("Тест ещё не запускался.") }
+  var avatarJob by remember { mutableStateOf<Job?>(null) }
+  val hasBackup = component.platformUtilities.debugAvatarBackupExists()
+
+  val picker = rememberFilePickerLauncher(
+    type = FileKitType.Image,
+    mode = FileKitMode.Multiple(),
+    onResult = { files ->
+      selectedFiles = files.orEmpty()
+      if (selectedFiles.isNotEmpty()) confirmStart = true
+    }
+  )
+
+  fun appendError(message: String) {
+    val old = component.platformUtilities.readCrashLog().orEmpty()
+    component.platformUtilities.writeLocalData("crash_log.txt", old + "\n[Тест аватарок] " + message)
+  }
+
+  fun startTest(files: List<PlatformFile>) {
+    if (running || files.isEmpty() || alters.isEmpty()) return
+    confirmStart = false
+    running = true
+    progress = 0
+    total = alters.size
+    avatarJob = scope.launch {
+      var succeeded = 0
+      var failed = 0
+      var canceled = false
+      var elapsed = kotlin.time.Duration.ZERO
+      var memoryBefore = ""
+      var memoryAfter = ""
+      val startedAt = TimeSource.Monotonic.markNow()
+      try {
+        withContext(Dispatchers.IO) {
+          memoryBefore = component.platformUtilities.debugAvatarMemoryReport()
+          if (!component.platformUtilities.debugAvatarBackupExists()) {
+            val originalUrls = alters.associate { it.id to (it.avatarUrl ?: "") }
+            val json = globalSerializer.encodeToString(originalUrls)
+            check(component.platformUtilities.debugCreateAvatarBackup(json)) {
+              "Не удалось создать резервную копию avatars_backup"
+            }
+          }
+          elapsed = measureTime {
+            alters.forEachIndexed { index, alter ->
+              currentCoroutineContext().ensureActive()
+              try {
+                val file = files[index % files.size]
+                val sourceBytes = file.readBytes()
+                val squareBytes = component.platformUtilities.prepareDebugAvatarSquare(sourceBytes)
+                check(component.api.setLocalAvatarForDebug(alter.id, squareBytes)) {
+                  "Не удалось сохранить аватар альтера " + alter.id
+                }
+                succeeded++
+              } catch (cancel: CancellationException) {
+                throw cancel
+              } catch (error: Throwable) {
+                failed++
+                runCatching {
+                  appendError(
+                    "Альтер " + alter.id + ", файл " + (index % files.size + 1) + ": " +
+                      (error.message ?: error::class.simpleName ?: "неизвестная ошибка")
+                  )
+                }
+              } finally {
+                withContext(Dispatchers.Main) { progress = index + 1 }
+              }
+            }
+          }
+          memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
+        }
+      } catch (cancel: CancellationException) {
+        canceled = true
+      } catch (error: Throwable) {
+        failed++
+        runCatching { appendError("Тест прерван: " + (error.message ?: error::class.simpleName)) }
+        memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
+      } finally {
+        withContext(NonCancellable + Dispatchers.Main) {
+          if (elapsed == kotlin.time.Duration.ZERO) elapsed = startedAt.elapsedNow()
+          if (memoryAfter.isBlank()) memoryAfter = component.platformUtilities.debugAvatarMemoryReport()
+          report = buildString {
+            appendLine("Тест: Загрузить картинки и назначить альтерам")
+            appendLine("Альтеров: " + alters.size + "; картинок: " + files.size)
+            appendLine("Успешно: " + succeeded + "; с ошибкой: " + failed)
+            appendLine("Общее время: " + elapsed.inWholeMilliseconds + " мс")
+            append("Среднее на аватарку: ")
+            if (succeeded + failed > 0) {
+              append(elapsed.inWholeNanoseconds / (succeeded + failed).toDouble() / 1_000_000.0)
+              appendLine(" мс")
+            } else appendLine("—")
+            appendLine("Память до: " + memoryBefore)
+            appendLine("Память после: " + memoryAfter)
+            append(component.platformUtilities.debugAvatarStorageReport())
+            if (canceled) appendLine("\nТест отменён пользователем.")
+          }
+          running = false
+          avatarJob = null
+        }
+      }
+    }
+  }
+
+  fun restoreBackup() {
+    confirmRestore = false
+    if (running) return
+    running = true
+    scope.launch {
+      try {
+        withContext(Dispatchers.IO) {
+          val json = component.platformUtilities.readLocalData("avatars_backup/avatar_urls.json")
+            ?: error("Резервная копия не найдена")
+          val urls = globalSerializer.decodeFromString<Map<Int, String>>(json)
+          check(component.platformUtilities.debugRestoreAvatarFiles()) { "Не удалось восстановить файлы аватарок" }
+          component.api.restoreLocalAvatarUrls(urls.mapValues { (_, value) -> value.ifBlank { null } })
+          component.platformUtilities.debugDeleteAvatarBackup()
+        }
+        report = "Прежние аватарки восстановлены. Резервная копия удалена."
+      } catch (error: Throwable) {
+        report = "Ошибка восстановления: " + (error.message ?: error::class.simpleName)
+      } finally {
+        running = false
+      }
+    }
+  }
+
+  OctoScaffold(
+    topBar = { topAppBarState, scrollBehavior, _ ->
+      OctoTopBar(
+        navigation = {
+          if (LocalChildPanelsMode.current == ChildPanelsMode.SINGLE) BackNavigationButton(component::navigateBack)
+        },
+        titleTextState = TitleTextState("Тест аватарок"),
+        topAppBarState = topAppBarState,
+        scrollBehavior = scrollBehavior
+      )
+    },
+    content = { _, _ ->
+      LazyColumn(
+        modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        item {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Выбери несколько изображений. Они будут назначены всем альтерам по кругу. Перед первой заменой создаётся резервная копия.")
+            Button(
+              onClick = { picker.launch() },
+              enabled = !running,
+              modifier = Modifier.fillMaxWidth()
+            ) { Text("Загрузить картинки из папки и назначить всем альтерам") }
+            if (selectedFiles.isNotEmpty()) Text("Выбрано картинок: " + selectedFiles.size)
+            if (running) {
+              Text("Обработка: " + progress + " / " + total, color = MaterialTheme.colorScheme.primary)
+              Button(onClick = { avatarJob?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Отмена") }
+            }
+            Button(
+              onClick = { confirmRestore = true },
+              enabled = !running && hasBackup,
+              modifier = Modifier.fillMaxWidth()
+            ) { Text("Восстановить прежние аватарки") }
+            Text("Отчёт", style = MaterialTheme.typography.titleMedium)
+            Text(report, style = MaterialTheme.typography.bodySmall)
+          }
+        }
+      }
+    }
+  )
+
+  if (confirmStart) {
+    AlertDialog(
+      onDismissRequest = { confirmStart = false },
+      title = { Text("Заменить аватарки?") },
+      text = { Text("Будут заменены аватарки всех " + alters.size + " альтеров. Перед первой заменой текущие файлы и URL будут сохранены в avatars_backup. Продолжить?") },
+      confirmButton = { TextButton(onClick = { startTest(selectedFiles) }) { Text("Заменить") } },
+      dismissButton = { TextButton(onClick = { confirmStart = false }) { Text("Отмена") } }
+    )
+  }
+
+  if (confirmRestore) {
+    AlertDialog(
+      onDismissRequest = { confirmRestore = false },
+      title = { Text("Восстановить прежние аватарки?") },
+      text = { Text("Тестовые аватарки будут заменены исходными файлами и URL из резервной копии. Резервная копия после восстановления будет удалена.") },
+      confirmButton = { TextButton(onClick = ::restoreBackup) { Text("Восстановить") } },
+      dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Отмена") } }
+    )
+  }
+}

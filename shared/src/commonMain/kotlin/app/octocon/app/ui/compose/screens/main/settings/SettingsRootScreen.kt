@@ -164,9 +164,6 @@ fun SettingsRootScreen(
   val app = Res.string.app.compose
 
   val markdownColors = markdownColor()
-  val clipboard = LocalClipboardManager.current
-  var crashLogOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-  var crashLog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
   val api: ApiInterface = component.api
   val settings: SettingsInterface = component.settings
@@ -223,6 +220,12 @@ fun SettingsRootScreen(
               spotlightDescription = Res.string.tooltip_settings_security_desc.compose,
               onClick = component::navigateToSecurity
             ) },
+            { SettingsNavigationItem(
+              cardGroupPosition = it,
+              text = "Отладка",
+              spotlightDescription = "Лог ошибок, стресс-тесты и тест аватарок",
+              onClick = component::navigateToDebug
+            ) },
             { if (!isSinglet) SettingsNavigationItem(
               cardGroupPosition = it,
               text = Res.string.custom_fields.compose,
@@ -251,32 +254,6 @@ fun SettingsRootScreen(
           )
 
           SettingsSection(
-            "Отладка",
-            settingsData,
-            {
-              SettingsButtonItem(
-                text = "Отладка / Лог ошибок",
-                buttonText = "Открыть",
-                spotlightDescription = "Просмотр и очистка локального журнала ошибок",
-                cardGroupPosition = it,
-                onClick = {
-                  val raw = platformUtilities.readCrashLog().orEmpty()
-                  crashLog = if (raw.isBlank()) "Ошибок нет" else raw.takeLast(50 * 1024)
-                  crashLogOpen = true
-                }
-              )
-            },
-            {
-              SettingsNavigationItem(
-                cardGroupPosition = it,
-                text = "Тресс-тесты локального чата",
-                spotlightDescription = "Нагрузочные тесты, проверка целостности и очистка тестовых данных",
-                onClick = component::navigateToDebugStressTests
-              )
-            }
-          )
-
-          SettingsSection(
             app_info,
             settingsData,
             { SettingsNavigationItem(
@@ -295,31 +272,7 @@ fun SettingsRootScreen(
     }
   )
 
-  if (crashLogOpen) {
-    AlertDialog(
-      onDismissRequest = { crashLogOpen = false },
-      title = { Text("Отладка / Лог ошибок") },
-      text = {
-        SelectionContainer {
-          LazyColumn(Modifier.heightIn(max = 440.dp)) {
-            item { Text(crashLog, style = MaterialTheme.typography.bodySmall) }
-          }
-        }
-      },
-      confirmButton = {
-        TextButton(onClick = { clipboard.setText(AnnotatedString(crashLog)) }) { Text("Скопировать") }
-      },
-      dismissButton = {
-        androidx.compose.foundation.layout.Row {
-          TextButton(onClick = {
-            platformUtilities.clearCrashLog()
-            crashLog = "Ошибок нет"
-          }) { Text("Очистить лог") }
-          TextButton(onClick = { crashLogOpen = false }) { Text("Закрыть") }
-        }
-      }
-    )
-  }
+
 }
 
 @Composable

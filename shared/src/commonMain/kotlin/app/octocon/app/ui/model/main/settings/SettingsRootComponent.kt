@@ -9,7 +9,7 @@ interface SettingsRootComponent : CommonInterface {
   fun navigateToSecurity()
   fun navigateToCustomFields()
   fun navigateToOpenSourceLicenses()
-  fun navigateToDebugStressTests()
+  fun navigateToDebug()
 
   fun logOut()
 }
@@ -21,7 +21,7 @@ class SettingsRootComponentImpl(
   val navigateToSecurityFun: () -> Unit,
   val navigateToCustomFieldsFun: () -> Unit,
   val navigateToOpenSourceLicensesFun: () -> Unit,
-  val navigateToDebugStressTestsFun: () -> Unit,
+  val navigateToDebugFun: () -> Unit,
   private val navigateToLoginScreenFun: () -> Unit
 ) : SettingsRootComponent, MainComponentContext by componentContext {
   override fun navigateToAppearance() = navigateToAppearanceFun()
@@ -29,7 +29,7 @@ class SettingsRootComponentImpl(
   override fun navigateToSecurity() = navigateToSecurityFun()
   override fun navigateToCustomFields() = navigateToCustomFieldsFun()
   override fun navigateToOpenSourceLicenses() = navigateToOpenSourceLicensesFun()
-  override fun navigateToDebugStressTests() = navigateToDebugStressTestsFun()
+  override fun navigateToDebug() = navigateToDebugFun()
 
   override fun logOut() {
     api.logOut()
