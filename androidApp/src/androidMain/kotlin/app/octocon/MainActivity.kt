@@ -71,9 +71,14 @@ class MainActivity : AppCompatActivity() {
   private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
   private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
-      val content = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
-      if (content != null) pendingJsonDocumentCallback?.invoke(content)
-      else Toast.makeText(this, "Не удалось прочитать файл", Toast.LENGTH_SHORT).show()
+      val callback = pendingJsonDocumentCallback
+      GlobalScope.launch(Dispatchers.IO) {
+        val content = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+        withContext(Dispatchers.Main) {
+          if (content != null) callback?.invoke(content)
+          else Toast.makeText(this@MainActivity, "Не удалось прочитать файл", Toast.LENGTH_SHORT).show()
+        }
+      }
     }
     pendingJsonDocumentCallback = null
   }
@@ -113,7 +118,21 @@ class MainActivity : AppCompatActivity() {
       runCatching { context.filesDir.resolve(fileName).takeIf { it.isFile }?.readText() }.getOrNull()
 
     override fun writeLocalData(fileName: String, contents: String) {
-      context.filesDir.resolve(fileName).writeText(contents)
+      context.filesDir.resolve(fileName).apply { parentFile?.mkdirs() }.writeText(contents)
+    }
+
+    override fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String {
+      val directory = context.filesDir.resolve("avatars").apply { mkdirs() }
+      val file = directory.resolve("$alterID.webp")
+      file.writeBytes(bytes)
+      return "file://${file.absolutePath}"
+    }
+
+    override fun deleteLocalAvatar(avatarPath: String) {
+      runCatching {
+        val filename = avatarPath.substringAfterLast('/')
+        context.filesDir.resolve("avatars").resolve(filename).delete()
+      }
     }
 
     override fun showAlert(message: String) {

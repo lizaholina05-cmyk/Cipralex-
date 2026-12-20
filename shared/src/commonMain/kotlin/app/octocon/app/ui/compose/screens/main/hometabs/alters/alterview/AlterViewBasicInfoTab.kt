@@ -350,10 +350,10 @@ fun AlterViewBasicInfoTab(
                       horizontalAlignment = Alignment.CenterHorizontally,
                       verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Person,
-                        modifier = Modifier.size(48.dp),
-                        contentDescription = Res.string.no_avatar.compose
+                      Text(
+                        name?.firstOrNull()?.toString()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                       )
                       Text(
                         Res.string.tap_to_set_avatar.compose,

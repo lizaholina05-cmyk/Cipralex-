@@ -195,7 +195,8 @@ class JournalEntryViewComponentImpl(
         return@combine false
       }
 
-      title != initialEntry!!.title ||
+      if (initialEntry == null) return@combine false
+      title != initialEntry.title ||
           contentState.content != initialContentState.content ||
           color != initialEntry.color
     }.stateIn(coroutineScope, SharingStarted.Eagerly, false)
@@ -231,11 +232,11 @@ class JournalEntryViewComponentImpl(
       _showUnencryptedWarning.value = true
     }
 
-    fun injectInitialEntry(entry: GlobalJournalEntry, decryptedContent: String?) {
+    fun injectInitialEntry(entry: GlobalJournalEntry, plainContent: String?) {
       _initialEntry.value = entry
       _title.value = entry.title
-      _initialContentState.value = JournalContentState.Ready(decryptedContent)
-      _contentState.value = JournalContentState.Ready(decryptedContent)
+      _initialContentState.value = JournalContentState.Ready(plainContent)
+      _contentState.value = JournalContentState.Ready(plainContent)
       _color.value = entry.color
       _alters.value = entry.alters
       _isLoaded.value = true
@@ -248,10 +249,11 @@ class JournalEntryViewComponentImpl(
 
     override fun revertChanges() {
       if (!isLoaded.value) return
-      _title.value = initialEntry.value!!.title
-      _contentState.value =
-        JournalContentState.Ready((_initialContentState.value as JournalContentState.Ready).content)
-      _color.value = initialEntry.value!!.color
+      val entry = initialEntry.value ?: return
+      val initialContent = _initialContentState.value as? JournalContentState.Ready ?: return
+      _title.value = entry.title
+      _contentState.value = JournalContentState.Ready(initialContent.content)
+      _color.value = entry.color
     }
 
     }

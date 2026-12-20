@@ -19,8 +19,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 
 interface AlterJournalEntryViewComponent : CommonInterface {
@@ -176,7 +174,8 @@ internal class AlterJournalEntryViewComponentImpl(
         return@combine false
       }
 
-      title != initialEntry!!.title ||
+      if (initialEntry == null) return@combine false
+      title != initialEntry.title ||
           contentState.content != initialContentState.content ||
           color != initialEntry.color
     }.stateIn(coroutineScope, SharingStarted.Eagerly, false)
@@ -212,41 +211,24 @@ internal class AlterJournalEntryViewComponentImpl(
       _showUnencryptedWarning.value = true
     }
 
-    fun injectInitialEntry(entry: AlterJournalEntry, decryptedContent: String?) {
+    fun injectInitialEntry(entry: AlterJournalEntry, plainContent: String?) {
       _initialEntry.value = entry
       _title.value = entry.title
-      _initialContentState.value = JournalContentState.Ready(decryptedContent)
-      _contentState.value = JournalContentState.Ready(decryptedContent)
+      _initialContentState.value = JournalContentState.Ready(plainContent)
+      _contentState.value = JournalContentState.Ready(plainContent)
       _color.value = entry.color
       _isLoaded.value = true
     }
 
     override fun revertChanges() {
       if (!isLoaded.value) return
-      _title.value = initialEntry.value!!.title
-      _contentState.value =
-        JournalContentState.Ready((_initialContentState.value as JournalContentState.Ready).content)
-      _color.value = initialEntry.value!!.color
+      val entry = initialEntry.value ?: return
+      val initialContent = _initialContentState.value as? JournalContentState.Ready ?: return
+      _title.value = entry.title
+      _contentState.value = JournalContentState.Ready(initialContent.content)
+      _color.value = entry.color
     }
 
-    fun buildJsonDiff(encryptData: (String) -> String) =
-      buildJsonObject {
-        if (_title.value != initialEntry.value!!.title)
-          put("title", _title.value)
 
-        if ((_contentState.value as JournalContentState.Ready).content != (_initialContentState.value as JournalContentState.Ready).content) {
-          if ((_contentState.value as JournalContentState.Ready).content == null) {
-            put("content", null)
-          } else {
-            put(
-              "content",
-              encryptData((_contentState.value as JournalContentState.Ready).content!!)
-            )
-          }
-        }
-
-        if (_color.value != initialEntry.value!!.color)
-          put("color", _color.value)
-      }.toString()
   }
 }

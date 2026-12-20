@@ -226,14 +226,16 @@ fun AlterJournalEntryViewScreen(
         }
 
         if (deleteEntryDialogOpen) {
-          DeleteJournalEntryDialog(
-            journalEntry = initialEntry!!,
-            onDismissRequest = { deleteEntryDialogOpen = false },
-            launchDeleteJournalEntry = {
-              api.deleteAlterJournalEntry(it.id)
-              component.navigateBack(false)
-            }
-          )
+          initialEntry?.let { entry ->
+            DeleteJournalEntryDialog(
+              journalEntry = entry,
+              onDismissRequest = { deleteEntryDialogOpen = false },
+              launchDeleteJournalEntry = {
+                api.deleteAlterJournalEntry(it.id)
+                component.navigateBack(false)
+              }
+            )
+          }
         }
 
         if (editTitleDialogOpen) {

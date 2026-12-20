@@ -236,8 +236,7 @@ fun SettingsRootScreen(
                 cardGroupPosition = it,
                 onClick = {
                   platformUtilities.openJsonDocument { content ->
-                    val importedCount = api.importPluralKitJson(content)
-                    if (importedCount > 0) platformUtilities.showAlert("Импортировано альтеров: $importedCount")
+                    api.importPluralKitJson(content)
                   }
                 }
               )

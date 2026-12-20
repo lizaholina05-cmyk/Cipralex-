@@ -330,14 +330,16 @@ fun JournalEntryViewScreen(
         }
 
         if (deleteEntryDialogOpen) {
-          DeleteJournalEntryDialog(
-            journalEntry = initialEntry!!,
-            onDismissRequest = { deleteEntryDialogOpen = false },
-            launchDeleteJournalEntry = {
-              api.deleteGlobalJournalEntry(it.id)
-              component.navigateBack(false)
-            }
-          )
+          initialEntry?.let { entry ->
+            DeleteJournalEntryDialog(
+              journalEntry = entry,
+              onDismissRequest = { deleteEntryDialogOpen = false },
+              launchDeleteJournalEntry = {
+                api.deleteGlobalJournalEntry(it.id)
+                component.navigateBack(false)
+              }
+            )
+          }
         }
 
         if (editTitleDialogOpen) {

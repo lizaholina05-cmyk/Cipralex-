@@ -63,6 +63,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
@@ -205,7 +207,7 @@ interface ApiInterface {
   fun setSystemAvatar(bytes: ByteArray, fileName: String)
   fun removeSystemAvatar()
 
-  fun importPluralKitJson(json: String): Int
+  fun importPluralKitJson(json: String)
   fun importSP(spToken: String)
   fun importPK(pkToken: String)
 
@@ -224,6 +226,8 @@ internal class ApiInterfaceImpl(
   override var firebaseMessagingToken: String? = null
 
   var socketSession: PhoenixSocketSession? = null
+
+  private val localWriteMutex = Mutex()
 
   private val _initComplete = MutableStateFlow(false)
   override val initComplete: StateFlow<Boolean> = _initComplete
@@ -304,17 +308,21 @@ internal class ApiInterfaceImpl(
             )
           )
         )
-        val savedAlters = platformUtilities.readLocalData("octocon-local-alters.json")
-          ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
-          .orEmpty()
+        val savedAlters = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-alters.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+            .orEmpty()
+        }
         _alters.tryEmit(APIState.Success(savedAlters))
         _loadedAlters.tryEmit(emptyMap())
         val savedTags = readLocalList<MyTag>("octocon-local-tags.json")
         val savedJournals = readLocalList<GlobalJournalEntry>("octocon-local-journal.json")
         val savedFronts = readLocalList<MyFrontItem>("octocon-local-fronts.json")
-        val savedAlterJournals = platformUtilities.readLocalData("octocon-local-alter-journals.json")
-          ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
-          .orEmpty()
+        val savedAlterJournals = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-alter-journals.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
+            .orEmpty()
+        }
         _tags.tryEmit(APIState.Success(savedTags))
         _globalJournals.tryEmit(APIState.Success(savedJournals))
         _alterJournals.tryEmit(savedAlterJournals)
@@ -1006,8 +1014,10 @@ internal class ApiInterfaceImpl(
       val localFronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
         .map { it.front }
         .filter { it.timeStart.toEpochMilliseconds() <= endAnchor * 1000 && (it.timeEnd?.toEpochMilliseconds() ?: Long.MAX_VALUE) >= startAnchor * 1000 }
+      val clustered = runCatching { clusterFrontData(localFronts, monthYearPair.second) }
+        .getOrElse { emptyList() }
       _frontHistory.tryEmit(_frontHistory.value.toMutableMap().apply {
-        this[monthYearPair] = APIState.Success(clusterFrontData(localFronts, monthYearPair.second))
+        this[monthYearPair] = APIState.Success(clustered)
       })
       successCallback?.invoke()
       return
@@ -1199,15 +1209,19 @@ internal class ApiInterfaceImpl(
   }
 
   override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String) =
-    launchIO {
-      app.octocon.app.api.setAlterAvatar(token.value, alterID, bytes, fileName).emitError()
+    coroutineScope.launch(Dispatchers.IO) {
+      val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@launch
+      val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@launch
+      updateLocalAlter(alter.copy(avatarUrl = localPath))
     }
 
-  override fun removeAlterAvatar(alterID: Int) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/alters/$alterID/avatar"
-    )
+  override fun removeAlterAvatar(alterID: Int) {
+    coroutineScope.launch(Dispatchers.IO) {
+      val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@launch
+      alter.avatarUrl?.let(platformUtilities::deleteLocalAvatar)
+      updateLocalAlter(alter.copy(avatarUrl = null))
+    }
+  }
 
   /* --------------- FRONTS --------------- */
 
@@ -1330,21 +1344,36 @@ internal class ApiInterfaceImpl(
     persistLocalJournals()
   }
 
-  private inline fun <reified T> readLocalList(fileName: String): List<T> =
-    platformUtilities.readLocalData(fileName)?.let { runCatching { globalSerializer.decodeFromString<List<T>>(it) }.getOrNull() }.orEmpty()
+  private suspend inline fun <reified T> readLocalList(fileName: String): List<T> =
+    withContext(Dispatchers.IO) {
+      platformUtilities.readLocalData(fileName)
+        ?.let { runCatching { globalSerializer.decodeFromString<List<T>>(it) }.getOrNull() }
+        .orEmpty()
+    }
 
   private fun persistLocalTags() = persistLocalList("octocon-local-tags.json", (_tags.value as? APIState.Success)?.data.orEmpty())
   private fun persistLocalFronts() = persistLocalList("octocon-local-fronts.json", (_fronts.value as? APIState.Success)?.data.orEmpty())
   private fun persistLocalJournals() = persistLocalList("octocon-local-journal.json", (_globalJournals.value as? APIState.Success)?.data.orEmpty())
 
   private inline fun <reified T> persistLocalList(fileName: String, value: T) {
-    runCatching { platformUtilities.writeLocalData(fileName, globalSerializer.encodeToString(value)) }
-      .onFailure { platformLog("Failed to save $fileName: ${it.message}") }
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching { platformUtilities.writeLocalData(fileName, globalSerializer.encodeToString(value)) }
+          .onFailure { platformLog("Failed to save $fileName: ${it.message}") }
+      }
+    }
   }
 
-  private fun persistLocalAlterJournals() = runCatching {
-    platformUtilities.writeLocalData("octocon-local-alter-journals.json", globalSerializer.encodeToString(_alterJournals.value))
-  }.onFailure { platformLog("Failed to save local alter journals: ${it.message}") }
+  private fun persistLocalAlterJournals() {
+    val snapshot = _alterJournals.value
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching {
+          platformUtilities.writeLocalData("octocon-local-alter-journals.json", globalSerializer.encodeToString(snapshot))
+        }.onFailure { platformLog("Failed to save local alter journals: ${it.message}") }
+      }
+    }
+  }
 
   private fun createLocalTag(name: String, parentTagID: String?) {
     val cleanName = name.trim()
@@ -1402,13 +1431,17 @@ internal class ApiInterfaceImpl(
   }
 
   private fun persistLocalAlters() {
-    val current = (_alters.value as? APIState.Success)?.data ?: return
-    runCatching {
-      platformUtilities.writeLocalData(
-        "octocon-local-alters.json",
-        globalSerializer.encodeToString(current)
-      )
-    }.onFailure { platformLog("Failed to save local alters: ${it.message}") }
+    val snapshot = (_alters.value as? APIState.Success)?.data ?: return
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching {
+          platformUtilities.writeLocalData(
+            "octocon-local-alters.json",
+            globalSerializer.encodeToString(snapshot)
+          )
+        }.onFailure { platformLog("Failed to save local alters: ${it.message}") }
+      }
+    }
   }
 
   fun updateLocalTag(tag: MyTag) {
@@ -1703,8 +1736,9 @@ internal class ApiInterfaceImpl(
       "settings/avatar"
     )
 
-  override fun importPluralKitJson(json: String): Int {
-    return runCatching {
+  override fun importPluralKitJson(json: String) {
+    coroutineScope.launch(Dispatchers.IO) {
+      val result = runCatching {
       val root = globalSerializer.parseToJsonElement(json).jsonObject
       val system = root["system"]?.jsonObject ?: root
       fun text(obj: kotlinx.serialization.json.JsonObject, key: String): String? =
@@ -1801,10 +1835,19 @@ internal class ApiInterfaceImpl(
       platformUtilities.writeLocalData("octocon-pk-imported.json", globalSerializer.encodeToString(imported))
       frontsNow.filter { it.primary }.lastOrNull()?.front?.alterID?.let(::setPrimaryFront)
       added
-    }.getOrElse { error ->
-      val detail = error.message ?: "ошибка формата"
-      platformUtilities.showAlert("Не удалось импортировать JSON: $detail")
-      0
+      }
+      val importedCount = result.getOrElse { error ->
+        val detail = error.message ?: "ошибка формата"
+        withContext(Dispatchers.Main) {
+          platformUtilities.showAlert("Не удалось импортировать JSON: $detail")
+        }
+        return@launch
+      }
+      if (importedCount > 0) {
+        withContext(Dispatchers.Main) {
+          platformUtilities.showAlert("Импортировано альтеров: $importedCount")
+        }
+      }
     }
   }
 
