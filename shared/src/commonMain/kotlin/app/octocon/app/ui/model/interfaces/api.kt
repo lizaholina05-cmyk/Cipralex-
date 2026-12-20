@@ -303,7 +303,6 @@ internal class ApiInterfaceImpl(
         _polls.tryEmit(APIState.Success(emptyList()))
         _fronts.tryEmit(APIState.Success(emptyList()))
         _friends.tryEmit(APIState.Success(emptyList()))
-        _friendRequests.tryEmit(APIState.Success(FriendRequests()))
         _initComplete.tryEmit(true)
       }
     }
