@@ -172,7 +172,7 @@ fun SettingsDebugAvatarTestScreen(component: SettingsDebugAvatarTestComponent) {
             ?: error("Резервная копия не найдена")
           val urls = globalSerializer.decodeFromString<Map<Int, String>>(json)
           check(component.platformUtilities.debugRestoreAvatarFiles()) { "Не удалось восстановить файлы аватарок" }
-          component.api.restoreLocalAvatarUrls(urls.mapValues { (_, value) -> value.ifBlank { null } })
+          component.api.restoreLocalAvatarUrls(urls.mapValues { (_, value) -> value.takeIf { it.isNotBlank() } })
           component.platformUtilities.debugDeleteAvatarBackup()
         }
         report = "Прежние аватарки восстановлены. Резервная копия удалена."
