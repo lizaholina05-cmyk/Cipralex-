@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.Image
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -323,6 +332,141 @@ internal fun LocalChatDateDivider(
           fontWeight = FontWeight.SemiBold,
           textAlign = TextAlign.Center
         )
+      )
+    }
+  }
+}
+
+
+@Composable
+internal fun LocalChatIconButton(
+  image: ImageVector,
+  description: String,
+  onClick: () -> Unit,
+  colors: LocalChatColors,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true
+) {
+  Box(
+    modifier = modifier
+      .size(42.dp)
+      .clip(CircleShape)
+      .clickable(
+        enabled = enabled,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick
+      ),
+    contentAlignment = Alignment.Center
+  ) {
+    Image(
+      imageVector = image,
+      contentDescription = description,
+      modifier = Modifier.size(21.dp),
+      alpha = if (enabled) 1f else .4f
+    )
+  }
+}
+
+@Composable
+internal fun LocalChatDialog(
+  title: String,
+  colors: LocalChatColors,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+  actions: @Composable Row.() -> Unit
+) {
+  Dialog(onDismissRequest = onDismiss) {
+    LocalChatPanel(
+      modifier = modifier.fillMaxWidth().widthIn(max = 440.dp),
+      color = colors.panel,
+      shape = RoundedCornerShape(24.dp),
+      elevation = 18.dp
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+      ) {
+        BasicText(
+          title,
+          style = TextStyle(
+            color = colors.primaryText,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold
+          )
+        )
+        content()
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End,
+          verticalAlignment = Alignment.CenterVertically,
+          content = actions
+        )
+      }
+    }
+  }
+}
+
+@Composable
+internal fun LocalChatBottomSheet(
+  colors: LocalChatColors,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable Column.() -> Unit
+) {
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Box(
+      modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = .42f))
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        ),
+      contentAlignment = Alignment.BottomCenter
+    ) {
+      Column(
+        modifier = modifier.fillMaxWidth().heightIn(max = 680.dp)
+          .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+          .background(colors.panel)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {}
+          )
+          .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content
+      )
+    }
+  }
+}
+
+@Composable
+internal fun LocalChatPopupMenu(
+  expanded: Boolean,
+  onDismiss: () -> Unit,
+  colors: LocalChatColors,
+  content: @Composable Column.() -> Unit
+) {
+  if (!expanded) return
+  Popup(
+    alignment = Alignment.TopEnd,
+    onDismissRequest = onDismiss
+  ) {
+    LocalChatPanel(
+      modifier = Modifier.padding(top = 8.dp, end = 8.dp).widthIn(min = 190.dp, max = 280.dp),
+      color = colors.panel,
+      shape = RoundedCornerShape(18.dp),
+      elevation = 14.dp
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(7.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        content = content
       )
     }
   }
