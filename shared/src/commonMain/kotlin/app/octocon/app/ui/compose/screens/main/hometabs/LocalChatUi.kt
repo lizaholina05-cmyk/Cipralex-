@@ -456,7 +456,7 @@ internal fun LocalChatPopupMenu(
   expanded: Boolean,
   onDismiss: () -> Unit,
   colors: LocalChatColors,
-  content: @Composable Column.() -> Unit
+  content: @Composable ColumnScope.() -> Unit
 ) {
   if (!expanded) return
   Popup(
