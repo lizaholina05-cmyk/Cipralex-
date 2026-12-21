@@ -78,6 +78,7 @@ fun LocalChatsScreen(
   val messages by store.messages.collectAsState()
   val alters = api.alters.collectAsState().value.ensureData
   val scope = rememberCoroutineScope()
+  val chatUi = rememberLocalChatColors()
   var active by remember { mutableStateOf<ChatEntity?>(null) }
   var query by remember { mutableStateOf("") }
   var debouncedQuery by remember { mutableStateOf("") }
@@ -217,10 +218,12 @@ fun LocalChatsScreen(
       }
     ) { _, _ ->
       Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-          value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-          placeholder = { Text("Поиск чатов") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true,
-          shape = RoundedCornerShape(24.dp)
+        LocalChatTextInput(
+          value = query,
+          onValueChange = { query = it },
+          placeholder = "Поиск чатов",
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+          colors = chatUi
         )
         val visibleChats = chats.filter { chat ->
           chatTitle(chat).contains(debouncedQuery, true) ||
@@ -467,11 +470,13 @@ fun LocalChatsScreen(
                 Icon(Icons.Rounded.ImageAttachment, "Прикрепить изображение")
               }
               Spacer(Modifier.width(2.dp))
-              OutlinedTextField(
-                value = draft, onValueChange = { draft = it },
+              LocalChatTextInput(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = "Сообщение",
                 modifier = Modifier.weight(1f).heightIn(min = 40.dp),
-                placeholder = { Text("Сообщение") },
-                shape = RoundedCornerShape(24.dp),
+                colors = chatUi,
+                singleLine = false,
                 maxLines = 4
               )
               Spacer(Modifier.width(6.dp))
@@ -501,8 +506,10 @@ fun LocalChatsScreen(
       },
       content = { padding, _ ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-        if (messageSearchVisible) OutlinedTextField(messageSearch, { messageSearch = it },
-          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), placeholder = { Text("Поиск сообщений") }, singleLine = true)
+        if (messageSearchVisible) LocalChatTextInput(
+          messageSearch, { messageSearch = it }, "Поиск сообщений",
+          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), chatUi
+        )
         if (visibleMessages.isEmpty()) {
           Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text("Пока нет сообщений. Напишите первым.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -615,8 +622,8 @@ fun LocalChatsScreen(
       ModalBottomSheet(onDismissRequest = { senderSheet = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 620.dp)) {
           Text("Кто пишет?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
-          OutlinedTextField(senderSearch, { senderSearch = it }, Modifier.fillMaxWidth(),
-            placeholder = { Text("Поиск по имени и местоимениям") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+          LocalChatTextInput(senderSearch, { senderSearch = it }, "Поиск по имени и местоимениям",
+            Modifier.fillMaxWidth(), chatUi)
           LazyColumn(Modifier.weight(1f, fill = false).padding(top = 8.dp)) {
             items(alters.filter { it.id in allowedSenderIds && ((it.name ?: "").contains(debouncedSenderSearch, true) ||
               (it.pronouns ?: "").contains(debouncedSenderSearch, true)) }, key = { it.id }) { alter ->
@@ -664,8 +671,8 @@ fun LocalChatsScreen(
       text = { Column(Modifier.heightIn(max = 520.dp)) {
         Text("Участник A: ${if (directFirst < 0) "не выбран" else alterName(directFirst)}")
         Text("Участник B: ${if (directSecond < 0) "не выбран" else alterName(directSecond)}")
-        OutlinedTextField(directSearch, { directSearch = it }, Modifier.fillMaxWidth(),
-          placeholder = { Text("Поиск по имени и местоимениям") }, singleLine = true)
+        LocalChatTextInput(directSearch, { directSearch = it }, "Поиск по имени и местоимениям",
+          Modifier.fillMaxWidth(), chatUi)
         LazyColumn(Modifier.weight(1f, fill = false)) {
           items(filtered, key = { it.id }) { alter ->
             val alreadyChosen = alter.id == directFirst || alter.id == directSecond
@@ -707,9 +714,9 @@ fun LocalChatsScreen(
       onDismissRequest = { groupDialog = false },
       title = { Text("Новая группа") },
       text = { Column(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-        OutlinedTextField(value = groupName, onValueChange = { groupName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название группы") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
-        OutlinedTextField(groupSearch, { groupSearch = it }, Modifier.fillMaxWidth(),
-          placeholder = { Text("Поиск участников") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+        LocalChatTextInput(groupName, { groupName = it }, "Название группы", Modifier.fillMaxWidth(), chatUi,
+          keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
+        LocalChatTextInput(groupSearch, { groupSearch = it }, "Поиск участников", Modifier.fillMaxWidth(), chatUi)
         Text("Выбрано: ${groupMembers.size}", style = MaterialTheme.typography.labelMedium)
         groupError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 210.dp)) {
@@ -761,7 +768,7 @@ fun LocalChatsScreen(
     AlertDialog(
       onDismissRequest = { renameTarget = null },
       title = { Text("Переименовать чат") },
-      text = { OutlinedTextField(renameDraft, { renameDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Название") }) },
+      text = { LocalChatTextInput(renameDraft, { renameDraft = it }, "Название", Modifier.fillMaxWidth(), chatUi) },
       confirmButton = { TextButton(enabled = renameDraft.isNotBlank(), onClick = {
         scope.launch { runCatching { store.renameChat(target.id, renameDraft) }.onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") } }
         renameTarget = null
@@ -812,8 +819,8 @@ fun LocalChatsScreen(
       Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
         Text("Участники группы", style = MaterialTheme.typography.titleLarge)
         Text("Выбрано: ${editParticipantIds.size} · минимум 2", style = MaterialTheme.typography.labelMedium)
-        OutlinedTextField(participantSearch, { participantSearch = it }, Modifier.fillMaxWidth(),
-          placeholder = { Text("Поиск по 3200+ альтерам") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+        LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск по 3200+ альтерам",
+          Modifier.fillMaxWidth(), chatUi)
         participantError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
           items(filtered, key = { it.id }) { alter ->
@@ -863,7 +870,7 @@ fun LocalChatsScreen(
     AlertDialog(
       onDismissRequest = { editing = null },
       title = { Text("Изменить сообщение") },
-      text = { OutlinedTextField(editDraft, { editDraft = it }, modifier = Modifier.fillMaxWidth()) },
+      text = { LocalChatTextInput(editDraft, { editDraft = it }, "Текст сообщения", Modifier.fillMaxWidth(), chatUi, singleLine = false, maxLines = 6) },
       confirmButton = { TextButton(enabled = editDraft.isNotBlank(), onClick = {
         scope.launch { store.edit(message.id, editDraft) }
         editing = null
