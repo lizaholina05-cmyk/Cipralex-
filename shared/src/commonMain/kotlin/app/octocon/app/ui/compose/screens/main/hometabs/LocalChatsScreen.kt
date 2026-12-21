@@ -41,10 +41,18 @@ import app.octocon.app.api.model.Alter
 import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
+import app.octocon.app.ui.compose.LocalNavigationType
+import app.octocon.app.ui.compose.NavigationType
 import app.octocon.app.ui.compose.components.AlterCardPlaceholderImage
+import app.octocon.app.ui.compose.components.shared.OctoScaffold
+import app.octocon.app.ui.compose.components.shared.OctoTopBar
+import app.octocon.app.ui.compose.components.shared.OpenDrawerNavigationButton
+import app.octocon.app.ui.compose.components.shared.TitleTextState
+import app.octocon.app.ui.compose.screens.GLOBAL_PADDING
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.compose
 import app.octocon.app.utils.directlyCompressImage
 import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.loadLocalChatMediaImage
@@ -55,6 +63,8 @@ import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import octoconapp.shared.generated.resources.Res
+import octoconapp.shared.generated.resources.chats
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -182,90 +192,134 @@ fun LocalChatsScreen(
   }
 
   if (active == null) {
-    Scaffold(topBar = {
-      TopAppBar(title = { Text("Чаты") }, actions = {
-        IconButton(onClick = { createDialog = true }) { Icon(Icons.Rounded.Add, "Создать чат") }
-      })
-    }) { padding ->
-      Column(Modifier.fillMaxSize().padding(padding)) {
+    OctoScaffold(
+      hasHoistedBottomBar = true,
+      topBar = { topAppBarState, scrollBehavior, _ ->
+        OctoTopBar(
+          titleTextState = TitleTextState(Res.string.chats.compose),
+          navigation = {
+            val navigationType = LocalNavigationType.current
+            if (navigationType == NavigationType.BOTTOM_BAR) {
+              OpenDrawerNavigationButton()
+            }
+          },
+          actions = {
+            IconButton(onClick = { createDialog = true }) { Icon(Icons.Rounded.Add, "Создать чат") }
+          },
+          topAppBarState = topAppBarState,
+          scrollBehavior = scrollBehavior
+        )
+      },
+      floatingActionButton = {
+        FloatingActionButton(onClick = { createDialog = true }) {
+          Icon(Icons.Rounded.Add, contentDescription = "Создать чат")
+        }
+      }
+    ) { _, _ ->
+      Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
           value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-          placeholder = { Text("Поиск чатов") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true
+          placeholder = { Text("Поиск чатов") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true,
+          shape = RoundedCornerShape(24.dp)
         )
         val visibleChats = chats.filter { chat ->
           chatTitle(chat).contains(debouncedQuery, true) ||
             messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
         }.sortedWith(compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
           .thenByDescending { it.lastMessageAt })
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (visibleChats.isEmpty()) {
+          Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
+            Card(
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+              Column(Modifier.padding(GLOBAL_PADDING).fillMaxWidth()) {
+                Text("Нет чатов", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                  "Создайте личный чат или группу. Все сообщения хранятся локально на устройстве.",
+                  style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { createDialog = true }) { Text("Создать чат") }
+              }
+            }
+          }
+        } else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
           items(visibleChats, key = { it.id }) { chat ->
             val last = messages.lastOrNull { it.chatId == chat.id }
             val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
-            val dismissState = rememberSwipeToDismissBoxState(
-              confirmValueChange = { target ->
-                if (target == SwipeToDismissBoxValue.EndToStart && chat.type != ChatType.GENERAL) {
-                  scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
+            // Recreate the swipe state whenever the pinned flag flips: a settled
+            // SwipeToDismissBoxState never resets on its own when confirmValueChange
+            // returns false, which made repeat swipes (and re-pinning after a button
+            // unpin) dead.
+            key(chat.id, chat.userPinned) {
+              val dismissState = rememberSwipeToDismissBoxState(
+                confirmValueChange = { target ->
+                  if (target == SwipeToDismissBoxValue.EndToStart && chat.type != ChatType.GENERAL) {
+                    scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
+                  }
+                  false
                 }
-                false
-              }
-            )
-            SwipeToDismissBox(
-              state = dismissState,
-              enableDismissFromStartToEnd = false,
-              enableDismissFromEndToStart = chat.type != ChatType.GENERAL,
-              backgroundContent = {
-                Row(
-                  Modifier.fillMaxSize()
-                    .background(if (chat.userPinned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 22.dp),
-                  horizontalArrangement = Arrangement.End,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Icon(Icons.Rounded.PushPin, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                  Spacer(Modifier.width(8.dp))
-                  Text(if (chat.userPinned) "Открепить" else "Закрепить", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-              },
-              content = {
-                Surface(
-                  modifier = Modifier.fillMaxWidth().combinedClickable(
-                    onClick = {
-                      active = chat
-                      onChatOpenChanged(true)
-                      senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
-                      scope.launch { store.markOpened(chat.id) }
-                    },
-                    onLongClick = { actionChat = chat }
-                  ),
-                  color = MaterialTheme.colorScheme.surface
-                ) {
-                  Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                      Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
-                          Spacer(Modifier.width(5.dp))
-                          Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+              )
+              SwipeToDismissBox(
+                state = dismissState,
+                enableDismissFromStartToEnd = false,
+                enableDismissFromEndToStart = chat.type != ChatType.GENERAL,
+                backgroundContent = {
+                  Row(
+                    Modifier.fillMaxSize()
+                      .background(if (chat.userPinned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer)
+                      .padding(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(Icons.Rounded.PushPin, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (chat.userPinned) "Открепить" else "Закрепить", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                  }
+                },
+                content = {
+                  Surface(
+                    modifier = Modifier.fillMaxWidth().combinedClickable(
+                      onClick = {
+                        active = chat
+                        onChatOpenChanged(true)
+                        senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+                        scope.launch { store.markOpened(chat.id) }
+                      },
+                      onLongClick = { actionChat = chat }
+                    ),
+                    color = MaterialTheme.colorScheme.surface
+                  ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                      ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
+                      Spacer(Modifier.width(12.dp))
+                      Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                          if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
+                            Spacer(Modifier.width(5.dp))
+                            Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                          }
+                          if (chat.userPinned) {
+                            Spacer(Modifier.width(4.dp))
+                            Text("Закреплён", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                          }
                         }
-                        if (chat.userPinned) {
-                          Spacer(Modifier.width(4.dp))
-                          Text("Закреплён", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
+                        Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
+                          maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          style = MaterialTheme.typography.bodyMedium)
                       }
-                      Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                      if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                      if (unread > 0) Badge { Text(unread.toString()) }
+                      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (unread > 0) Badge { Text(unread.toString()) }
+                      }
                     }
                   }
                 }
-              }
-            )
+              )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
           }
         }
@@ -888,7 +942,7 @@ private fun TextWithTime(text: String, time: String, modifier: Modifier = Modifi
     Text(
       buildAnnotatedString {
         append(text)
-        withStyle(SpanStyle(color = Color.Transparent)) { append("\u2007\u2007$time") }
+        withStyle(SpanStyle(color = Color.Transparent)) { append("  $time") }
       },
       style = MaterialTheme.typography.bodyLarge
     )
