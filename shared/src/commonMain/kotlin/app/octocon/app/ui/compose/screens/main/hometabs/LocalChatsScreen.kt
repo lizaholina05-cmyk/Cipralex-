@@ -956,6 +956,7 @@ private fun clock(ms: Long): String {
 
 @Composable
 private fun TextWithTime(text: String, time: String, modifier: Modifier = Modifier) {
+  val chatUi = rememberLocalChatColors()
   Box(modifier) {
     Text(
       buildAnnotatedString {
@@ -1003,6 +1004,7 @@ private fun ChatMediaPreview(
   contentScale: ContentScale = ContentScale.Fit,
   fixedBounds: Boolean = false
 ) {
+  val chatUi = rememberLocalChatColors()
   val animated = uri.endsWith(".gif", true) || uri.endsWith(".webp", true)
   if (animated) {
     LocalChatAnimatedMedia(uri, modifier, contentScale)
