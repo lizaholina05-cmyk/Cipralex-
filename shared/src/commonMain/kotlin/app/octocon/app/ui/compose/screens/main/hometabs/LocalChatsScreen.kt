@@ -891,6 +891,7 @@ private fun ChatAvatar(
   fallbackAlterId: Int?,
   modifier: Modifier = Modifier
 ) {
+  val chatUi = rememberLocalChatColors()
   if (chat.type == ChatType.DIRECT && chat.avatarUri == null) {
     AlterChatAvatar(alters.firstOrNull { it.id == fallbackAlterId }, modifier)
     return
@@ -914,6 +915,7 @@ private fun ChatAvatar(
 
 @Composable
 private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
+  val chatUi = rememberLocalChatColors()
   if (alter == null) {
     LocalChatPanel(modifier, color = chatUi.elevated, shape = RoundedCornerShape(17.dp)) {
       Box(contentAlignment = Alignment.Center) {
