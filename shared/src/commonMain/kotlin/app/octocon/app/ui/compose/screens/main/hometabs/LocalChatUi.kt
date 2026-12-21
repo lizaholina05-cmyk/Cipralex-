@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -48,6 +50,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -471,5 +475,299 @@ internal fun LocalChatPopupMenu(
         content = content
       )
     }
+  }
+}
+
+
+/* Same call-site vocabulary as the previous screen, backed only by Foundation/UI. */
+@Composable
+internal fun Text(
+  text: String,
+  modifier: Modifier = Modifier,
+  color: Color = Color.Unspecified,
+  style: TextStyle = TextStyle.Default,
+  fontWeight: FontWeight? = null,
+  maxLines: Int = Int.MAX_VALUE,
+  overflow: TextOverflow = TextOverflow.Clip
+) {
+  val overrides = TextStyle(
+    color = color,
+    fontWeight = fontWeight
+  )
+  BasicText(
+    text = text,
+    modifier = modifier,
+    style = style.merge(overrides),
+    maxLines = maxLines,
+    overflow = overflow
+  )
+}
+
+@Composable
+internal fun Text(
+  text: AnnotatedString,
+  modifier: Modifier = Modifier,
+  color: Color = Color.Unspecified,
+  style: TextStyle = TextStyle.Default,
+  maxLines: Int = Int.MAX_VALUE,
+  overflow: TextOverflow = TextOverflow.Clip
+) {
+  BasicText(
+    text = text,
+    modifier = modifier,
+    style = style.merge(TextStyle(color = color)),
+    maxLines = maxLines,
+    overflow = overflow
+  )
+}
+
+@Composable
+internal fun Icon(
+  imageVector: ImageVector,
+  contentDescription: String?,
+  modifier: Modifier = Modifier,
+  tint: Color = Color.Unspecified
+) {
+  Image(
+    imageVector = imageVector,
+    contentDescription = contentDescription,
+    modifier = modifier,
+    colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
+  )
+}
+
+@Composable
+internal fun IconButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  content: @Composable RowScope.() -> Unit
+) {
+  Row(
+    modifier = modifier.size(42.dp).clip(CircleShape).clickable(
+      enabled = enabled,
+      interactionSource = remember { MutableInteractionSource() },
+      indication = null,
+      onClick = onClick
+    ),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+    content = content
+  )
+}
+
+@Composable
+internal fun TextButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  content: @Composable RowScope.() -> Unit
+) {
+  Row(
+    modifier = modifier.clip(CircleShape).clickable(
+      enabled = enabled,
+      interactionSource = remember { MutableInteractionSource() },
+      indication = null,
+      onClick = onClick
+    ).padding(horizontal = 12.dp, vertical = 9.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+    content = content
+  )
+}
+
+@Composable
+internal fun Button(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  content: @Composable RowScope.() -> Unit
+) {
+  val colors = rememberLocalChatColors()
+  Row(
+    modifier = modifier.clip(CircleShape)
+      .background(if (enabled) colors.accent else colors.secondaryText.copy(alpha = .35f))
+      .clickable(
+        enabled = enabled,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick
+      ).padding(horizontal = 17.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+    content = content
+  )
+}
+
+@Composable
+internal fun FilledIconButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  content: @Composable RowScope.() -> Unit
+) {
+  val colors = rememberLocalChatColors()
+  Row(
+    modifier = modifier.clip(CircleShape)
+      .background(if (enabled) colors.accent else colors.secondaryText.copy(alpha = .35f))
+      .clickable(
+        enabled = enabled,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick
+      ),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+    content = content
+  )
+}
+
+@Composable
+internal fun FloatingActionButton(
+  onClick: () -> Unit,
+  content: @Composable RowScope.() -> Unit
+) {
+  val colors = rememberLocalChatColors()
+  Row(
+    modifier = Modifier.padding(16.dp).size(56.dp).shadow(8.dp, CircleShape)
+      .clip(CircleShape).background(colors.accent)
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick
+      ),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
+    content = content
+  )
+}
+
+@Composable
+internal fun Badge(content: @Composable RowScope.() -> Unit) {
+  val colors = rememberLocalChatColors()
+  Row(
+    modifier = Modifier.clip(CircleShape).background(colors.accent)
+      .padding(horizontal = 7.dp, vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    content = content
+  )
+}
+
+@Composable
+internal fun DropdownMenu(
+  expanded: Boolean,
+  onDismissRequest: () -> Unit,
+  content: @Composable ColumnScope.() -> Unit
+) {
+  LocalChatPopupMenu(expanded, onDismissRequest, rememberLocalChatColors(), content)
+}
+
+@Composable
+internal fun DropdownMenuItem(
+  text: @Composable () -> Unit,
+  onClick: () -> Unit,
+  leadingIcon: (@Composable () -> Unit)? = null
+) {
+  val colors = rememberLocalChatColors()
+  Row(
+    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick
+      ).padding(horizontal = 10.dp, vertical = 11.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp)
+  ) {
+    if (leadingIcon != null) leadingIcon()
+    Box(Modifier.weight(1f)) { text() }
+  }
+}
+
+@Composable
+internal fun ModalBottomSheet(
+  onDismissRequest: () -> Unit,
+  content: @Composable ColumnScope.() -> Unit
+) {
+  LocalChatBottomSheet(rememberLocalChatColors(), onDismissRequest, content = content)
+}
+
+@Composable
+internal fun AlertDialog(
+  onDismissRequest: () -> Unit,
+  title: @Composable () -> Unit,
+  text: @Composable () -> Unit,
+  confirmButton: @Composable () -> Unit,
+  dismissButton: @Composable (() -> Unit)? = null
+) {
+  val colors = rememberLocalChatColors()
+  Dialog(onDismissRequest = onDismissRequest) {
+    LocalChatPanel(
+      modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
+      color = colors.panel,
+      shape = RoundedCornerShape(24.dp),
+      elevation = 18.dp
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+      ) {
+        title()
+        text()
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          if (dismissButton != null) dismissButton()
+          confirmButton()
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun ListItem(
+  headlineContent: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+  supportingContent: (@Composable () -> Unit)? = null,
+  leadingContent: (@Composable () -> Unit)? = null,
+  trailingContent: (@Composable () -> Unit)? = null
+) {
+  Row(
+    modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+      .padding(horizontal = 8.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp)
+  ) {
+    if (leadingContent != null) leadingContent()
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      headlineContent()
+      if (supportingContent != null) supportingContent()
+    }
+    if (trailingContent != null) trailingContent()
+  }
+}
+
+@Composable
+internal fun Checkbox(
+  checked: Boolean,
+  onCheckedChange: ((Boolean) -> Unit)?,
+  modifier: Modifier = Modifier
+) {
+  val colors = rememberLocalChatColors()
+  Box(
+    modifier = modifier.size(24.dp).clip(CircleShape)
+      .border(1.5.dp, if (checked) colors.accent else colors.secondaryText, CircleShape)
+      .background(if (checked) colors.accent else Color.Transparent)
+      .clickable(
+        enabled = onCheckedChange != null,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null
+      ) { onCheckedChange?.invoke(!checked) },
+    contentAlignment = Alignment.Center
+  ) {
+    if (checked) BasicText("✓", style = TextStyle(color = colors.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold))
   }
 }
