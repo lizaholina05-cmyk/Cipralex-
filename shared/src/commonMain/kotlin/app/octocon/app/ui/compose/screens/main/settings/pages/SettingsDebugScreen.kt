@@ -34,6 +34,7 @@ import app.octocon.app.ui.compose.components.shared.OctoTopBar
 import app.octocon.app.ui.compose.components.shared.TitleTextState
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.ui.model.main.settings.SettingsDebugComponent
+import app.octocon.app.utils.compose
 import app.octocon.app.utils.globalSerializer
 import com.arkivanov.decompose.ExperimentalDecomposeApi
 import com.arkivanov.decompose.router.panels.ChildPanelsMode
