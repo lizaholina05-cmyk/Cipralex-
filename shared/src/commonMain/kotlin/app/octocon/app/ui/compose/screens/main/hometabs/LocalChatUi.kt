@@ -771,3 +771,14 @@ internal fun Checkbox(
     if (checked) BasicText("✓", style = TextStyle(color = colors.onAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold))
   }
 }
+
+
+internal object LocalChatType {
+  val titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+  val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+  val bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
+  val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp)
+  val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+  val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+  val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+}
