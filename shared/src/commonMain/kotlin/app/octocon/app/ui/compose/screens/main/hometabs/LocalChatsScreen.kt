@@ -232,9 +232,11 @@ fun LocalChatsScreen(
           .thenByDescending { it.lastMessageAt })
         if (visibleChats.isEmpty()) {
           Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
-            Card(
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            LocalChatPanel(
+              modifier = Modifier.fillMaxWidth(),
+              color = chatUi.elevated,
+              shape = RoundedCornerShape(20.dp),
+              elevation = 2.dp
             ) {
               Column(Modifier.padding(GLOBAL_PADDING).fillMaxWidth()) {
                 Text("Нет чатов", style = MaterialTheme.typography.titleMedium)
@@ -272,18 +274,18 @@ fun LocalChatsScreen(
                 backgroundContent = {
                   Row(
                     Modifier.fillMaxSize()
-                      .background(if (chat.userPinned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer)
+                      .background(if (chat.userPinned) chatUi.elevated else chatUi.outgoingBubble)
                       .padding(horizontal = 22.dp),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Icon(Icons.Rounded.PushPin, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(Icons.Rounded.PushPin, null, tint = chatUi.primaryText)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (chat.userPinned) "Открепить" else "Закрепить", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(if (chat.userPinned) "Открепить" else "Закрепить", color = chatUi.primaryText)
                   }
                 },
                 content = {
-                  Surface(
+                  LocalChatPanel(
                     modifier = Modifier.fillMaxWidth().combinedClickable(
                       onClick = {
                         active = chat
@@ -293,7 +295,8 @@ fun LocalChatsScreen(
                       },
                       onLongClick = { actionChat = chat }
                     ),
-                    color = MaterialTheme.colorScheme.surface
+                    color = chatUi.panel,
+                    shape = RoundedCornerShape(0.dp)
                   ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                       ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
@@ -303,19 +306,19 @@ fun LocalChatsScreen(
                           Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                           if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
                             Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = chatUi.accent)
                           }
                           if (chat.userPinned) {
                             Spacer(Modifier.width(4.dp))
-                            Text("Закреплён", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("Закреплён", style = MaterialTheme.typography.labelSmall, color = chatUi.accent)
                           }
                         }
                         Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
-                          maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          maxLines = 1, overflow = TextOverflow.Ellipsis, color = chatUi.secondaryText,
                           style = MaterialTheme.typography.bodyMedium)
                       }
                       Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (last != null) Text(clock(last.createdAt), style = MaterialTheme.typography.labelSmall, color = chatUi.secondaryText)
                         if (unread > 0) Badge { Text(unread.toString()) }
                       }
                     }
@@ -323,7 +326,7 @@ fun LocalChatsScreen(
                 }
               )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(chatUi.divider))
           }
         }
       }
@@ -353,7 +356,7 @@ fun LocalChatsScreen(
                 ChatType.GENERAL -> "Общий чат · локально"
                 ChatType.DIRECT -> "Личный чат"
                 ChatType.GROUP -> "${chat.participantIds.size} участников"
-              }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }, style = MaterialTheme.typography.labelSmall, color = chatUi.secondaryText)
             }
           } },
           navigation = { IconButton(onClick = { active = null; onChatOpenChanged(false); messageSearch = ""; messageSearchVisible = false }) {
@@ -450,7 +453,7 @@ fun LocalChatsScreen(
               val replied = messages.firstOrNull { it.id == reply }
               Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("Ответ: ${replied?.senderName ?: "сообщение"}", modifier = Modifier.weight(1f),
-                  color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                  color = chatUi.accent, style = MaterialTheme.typography.labelMedium)
                 TextButton(onClick = { reply = null }) { Text("Отмена") }
               }
             }
@@ -514,7 +517,7 @@ fun LocalChatsScreen(
         )
         if (visibleMessages.isEmpty()) {
           Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text("Пока нет сообщений. Напишите первым.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Пока нет сообщений. Напишите первым.", color = chatUi.secondaryText)
           }
         } else LazyColumn(
           modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -533,7 +536,7 @@ fun LocalChatsScreen(
               verticalAlignment = Alignment.Bottom) {
               AlterChatAvatar(
                 alters.firstOrNull { it.id == message.senderAlterId },
-                Modifier.requiredSize(32.dp).aspectRatio(1f).clip(MaterialTheme.shapes.medium)
+                Modifier.requiredSize(32.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp))
               )
               Column(
                 Modifier.widthIn(max = 380.dp)
@@ -545,7 +548,7 @@ fun LocalChatsScreen(
                   )
               ) {
                 Text(message.senderName, style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                  color = chatUi.accent, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 LocalChatBubble(
                   outgoing = own,
                   colors = chatUi,
@@ -556,7 +559,7 @@ fun LocalChatsScreen(
                     message.replyToId?.let { id ->
                       val parent = messages.firstOrNull { it.id == id }
                       Text("↳ ${parent?.senderName ?: "Ответ"}: ${parent?.text.orEmpty()}",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall, color = chatUi.accent,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
                     }
@@ -601,7 +604,7 @@ fun LocalChatsScreen(
                       }
                       if (lastCaption == null) {
                         Text(timeString, style = MaterialTheme.typography.labelSmall,
-                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          color = chatUi.secondaryText,
                           modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 3.dp))
                       }
                     } else if (message.text.isNotBlank()) {
@@ -609,7 +612,7 @@ fun LocalChatsScreen(
                         Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                     } else {
                       Text(timeString, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = chatUi.secondaryText,
                         modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 3.dp))
                     }
                   }
@@ -683,7 +686,7 @@ fun LocalChatsScreen(
               headlineContent = { Text(alter.name ?: "Без имени") },
               supportingContent = { Text(alter.pronouns.orEmpty()) },
               leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
-              trailingContent = { if (alreadyChosen) Text("✓", color = MaterialTheme.colorScheme.primary) },
+              trailingContent = { if (alreadyChosen) Text("✓", color = chatUi.accent) },
               modifier = Modifier.fillMaxWidth().clickable {
                 if (directFirst < 0) directFirst = alter.id
                 else if (alter.id != directFirst) directSecond = alter.id
@@ -721,7 +724,7 @@ fun LocalChatsScreen(
           keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
         LocalChatTextInput(groupSearch, { groupSearch = it }, "Поиск участников", Modifier.fillMaxWidth(), chatUi)
         Text("Выбрано: ${groupMembers.size}", style = MaterialTheme.typography.labelMedium)
-        groupError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        groupError?.let { Text(it, color = chatUi.danger, style = MaterialTheme.typography.bodySmall) }
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 210.dp)) {
           items(filtered, key = { it.id }) { alter ->
             ListItem(
@@ -793,7 +796,7 @@ fun LocalChatsScreen(
           if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
         }
         deleteTarget = null
-      }) { Text(if (clearOnly) "Очистить" else "Удалить", color = MaterialTheme.colorScheme.error) } },
+      }) { Text(if (clearOnly) "Очистить" else "Удалить", color = chatUi.danger) } },
       dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } }
     )
   }
@@ -808,7 +811,7 @@ fun LocalChatsScreen(
           actionChat = null; scope.launch { store.setUserPinned(target.id, !target.userPinned) }
         }) { Text(if (target.userPinned) "Открепить" else "Закрепить") }
         TextButton(onClick = { actionChat = null; deleteTarget = target }) {
-          Text(if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат", color = MaterialTheme.colorScheme.error)
+          Text(if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат", color = chatUi.danger)
         }
       } },
       confirmButton = { TextButton(onClick = { actionChat = null }) { Text("Закрыть") } }
@@ -824,7 +827,7 @@ fun LocalChatsScreen(
         Text("Выбрано: ${editParticipantIds.size} · минимум 2", style = MaterialTheme.typography.labelMedium)
         LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск по 3200+ альтерам",
           Modifier.fillMaxWidth(), chatUi)
-        participantError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        participantError?.let { Text(it, color = chatUi.danger) }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
           items(filtered, key = { it.id }) { alter ->
             ListItem(
@@ -907,7 +910,7 @@ private fun ChatAvatar(
           modifier = Modifier.fillMaxSize())
       } else {
         Text(title.firstOrNull()?.uppercase() ?: "Ч", style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSecondaryContainer)
+          color = chatUi.primaryText)
       }
     }
   }
@@ -920,7 +923,7 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
     LocalChatPanel(modifier, color = chatUi.elevated, shape = RoundedCornerShape(17.dp)) {
       Box(contentAlignment = Alignment.Center) {
         Text("?", style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSecondaryContainer)
+          color = chatUi.primaryText)
       }
     }
     return
@@ -965,7 +968,7 @@ private fun TextWithTime(text: String, time: String, modifier: Modifier = Modifi
       time,
       modifier = Modifier.align(Alignment.BottomEnd),
       style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant
+      color = chatUi.secondaryText
     )
   }
 }
@@ -1013,8 +1016,8 @@ private fun ChatMediaPreview(
         modifier = if (fixedBounds) modifier else modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = 460.dp),
         contentScale = contentScale)
     } else {
-      Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-        Text("Изображение недоступно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Box(modifier.background(chatUi.elevated), contentAlignment = Alignment.Center) {
+        Text("Изображение недоступно", style = MaterialTheme.typography.labelSmall, color = chatUi.secondaryText)
       }
     }
   }
