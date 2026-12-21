@@ -498,7 +498,7 @@ fun LocalChatsScreen(
             }
           }
         }
-      }
+      },
       content = { padding, _ ->
         Column(Modifier.fillMaxSize().padding(padding)) {
         if (messageSearchVisible) OutlinedTextField(messageSearch, { messageSearch = it },
