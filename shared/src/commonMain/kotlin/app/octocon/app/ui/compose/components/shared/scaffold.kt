@@ -208,7 +208,7 @@ fun OctoScaffold(
   Scaffold(
     topBar = topBarComposable,
     floatingActionButton = fabComposable,
-    bottomBar = bottomBar,
+    bottomBar = { bottomBar?.invoke() },
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     content = { padding ->
       CompositionLocalProvider(
