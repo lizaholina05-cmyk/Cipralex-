@@ -413,8 +413,13 @@ fun LocalChatsScreen(
         )
       },
       bottomBar = {
-        Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
-          Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        LocalChatPanel(
+          modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding(),
+          color = chatUi.panel,
+          shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+          elevation = 8.dp
+        ) {
+          Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (pendingMedia.isNotEmpty()) {
               LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -429,17 +434,13 @@ fun LocalChatsScreen(
                       ContentScale.Crop,
                       fixedBounds = true
                     )
-                    Surface(
+                    Box(
                       modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(23.dp)
-                        .clip(CircleShape).clickable { pendingMedia = pendingMedia.filterNot { it.uri == media.uri } },
-                      shape = CircleShape,
-                      color = MaterialTheme.colorScheme.scrim.copy(alpha = .78f),
-                      border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surface)
+                        .clip(CircleShape).background(Color.Black.copy(alpha = .72f))
+                        .clickable { pendingMedia = pendingMedia.filterNot { it.uri == media.uri } },
+                      contentAlignment = Alignment.Center
                     ) {
-                      Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Close, "Убрать вложение", tint = androidx.compose.ui.graphics.Color.White,
-                          modifier = Modifier.size(15.dp))
-                      }
+                      Image(Icons.Rounded.Close, "Убрать вложение", modifier = Modifier.size(15.dp))
                     }
                   }
                 }
@@ -458,9 +459,10 @@ fun LocalChatsScreen(
                 modifier = Modifier.size(40.dp),
                 contentAlignment = Alignment.Center
               ) {
-                Surface(
-                  modifier = Modifier.size(32.dp).clip(RoundedCornerShape(17.dp)).clickable { senderSheet = true },
-                  color = MaterialTheme.colorScheme.secondaryContainer
+                LocalChatPanel(
+                  modifier = Modifier.size(32.dp).clickable { senderSheet = true },
+                  color = chatUi.elevated,
+                  shape = CircleShape
                 ) {
                   AlterChatAvatar(sender, Modifier.fillMaxSize())
                 }
@@ -544,10 +546,11 @@ fun LocalChatsScreen(
               ) {
                 Text(message.senderName, style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                Surface(
-                  modifier = bubbleWidth.border(.7.dp, MaterialTheme.colorScheme.outlineVariant, bubbleShape),
-                  shape = bubbleShape,
-                  color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                LocalChatBubble(
+                  outgoing = own,
+                  colors = chatUi,
+                  modifier = bubbleWidth.border(.7.dp, chatUi.divider, LocalChatBubbleShape(own)),
+                  grouped = group.messages.size > 1
                 ) {
                   Column(bubbleWidth) {
                     message.replyToId?.let { id ->
@@ -896,7 +899,7 @@ private fun ChatAvatar(
   val bitmap by produceState<ImageBitmap?>(initialValue = null, chat.id, avatarUri) {
     value = avatarUri?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
   }
-  Surface(modifier.clip(RoundedCornerShape(17.dp)), color = MaterialTheme.colorScheme.secondaryContainer) {
+  LocalChatPanel(modifier, color = chatUi.elevated, shape = RoundedCornerShape(17.dp)) {
     Box(contentAlignment = Alignment.Center) {
       if (bitmap != null) {
         Image(bitmap = bitmap!!, contentDescription = "$title avatar", contentScale = ContentScale.Crop,
@@ -912,7 +915,7 @@ private fun ChatAvatar(
 @Composable
 private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
   if (alter == null) {
-    Surface(modifier.clip(RoundedCornerShape(17.dp)), color = MaterialTheme.colorScheme.secondaryContainer) {
+    LocalChatPanel(modifier, color = chatUi.elevated, shape = RoundedCornerShape(17.dp)) {
       Box(contentAlignment = Alignment.Center) {
         Text("?", style = MaterialTheme.typography.titleMedium,
           color = MaterialTheme.colorScheme.onSecondaryContainer)
