@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -29,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -147,11 +147,13 @@ internal fun LocalChatAction(
     horizontalArrangement = Arrangement.spacedBy(10.dp)
   ) {
     if (leading != null) leading()
-    androidx.compose.material3.Text(
+    BasicText(
       text = text,
-      color = colors.primaryText.copy(alpha = alpha),
-      fontSize = 14.sp,
-      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+      style = TextStyle(
+        color = colors.primaryText.copy(alpha = alpha),
+        fontSize = 14.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+      )
     )
   }
 }
@@ -184,10 +186,9 @@ internal fun LocalChatTextInput(
   ) {
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
       if (value.isEmpty()) {
-        androidx.compose.material3.Text(
+        BasicText(
           placeholder,
-          color = colors.secondaryText,
-          fontSize = 14.sp
+          style = TextStyle(color = colors.secondaryText, fontSize = 14.sp)
         )
       }
       BasicTextField(
@@ -314,12 +315,14 @@ internal fun LocalChatDateDivider(
         .padding(horizontal = 12.dp, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
-      androidx.compose.material3.Text(
+      BasicText(
         label,
-        color = colors.secondaryText,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center
+        style = TextStyle(
+          color = colors.secondaryText,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          textAlign = TextAlign.Center
+        )
       )
     }
   }
