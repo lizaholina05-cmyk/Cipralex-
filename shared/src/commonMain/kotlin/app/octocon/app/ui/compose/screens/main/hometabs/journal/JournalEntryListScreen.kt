@@ -364,12 +364,12 @@ private fun LazyJournalEntryList(
               modifier = Modifier.padding(16.dp).fillMaxWidth()
             ) {
               Text(
-                "You haven't written any journal entries yet!",
+                Res.string.no_journal_entries_title.compose,
                 style = MaterialTheme.typography.titleMedium
               )
               Spacer(modifier = Modifier.height(8.dp))
               Text(
-                "Write one now to keep track of your day:",
+                Res.string.no_journal_entries_body.compose,
                 style = MaterialTheme.typography.bodyMedium.merge(
                   lineHeight = 1.5.em
                 )
@@ -382,7 +382,7 @@ private fun LazyJournalEntryList(
                   contentColor = MaterialTheme.colorScheme.onPrimary
                 )
               ) {
-                Text("Create journal entry")
+                Text(Res.string.no_journal_entries_button.compose)
               }
             }
           }

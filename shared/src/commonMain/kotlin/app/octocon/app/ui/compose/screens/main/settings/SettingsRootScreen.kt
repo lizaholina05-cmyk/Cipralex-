@@ -171,7 +171,6 @@ fun SettingsRootScreen(
   val platformUtilities: PlatformUtilities = component.platformUtilities
   val system by api.systemMe.collectAsState()
 
-  val isSinglet = settingsData.isSinglet
 
 
   OctoScaffold(
@@ -226,13 +225,12 @@ fun SettingsRootScreen(
               spotlightDescription = "Лог ошибок, стресс-тесты и тест аватарок",
               onClick = component::navigateToDebug
             ) },
-            { if (!isSinglet) SettingsNavigationItem(
+            { SettingsNavigationItem(
               cardGroupPosition = it,
               text = Res.string.custom_fields.compose,
               spotlightDescription = Res.string.tooltip_custom_fields_desc.compose,
               onClick = component::navigateToCustomFields
             ) },
-            { SettingsSingletMode(CardGroupPosition.END, settings) }
           )
 
           SettingsSection(
@@ -273,61 +271,6 @@ fun SettingsRootScreen(
   )
 
 
-}
-
-@Composable
-private fun SettingsSingletMode(
-  cardGroupPosition: CardGroupPosition,
-  settings: SettingsInterface
-) {
-  val settingsData by settings.collectAsState()
-  val isSinglet by derive { settingsData.isSinglet }
-
-  var notificationOpen by state(false)
-
-  SettingsToggleItem(
-    text = Res.string.singlet_mode.compose,
-    value = isSinglet,
-    cardGroupPosition = cardGroupPosition,
-    spotlightDescription = Res.string.tooltip_singlet_mode_desc.compose,
-    updateValue = {
-      settings.setIsSinglet(it)
-      if (it) {
-        notificationOpen = true
-      }
-    }
-  )
-
-  if (notificationOpen) {
-    AlertDialog(
-      icon = {
-        Icon(
-          Icons.Rounded.Person,
-          contentDescription = null
-        )
-      },
-      title = {
-        Text(text = Res.string.singlet_mode.compose)
-      },
-      text = {
-        LazyColumn {
-          item {
-            Text(Res.string.singlet_mode_body.compose)
-          }
-        }
-      },
-      onDismissRequest = { notificationOpen = false },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            notificationOpen = false
-          }
-        ) {
-          Text(Res.string.ok.compose)
-        }
-      }
-    )
-  }
 }
 
 @Composable

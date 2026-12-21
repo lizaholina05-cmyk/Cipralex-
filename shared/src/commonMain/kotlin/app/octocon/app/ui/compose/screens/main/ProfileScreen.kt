@@ -80,7 +80,6 @@ import io.kamel.image.asyncPainterResource
 import kotlinx.coroutines.launch
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.alter_count
-import octoconapp.shared.generated.resources.count_does_not_include_untracked
 import octoconapp.shared.generated.resources.description
 import octoconapp.shared.generated.resources.error_loading_avatar
 import octoconapp.shared.generated.resources.id
@@ -137,7 +136,6 @@ private fun ProfileRoot(
   val settings by component.settings.collectAsState()
 
   val cornerStyle by derive { settings.cornerStyle }
-  val isSinglet by derive { settings.isSinglet }
 
   val system by component.system.collectAsState()
   val alters by component.alters.collectAsState()
@@ -168,9 +166,6 @@ private fun ProfileRoot(
   var usernameDialogOpen by state(false)
 
   var description by state(systemData.description)
-  var systemId by state(systemData.id)
-
-  LaunchedEffect(systemData.id) { systemId = systemData.id }
   // val descriptionState = rememberTextFieldState(description.orEmpty())
 
   var showAlterCount by state(false)
@@ -352,19 +347,12 @@ private fun ProfileRoot(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           OutlinedTextField(
-            modifier = Modifier.weight(2f).onTapUnconsumed { usernameDialogOpen = true },
+            modifier = Modifier.fillMaxWidth().onTapUnconsumed { usernameDialogOpen = true },
             value = system.ensureData.username ?: Res.string.no_username.compose,
             onValueChange = {},
             readOnly = true,
             singleLine = true,
             label = { Text(Res.string.username.compose) }
-          )
-          OutlinedTextField(
-            modifier = Modifier.weight(1f),
-            value = systemId,
-            onValueChange = { systemId = it; component.updateLocalSystemId(it) },
-            singleLine = true,
-            label = { Text(Res.string.id.compose) }
           )
         }
       }
@@ -389,80 +377,39 @@ private fun ProfileRoot(
         )*/
       }
 
-      if(!isSinglet) {
-        item {
-          Column(
-            modifier = Modifier.padding(horizontal = GLOBAL_PADDING, vertical = 8.dp)
+      item {
+        Column(
+          modifier = Modifier.padding(horizontal = GLOBAL_PADDING, vertical = 8.dp)
+        ) {
+          Card(
+            colors = CardDefaults.cardColors(
+              containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
           ) {
-            SpotlightTooltip(
-              title = Res.string.tooltip_alter_count_title.compose,
-              description = Res.string.tooltip_alter_count_desc.compose
+            Row(
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.fillMaxWidth().padding(GLOBAL_PADDING)
             ) {
-              Card(
-                colors = CardDefaults.cardColors(
-                  containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-              ) {
-                Row(
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.fillMaxWidth().padding(GLOBAL_PADDING)
-                ) {
-                  Text(
-                    text = Res.string.alter_count.compose,
-                    style = MaterialTheme.typography.labelLarge
+              Text(text = Res.string.alter_count.compose, style = MaterialTheme.typography.labelLarge)
+              Spacer(modifier = Modifier.size(8.dp))
+              if (showAlterCount) {
+                Text(
+                  text = localeFormatNumber(alters.ensureData.filterNot { it.untracked }.size),
+                  style = MaterialTheme.typography.bodyMedium.merge(
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
                   )
-
-                  Spacer(modifier = Modifier.size(8.dp))
-
-                  if (showAlterCount) {
-                    Text(
-                      text = localeFormatNumber(alters.ensureData.filterNot { it.untracked }.size),
-                      style = MaterialTheme.typography.bodyMedium.merge(
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                      )
-                    )
-                  } else {
-                    FilledTonalButton(
-                      onClick = { showAlterCount = true }
-                    ) {
-                      Text(text = Res.string.tap_to_show.compose)
-                    }
-                  }
+                )
+              } else {
+                FilledTonalButton(onClick = { showAlterCount = true }) {
+                  Text(text = Res.string.tap_to_show.compose)
                 }
               }
-            }
-            Column(
-              modifier = Modifier.padding(
-                top = 11.dp,
-                bottom = 16.dp
-              ),
-              verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Info,
-                  modifier = Modifier.size(16.dp),
-                  contentDescription = null
-                )
-                Text(
-                  Res.string.note.compose,
-                  style = MaterialTheme.typography.labelMedium
-                )
-              }
-              Text(
-                Res.string.count_does_not_include_untracked.compose,
-                style = MaterialTheme.typography.bodySmall
-              )
             }
           }
         }
       }
-
       item {
         Spacer(modifier = Modifier.size(16.dp))
       }

@@ -43,6 +43,90 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.decodeFromString
+import octoconapp.shared.generated.resources.Res
+import octoconapp.shared.generated.resources.debug_title
+import octoconapp.shared.generated.resources.debug_section_diagnostics
+import octoconapp.shared.generated.resources.debug_section_logs
+import octoconapp.shared.generated.resources.debug_section_tests
+import octoconapp.shared.generated.resources.debug_scroll_profile
+import octoconapp.shared.generated.resources.debug_scroll_profile_desc
+import octoconapp.shared.generated.resources.debug_backup_test
+import octoconapp.shared.generated.resources.debug_backup_test_desc
+import octoconapp.shared.generated.resources.debug_copy_diagnostics
+import octoconapp.shared.generated.resources.debug_copy_diagnostics_desc
+import octoconapp.shared.generated.resources.debug_perf_log
+import octoconapp.shared.generated.resources.debug_perf_log_desc
+import octoconapp.shared.generated.resources.debug_error_log
+import octoconapp.shared.generated.resources.debug_error_log_desc
+import octoconapp.shared.generated.resources.debug_test_notification
+import octoconapp.shared.generated.resources.debug_test_notification_desc
+import octoconapp.shared.generated.resources.debug_simulate_crash
+import octoconapp.shared.generated.resources.debug_simulate_crash_desc
+import octoconapp.shared.generated.resources.debug_plural_kit_test
+import octoconapp.shared.generated.resources.debug_plural_kit_test_desc
+import octoconapp.shared.generated.resources.debug_chat_stress_test
+import octoconapp.shared.generated.resources.debug_chat_stress_test_desc
+import octoconapp.shared.generated.resources.debug_avatar_test
+import octoconapp.shared.generated.resources.debug_avatar_test_desc
+import octoconapp.shared.generated.resources.debug_start_3200
+import octoconapp.shared.generated.resources.debug_start_long_chat
+import octoconapp.shared.generated.resources.debug_stop_report
+import octoconapp.shared.generated.resources.debug_copy
+import octoconapp.shared.generated.resources.debug_clear
+import octoconapp.shared.generated.resources.debug_close
+import octoconapp.shared.generated.resources.debug_cancel
+import octoconapp.shared.generated.resources.debug_crash_confirm_title
+import octoconapp.shared.generated.resources.debug_crash_confirm_body
+import octoconapp.shared.generated.resources.debug_crash_confirm_action
+import octoconapp.shared.generated.resources.debug_scroll_profile_body
+import octoconapp.shared.generated.resources.debug_scroll_started_3200
+import octoconapp.shared.generated.resources.debug_scroll_started_chat
+import octoconapp.shared.generated.resources.debug_scroll_start_failed
+import octoconapp.shared.generated.resources.debug_log_empty
+import octoconapp.shared.generated.resources.debug_log_cleared
+import octoconapp.shared.generated.resources.debug_notification_sent
+import octoconapp.shared.generated.resources.debug_notification_failed
+import octoconapp.shared.generated.resources.debug_result_success
+import octoconapp.shared.generated.resources.debug_result_failure
+import octoconapp.shared.generated.resources.debug_result_fail_prefix
+import octoconapp.shared.generated.resources.debug_copy_diagnostics_done
+import octoconapp.shared.generated.resources.debug_scroll_profile_title
+import octoconapp.shared.generated.resources.debug_scroll_profile_result
+import octoconapp.shared.generated.resources.debug_plural_kit_title
+import octoconapp.shared.generated.resources.debug_backup_title
+import octoconapp.shared.generated.resources.debug_notification_title
+import octoconapp.shared.generated.resources.debug_crash_log_title
+import octoconapp.shared.generated.resources.debug_perf_log_title
+import octoconapp.shared.generated.resources.debug_diagnostics_header
+import octoconapp.shared.generated.resources.debug_alters_total
+import octoconapp.shared.generated.resources.debug_archived_count
+import octoconapp.shared.generated.resources.debug_groups_tags
+import octoconapp.shared.generated.resources.debug_fronts_total
+import octoconapp.shared.generated.resources.debug_fronts_active
+import octoconapp.shared.generated.resources.debug_chats_total
+import octoconapp.shared.generated.resources.debug_chats_direct
+import octoconapp.shared.generated.resources.debug_chats_group
+import octoconapp.shared.generated.resources.debug_messages_total
+import octoconapp.shared.generated.resources.debug_current_front
+import octoconapp.shared.generated.resources.debug_notifications
+import octoconapp.shared.generated.resources.debug_notifications_on
+import octoconapp.shared.generated.resources.debug_notifications_off
+import octoconapp.shared.generated.resources.debug_local_settings
+import octoconapp.shared.generated.resources.debug_alter_prefix
+import octoconapp.shared.generated.resources.debug_security_level
+import octoconapp.shared.generated.resources.debug_nobody
+import octoconapp.shared.generated.resources.debug_test_import_duplicate
+import octoconapp.shared.generated.resources.debug_test_import_no_duplicates
+import octoconapp.shared.generated.resources.debug_before_counts_prefix
+import octoconapp.shared.generated.resources.debug_before_fronts
+import octoconapp.shared.generated.resources.debug_before_chats
+import octoconapp.shared.generated.resources.debug_before_messages
+import octoconapp.shared.generated.resources.debug_test_first_prefix
+import octoconapp.shared.generated.resources.debug_test_first_groups
+import octoconapp.shared.generated.resources.debug_test_first_fronts
+import octoconapp.shared.generated.resources.debug_test_second_prefix
+import octoconapp.shared.generated.resources.debug_test_second_groups
+import octoconapp.shared.generated.resources.debug_test_second_fronts
 
 @OptIn(ExperimentalDecomposeApi::class)
 @Composable
@@ -56,6 +140,93 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
   val fronts by component.api.fronts.collectAsState()
   val chats by chatStore.chats.collectAsState()
   val messages by chatStore.messages.collectAsState()
+
+  val debugText = mapOf(
+    "debug_title" to Res.string.debug_title.compose,
+    "debug_section_diagnostics" to Res.string.debug_section_diagnostics.compose,
+    "debug_section_logs" to Res.string.debug_section_logs.compose,
+    "debug_section_tests" to Res.string.debug_section_tests.compose,
+    "debug_scroll_profile" to Res.string.debug_scroll_profile.compose,
+    "debug_scroll_profile_desc" to Res.string.debug_scroll_profile_desc.compose,
+    "debug_backup_test" to Res.string.debug_backup_test.compose,
+    "debug_backup_test_desc" to Res.string.debug_backup_test_desc.compose,
+    "debug_copy_diagnostics" to Res.string.debug_copy_diagnostics.compose,
+    "debug_copy_diagnostics_desc" to Res.string.debug_copy_diagnostics_desc.compose,
+    "debug_perf_log" to Res.string.debug_perf_log.compose,
+    "debug_perf_log_desc" to Res.string.debug_perf_log_desc.compose,
+    "debug_error_log" to Res.string.debug_error_log.compose,
+    "debug_error_log_desc" to Res.string.debug_error_log_desc.compose,
+    "debug_test_notification" to Res.string.debug_test_notification.compose,
+    "debug_test_notification_desc" to Res.string.debug_test_notification_desc.compose,
+    "debug_simulate_crash" to Res.string.debug_simulate_crash.compose,
+    "debug_simulate_crash_desc" to Res.string.debug_simulate_crash_desc.compose,
+    "debug_plural_kit_test" to Res.string.debug_plural_kit_test.compose,
+    "debug_plural_kit_test_desc" to Res.string.debug_plural_kit_test_desc.compose,
+    "debug_chat_stress_test" to Res.string.debug_chat_stress_test.compose,
+    "debug_chat_stress_test_desc" to Res.string.debug_chat_stress_test_desc.compose,
+    "debug_avatar_test" to Res.string.debug_avatar_test.compose,
+    "debug_avatar_test_desc" to Res.string.debug_avatar_test_desc.compose,
+    "debug_start_3200" to Res.string.debug_start_3200.compose,
+    "debug_start_long_chat" to Res.string.debug_start_long_chat.compose,
+    "debug_stop_report" to Res.string.debug_stop_report.compose,
+    "debug_copy" to Res.string.debug_copy.compose,
+    "debug_clear" to Res.string.debug_clear.compose,
+    "debug_close" to Res.string.debug_close.compose,
+    "debug_cancel" to Res.string.debug_cancel.compose,
+    "debug_crash_confirm_title" to Res.string.debug_crash_confirm_title.compose,
+    "debug_crash_confirm_body" to Res.string.debug_crash_confirm_body.compose,
+    "debug_crash_confirm_action" to Res.string.debug_crash_confirm_action.compose,
+    "debug_scroll_profile_body" to Res.string.debug_scroll_profile_body.compose,
+    "debug_scroll_started_3200" to Res.string.debug_scroll_started_3200.compose,
+    "debug_scroll_started_chat" to Res.string.debug_scroll_started_chat.compose,
+    "debug_scroll_start_failed" to Res.string.debug_scroll_start_failed.compose,
+    "debug_log_empty" to Res.string.debug_log_empty.compose,
+    "debug_log_cleared" to Res.string.debug_log_cleared.compose,
+    "debug_notification_sent" to Res.string.debug_notification_sent.compose,
+    "debug_notification_failed" to Res.string.debug_notification_failed.compose,
+    "debug_result_success" to Res.string.debug_result_success.compose,
+    "debug_result_failure" to Res.string.debug_result_failure.compose,
+    "debug_result_fail_prefix" to Res.string.debug_result_fail_prefix.compose,
+    "debug_copy_diagnostics_done" to Res.string.debug_copy_diagnostics_done.compose,
+    "debug_scroll_profile_title" to Res.string.debug_scroll_profile_title.compose,
+    "debug_scroll_profile_result" to Res.string.debug_scroll_profile_result.compose,
+    "debug_plural_kit_title" to Res.string.debug_plural_kit_title.compose,
+    "debug_backup_title" to Res.string.debug_backup_title.compose,
+    "debug_notification_title" to Res.string.debug_notification_title.compose,
+    "debug_crash_log_title" to Res.string.debug_crash_log_title.compose,
+    "debug_perf_log_title" to Res.string.debug_perf_log_title.compose,
+    "debug_diagnostics_header" to Res.string.debug_diagnostics_header.compose,
+    "debug_alters_total" to Res.string.debug_alters_total.compose,
+    "debug_archived_count" to Res.string.debug_archived_count.compose,
+    "debug_groups_tags" to Res.string.debug_groups_tags.compose,
+    "debug_fronts_total" to Res.string.debug_fronts_total.compose,
+    "debug_fronts_active" to Res.string.debug_fronts_active.compose,
+    "debug_chats_total" to Res.string.debug_chats_total.compose,
+    "debug_chats_direct" to Res.string.debug_chats_direct.compose,
+    "debug_chats_group" to Res.string.debug_chats_group.compose,
+    "debug_messages_total" to Res.string.debug_messages_total.compose,
+    "debug_current_front" to Res.string.debug_current_front.compose,
+    "debug_notifications" to Res.string.debug_notifications.compose,
+    "debug_notifications_on" to Res.string.debug_notifications_on.compose,
+    "debug_notifications_off" to Res.string.debug_notifications_off.compose,
+    "debug_local_settings" to Res.string.debug_local_settings.compose,
+    "debug_alter_prefix" to Res.string.debug_alter_prefix.compose,
+    "debug_security_level" to Res.string.debug_security_level.compose,
+    "debug_nobody" to Res.string.debug_nobody.compose,
+    "debug_test_import_duplicate" to Res.string.debug_test_import_duplicate.compose,
+    "debug_test_import_no_duplicates" to Res.string.debug_test_import_no_duplicates.compose,
+    "debug_before_counts_prefix" to Res.string.debug_before_counts_prefix.compose,
+    "debug_before_fronts" to Res.string.debug_before_fronts.compose,
+    "debug_before_chats" to Res.string.debug_before_chats.compose,
+    "debug_before_messages" to Res.string.debug_before_messages.compose,
+    "debug_test_first_prefix" to Res.string.debug_test_first_prefix.compose,
+    "debug_test_first_groups" to Res.string.debug_test_first_groups.compose,
+    "debug_test_first_fronts" to Res.string.debug_test_first_fronts.compose,
+    "debug_test_second_prefix" to Res.string.debug_test_second_prefix.compose,
+    "debug_test_second_groups" to Res.string.debug_test_second_groups.compose,
+    "debug_test_second_fronts" to Res.string.debug_test_second_fronts.compose
+  )
+
 
   var logKind by remember { mutableStateOf<String?>(null) }
   var logContent by remember { mutableStateOf("") }
@@ -78,7 +249,7 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
     logKind = if (perf) "perf" else "crash"
     val raw = if (perf) component.platformUtilities.readPerfLog().orEmpty()
       else component.platformUtilities.readCrashLog().orEmpty()
-    logContent = if (raw.isBlank()) "Записей нет." else raw.takeLast(50 * 1024)
+    logContent = if (raw.isBlank()) debugText.getValue("debug_log_empty") else raw.takeLast(50 * 1024)
   }
 
   fun diagnostics(): String {
@@ -91,20 +262,20 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
     val groupCount = chats.count { it.type == ChatType.GROUP }
     val currentFront = activeFronts.joinToString(", ") {
       val fullAlter = alterList.firstOrNull { alter -> alter.id == it.front.alterID }
-      (it.alter.name ?: "Альтер " + it.alter.id) + " (уровень " + (fullAlter?.securityLevel ?: "—") + ")"
-    }.ifBlank { "никого" }
+      (it.alter.name ?: debugText.getValue("debug_alter_prefix") + it.alter.id) + debugText.getValue("debug_security_level") + (fullAlter?.securityLevel ?: "—") + ")"
+    }.ifBlank { debugText.getValue("debug_nobody") }
     return buildString {
-      appendLine("Cipracon diagnostics")
+      appendLine(debugText.getValue("debug_diagnostics_header"))
       appendLine(component.platformUtilities.debugBuildInfo())
-      appendLine("Альтеры: всего " + alterList.size + ", архивированных " + alterList.count { it.archived })
-      appendLine("Группы/теги: " + tagList.size)
-      appendLine("Фронты: " + frontList.size + ", активных " + activeFronts.size)
-      appendLine("Чаты: общий " + generalCount + ", личные " + directCount + ", группы " + groupCount)
-      appendLine("Сообщения: " + messages.size)
-      appendLine("Текущий фронт: " + currentFront)
-      appendLine("Уведомления: " + if (settingsData.showPushNotifications) "включены" else "выключены")
-      appendLine("Singlet mode: " + settingsData.isSinglet)
-      appendLine("Локальные настройки: token пустой=" + component.api.token.value.isBlank())
+      appendLine(debugText.getValue("debug_alters_total") + alterList.size + debugText.getValue("debug_archived_count") + alterList.count { it.archived })
+      appendLine(debugText.getValue("debug_groups_tags") + tagList.size)
+      appendLine(debugText.getValue("debug_fronts_total") + frontList.size + debugText.getValue("debug_fronts_active") + activeFronts.size)
+      appendLine(debugText.getValue("debug_chats_total") + generalCount + debugText.getValue("debug_chats_direct") + directCount + debugText.getValue("debug_chats_group") + groupCount)
+      appendLine(debugText.getValue("debug_messages_total") + messages.size)
+      appendLine(debugText.getValue("debug_current_front") + currentFront)
+      appendLine(debugText.getValue("debug_notifications") + if (settingsData.showPushNotifications) debugText.getValue("debug_notifications_on") else debugText.getValue("debug_notifications_off"))
+      
+      appendLine(debugText.getValue("debug_local_settings") + component.api.token.value.isBlank())
       appendLine()
       appendLine(component.platformUtilities.debugStorageReport())
     }
@@ -192,15 +363,19 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
         val pass = firstAlters == 2 && firstGroups == 1 && firstSwitches == 2 &&
           secondAlters == firstAlters && secondGroups == firstGroups && secondSwitches == firstSwitches
         showReport(
-          "Тест импорта PluralKit",
-          "Результат: " + if (pass) "PASS" else "FAIL" +
-            "\nПервый импорт: альтеров " + firstAlters + "/2, групп " + firstGroups + "/1, записей фронта " + firstSwitches + "/2." +
-            "\nПовторный импорт: альтеров " + secondAlters + ", групп " + secondGroups + ", записей фронта " + secondSwitches + "." +
-            "\nПовторяющийся элемент участника в тестовом JSON: 1." +
-            "\nПовторный импорт не должен создавать дубли."
+          debugText.getValue("debug_plural_kit_test"),
+          (if (pass) debugText.getValue("debug_result_success") else debugText.getValue("debug_result_failure")) + "\n" +
+            debugText.getValue("debug_test_first_prefix") + firstAlters + "/2" +
+            debugText.getValue("debug_test_first_groups") + firstGroups + "/1" +
+            debugText.getValue("debug_test_first_fronts") + firstSwitches + "/2.\n" +
+            debugText.getValue("debug_test_second_prefix") + secondAlters +
+            debugText.getValue("debug_test_second_groups") + secondGroups +
+            debugText.getValue("debug_test_second_fronts") + secondSwitches + ".\n" +
+            debugText.getValue("debug_test_import_duplicate") + "\n" +
+            debugText.getValue("debug_test_import_no_duplicates")
         )
       } catch (error: Throwable) {
-        showReport("Тест импорта PluralKit", "FAIL: " + (error.message ?: error::class.simpleName))
+        showReport(debugText.getValue("debug_plural_kit_test"), debugText.getValue("debug_result_fail_prefix") + (error.message ?: error::class.simpleName))
         component.platformUtilities.writeLocalData(
           "crash_log.txt",
           component.platformUtilities.readCrashLog().orEmpty() + "\n[PluralKit smoke] " + (error.message ?: "ошибка")
@@ -226,7 +401,7 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
         navigation = {
           if (LocalChildPanelsMode.current == ChildPanelsMode.SINGLE) BackNavigationButton(component::navigateBack)
         },
-        titleTextState = TitleTextState("Отладка"),
+        titleTextState = TitleTextState(debugText.getValue("debug_title")),
         topAppBarState = topAppBarState,
         scrollBehavior = scrollBehavior
       )
@@ -237,33 +412,34 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
         verticalArrangement = Arrangement.spacedBy(4.dp)
       ) {
         SettingsSection(
-          "Диагностика",
+          debugText.getValue("debug_section_diagnostics"),
           settingsData,
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Профиль прокрутки (FPS/jank)",
-              spotlightDescription = "FrameMetrics: запусти замер, прокрути нужный экран и останови запись",
+              text = debugText.getValue("debug_scroll_profile"),
+              spotlightDescription = debugText.getValue("debug_scroll_profile_desc"),
               onClick = { profileOpen = true }
             )
           },
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Тест бэкапа (round-trip)",
-              spotlightDescription = "Создаёт резервную копию filesDir и восстанавливает её в отдельную временную копию без удаления исходных данных",
+              text = debugText.getValue("debug_backup_test"),
+              spotlightDescription = debugText.getValue("debug_backup_test_desc"),
               onClick = {
                 if (!busy) {
                   busy = true
-                  val countSummary = "До теста: альтеров " + alters.ensureData.size +
-                    ", фронтов " + fronts.ensureData.size +
-                    ", чатов " + chats.size + ", сообщений " + messages.size + "."
+                  val countSummary = debugText.getValue("debug_before_counts_prefix") + alters.ensureData.size +
+                    debugText.getValue("debug_before_fronts") + fronts.ensureData.size +
+                    debugText.getValue("debug_before_chats") + chats.size +
+                    debugText.getValue("debug_before_messages") + messages.size + "."
                   scope.launch(Dispatchers.IO) {
                     val result = runCatching { component.platformUtilities.debugRoundTripBackup() }
-                      .getOrElse { "FAIL: " + (it.message ?: "ошибка копирования") }
+                      .getOrElse { debugText.getValue("debug_result_fail_prefix") + (it.message ?: "ошибка копирования") }
                     withContext(Dispatchers.Main) {
                       busy = false
-                      showReport("Тест бэкапа (round-trip)", countSummary + "\n" + result)
+                      showReport(debugText.getValue("debug_backup_test"), countSummary + "\n" + result)
                       component.platformUtilities.appendPerfLog(countSummary + "\n" + result)
                     }
                   }
@@ -274,71 +450,79 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Copy diagnostics",
-              spotlightDescription = "Собирает локальную сводку и копирует её в буфер обмена",
+              text = debugText.getValue("debug_copy_diagnostics"),
+              spotlightDescription = debugText.getValue("debug_copy_diagnostics_desc"),
               onClick = {
                 val summary = diagnostics()
                 clipboard.setText(AnnotatedString(summary))
-                showReport("Диагностика скопирована", summary)
+                showReport(debugText.getValue("debug_copy_diagnostics_done"), summary)
               }
             )
           },
+        )
+        SettingsSection(
+          debugText.getValue("debug_section_logs"),
+          settingsData,
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Лог производительности (CipraconPerf)",
-              spotlightDescription = "Последние 50 КБ perf_log.txt",
+              text = debugText.getValue("debug_perf_log"),
+              spotlightDescription = debugText.getValue("debug_perf_log_desc"),
               onClick = { openLog(true) }
             )
           },
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Лог ошибок (CipraconCrash)",
-              spotlightDescription = "Последние 50 КБ crash_log.txt",
+              text = debugText.getValue("debug_error_log"),
+              spotlightDescription = debugText.getValue("debug_error_log_desc"),
               onClick = { openLog(false) }
             )
           },
+        )
+        SettingsSection(
+          debugText.getValue("debug_section_tests"),
+          settingsData,
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Тестовое уведомление",
-              spotlightDescription = "Показывает локальное уведомление Cipracon / Фронт: тест",
+              text = debugText.getValue("debug_test_notification"),
+              spotlightDescription = debugText.getValue("debug_test_notification_desc"),
               onClick = {
                 val sent = component.platformUtilities.sendDebugNotification()
-                showReport("Тестовое уведомление", if (sent) "Уведомление отправлено локально." else "Не удалось показать уведомление. Проверь разрешение на уведомления Android.")
+                showReport(debugText.getValue("debug_test_notification"), if (sent) debugText.getValue("debug_notification_sent") else debugText.getValue("debug_notification_failed"))
               }
             )
           },
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Симулировать краш",
-              spotlightDescription = "После подтверждения приложение завершится; stacktrace будет записан crash handler",
+              text = debugText.getValue("debug_simulate_crash"),
+              spotlightDescription = debugText.getValue("debug_simulate_crash_desc"),
               onClick = { crashConfirm = true }
             )
           },
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Тест импорта PluralKit",
-              spotlightDescription = "Импортирует встроенный тестовый JSON дважды и восстанавливает исходные локальные JSON-файлы",
+              text = debugText.getValue("debug_plural_kit_test"),
+              spotlightDescription = debugText.getValue("debug_plural_kit_test_desc"),
               onClick = { runPluralKitSmokeTest() }
             )
           },
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Стресс-тесты локального чата",
-              spotlightDescription = "Нагрузочные тесты, проверка целостности и очистка тестовых данных",
+              text = debugText.getValue("debug_chat_stress_test"),
+              spotlightDescription = debugText.getValue("debug_chat_stress_test_desc"),
               onClick = component::navigateToStressTests
             )
           },
           {
             SettingsNavigationItem(
               cardGroupPosition = it,
-              text = "Тест аватарок",
-              spotlightDescription = "Проверка скорости и расхода памяти при назначении множества аватарок",
+              text = debugText.getValue("debug_avatar_test"),
+              spotlightDescription = debugText.getValue("debug_avatar_test_desc"),
               onClick = component::navigateToAvatarTest
             )
           }
@@ -350,30 +534,30 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
   if (profileOpen) {
     AlertDialog(
       onDismissRequest = { profileOpen = false },
-      title = { Text("Профиль прокрутки (FPS/jank)") },
+      title = { Text(debugText.getValue("debug_scroll_profile")) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Нажми «Старт», закрой это окно, перейди к нужному списку (3200 альтеров или длинному чату на 1000 сообщений), прокрути его, вернись сюда и нажми «Стоп». Замер выполняется на уровне Android Window и продолжает собираться при переходе между экранами.")
+          Text(debugText.getValue("debug_scroll_profile_body"))
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
               val started = component.platformUtilities.startDebugFrameMetrics("3200 alters")
-              showReport("Профиль прокрутки", if (started) "Запись началась. Перейди к списку 3200 альтеров, прокрути и вернись для остановки." else "Не удалось начать запись. Возможно, замер уже идёт или Android ниже API 24.")
-            }) { Text("Старт: 3200 альтеров") }
+              showReport(debugText.getValue("debug_scroll_profile_title"), if (started) debugText.getValue("debug_scroll_started_3200") else debugText.getValue("debug_scroll_start_failed"))
+            }) { Text(debugText.getValue("debug_start_3200")) }
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
               val started = component.platformUtilities.startDebugFrameMetrics("1000 message chat")
-              showReport("Профиль прокрутки", if (started) "Запись началась. Перейди в длинный чат, прокрути и вернись для остановки." else "Не удалось начать запись. Возможно, замер уже идёт или Android ниже API 24.")
-            }) { Text("Старт: длинный чат") }
+              showReport(debugText.getValue("debug_scroll_profile_title"), if (started) debugText.getValue("debug_scroll_started_chat") else debugText.getValue("debug_scroll_start_failed"))
+            }) { Text(debugText.getValue("debug_start_long_chat")) }
           }
           Button(onClick = {
             val result = component.platformUtilities.stopDebugFrameMetrics()
             component.platformUtilities.appendPerfLog(result)
-            showReport("Результат FPS/jank", result)
-          }) { Text("Стоп и отчёт") }
+            showReport(debugText.getValue("debug_scroll_profile_result"), result)
+          }) { Text(debugText.getValue("debug_stop_report")) }
         }
       },
-      confirmButton = { TextButton(onClick = { profileOpen = false }) { Text("Закрыть") } }
+      confirmButton = { TextButton(onClick = { profileOpen = false }) { Text(debugText.getValue("debug_close")) } }
     )
   }
 
@@ -381,22 +565,22 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
     val perf = logKind == "perf"
     AlertDialog(
       onDismissRequest = { logKind = null },
-      title = { Text(if (perf) "Лог производительности (CipraconPerf)" else "Лог ошибок (CipraconCrash)") },
+      title = { Text(if (perf) debugText.getValue("debug_perf_log") else debugText.getValue("debug_error_log")) },
       text = {
         SelectionContainer {
           LazyColumn(Modifier.padding(8.dp)) { item { Text(logContent) } }
         }
       },
       confirmButton = {
-        TextButton(onClick = { clipboard.setText(AnnotatedString(logContent)) }) { Text("Скопировать") }
+        TextButton(onClick = { clipboard.setText(AnnotatedString(logContent)) }) { Text(debugText.getValue("debug_copy")) }
       },
       dismissButton = {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           TextButton(onClick = {
             if (perf) component.platformUtilities.clearPerfLog() else component.platformUtilities.clearCrashLog()
-            logContent = "Лог очищен."
-          }) { Text("Очистить") }
-          TextButton(onClick = { logKind = null }) { Text("Закрыть") }
+            logContent = debugText.getValue("debug_log_cleared")
+          }) { Text(debugText.getValue("debug_clear")) }
+          TextButton(onClick = { logKind = null }) { Text(debugText.getValue("debug_close")) }
         }
       }
     )
@@ -412,24 +596,24 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
         }
       },
       confirmButton = {
-        TextButton(onClick = { clipboard.setText(AnnotatedString(reportContent)) }) { Text("Скопировать") }
+        TextButton(onClick = { clipboard.setText(AnnotatedString(reportContent)) }) { Text(debugText.getValue("debug_copy")) }
       },
-      dismissButton = { TextButton(onClick = { reportOpen = false }) { Text("Закрыть") } }
+      dismissButton = { TextButton(onClick = { reportOpen = false }) { Text(debugText.getValue("debug_close")) } }
     )
   }
 
   if (crashConfirm) {
     AlertDialog(
       onDismissRequest = { crashConfirm = false },
-      title = { Text("Симулировать краш?") },
-      text = { Text("Приложение немедленно завершится. После следующего запуска открой «Лог ошибок», чтобы проверить stacktrace в crash_log.txt. Сначала сохрани важные изменения.") },
+      title = { Text(debugText.getValue("debug_crash_confirm_title")) },
+      text = { Text(debugText.getValue("debug_crash_confirm_body")) },
       confirmButton = {
         TextButton(onClick = {
           crashConfirm = false
           component.platformUtilities.simulateDebugCrash()
-        }) { Text("Да, завершить приложение") }
+        }) { Text(debugText.getValue("debug_crash_confirm_action")) }
       },
-      dismissButton = { TextButton(onClick = { crashConfirm = false }) { Text("Отмена") } }
+      dismissButton = { TextButton(onClick = { crashConfirm = false }) { Text(debugText.getValue("debug_cancel")) } }
     )
   }
 }
