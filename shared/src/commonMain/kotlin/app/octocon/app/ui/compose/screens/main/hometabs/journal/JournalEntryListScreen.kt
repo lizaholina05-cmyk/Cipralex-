@@ -83,6 +83,9 @@ import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.delete_journal_entry
 import octoconapp.shared.generated.resources.edit_journal_entry
 import octoconapp.shared.generated.resources.journal
+import octoconapp.shared.generated.resources.no_journal_entries_title
+import octoconapp.shared.generated.resources.no_journal_entries_body
+import octoconapp.shared.generated.resources.no_journal_entries_button
 import octoconapp.shared.generated.resources.lock_journal_entry
 import octoconapp.shared.generated.resources.permanent_tip_global_journals
 import octoconapp.shared.generated.resources.pin_journal_entry
