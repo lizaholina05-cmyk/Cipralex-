@@ -337,11 +337,11 @@ fun LocalChatsScreen(
     val visibleMessages = messages.filter { it.chatId == chat.id &&
       (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
     val visibleMessageGroups = remember(visibleMessages) { groupLocalChatMessages(visibleMessages) }
-    Scaffold(
-      modifier = Modifier.fillMaxSize(),
-      topBar = {
-        TopAppBar(
-          title = { Row(verticalAlignment = Alignment.CenterVertically) {
+    OctoScaffold(
+      topBar = { topAppBarState, scrollBehavior, _ ->
+        OctoTopBar(
+          titleTextState = TitleTextState(chatTitle(chat)),
+          titleContent = { Row(verticalAlignment = Alignment.CenterVertically) {
             ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.firstOrNull { it != senderId }, Modifier.size(38.dp))
             Spacer(Modifier.width(10.dp))
             Column {
@@ -353,7 +353,7 @@ fun LocalChatsScreen(
               }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           } },
-          navigationIcon = { IconButton(onClick = { active = null; onChatOpenChanged(false); messageSearch = ""; messageSearchVisible = false }) {
+          navigation = { IconButton(onClick = { active = null; onChatOpenChanged(false); messageSearch = ""; messageSearchVisible = false }) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад")
           } },
           actions = {
@@ -404,7 +404,9 @@ fun LocalChatsScreen(
                   }
                 }
               }
-          }
+          },
+          topAppBarState = topAppBarState,
+          scrollBehavior = scrollBehavior
         )
       },
       bottomBar = {
@@ -497,8 +499,8 @@ fun LocalChatsScreen(
           }
         }
       }
-    ) { padding ->
-      Column(Modifier.fillMaxSize().padding(padding)) {
+      content = { padding, _ ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
         if (messageSearchVisible) OutlinedTextField(messageSearch, { messageSearch = it },
           Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), placeholder = { Text("Поиск сообщений") }, singleLine = true)
         if (visibleMessages.isEmpty()) {
@@ -607,7 +609,8 @@ fun LocalChatsScreen(
           }
         }
       }
-    }
+      }
+    )
     if (senderSheet) {
       ModalBottomSheet(onDismissRequest = { senderSheet = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 620.dp)) {
