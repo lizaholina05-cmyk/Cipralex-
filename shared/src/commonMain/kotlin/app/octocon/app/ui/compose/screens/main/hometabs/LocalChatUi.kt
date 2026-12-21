@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -375,7 +377,7 @@ internal fun LocalChatDialog(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
-  actions: @Composable Row.() -> Unit
+  actions: @Composable RowScope.() -> Unit
 ) {
   Dialog(onDismissRequest = onDismiss) {
     LocalChatPanel(
@@ -413,7 +415,7 @@ internal fun LocalChatBottomSheet(
   colors: LocalChatColors,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
-  content: @Composable Column.() -> Unit
+  content: @Composable ColumnScope.() -> Unit
 ) {
   Dialog(
     onDismissRequest = onDismiss,
