@@ -115,6 +115,10 @@ import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.LocalDate
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.chats
 
@@ -274,6 +278,7 @@ fun LocalChatsScreen(
         OctoScaffold(
             hasHoistedBottomBar = true,
             topBar = { topAppBarState, scrollBehavior, _ ->
+                SideEffect { topAppBarState.heightOffsetLimit = 0f }
                 TopAppBar(
                     title = {
                         Column {
@@ -903,24 +908,20 @@ fun LocalChatsScreen(
 
                                                             if (mediaMessages.size == 1) {
                                                                 val media = mediaMessages.first()
-                                                                Box(
-                                                                    Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
-                                                                        .fillMaxWidth()
-                                                                        .aspectRatio(1.35f)
+                                                                ChatMediaPreview(
+                                                                    media.mediaUri!!,
+                                                                    Modifier.widthIn(min = 120.dp, max = LocalChatDimens.bubbleMaxWidth)
+                                                                        .heightIn(max = LocalChatDimens.mediaMaxHeight)
                                                                         .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
-                                                                ) {
-                                                                    ChatMediaPreview(
-                                                                        media.mediaUri!!,
-                                                                        Modifier.fillMaxSize()
-                                                                            .clickable { viewingMedia = media.mediaUri },
-                                                                        1280,
-                                                                        ContentScale.Fit,
-                                                                        fixedBounds = true
-                                                                    )
-                                                                    if (caption.isBlank()) {
-                                                                        MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
-                                                                    }
-                                                                }
+                                                                        .clickable { viewingMedia = media.mediaUri },
+                                                                    1280,
+                                                                    ContentScale.Crop,
+                                                                    fixedBounds = false,
+                                                                    showTime = caption.isBlank(),
+                                                                    time = time,
+                                                                    edited = edited,
+                                                                    own = own
+                                                                )
                                                             } else if (mediaMessages.size > 1) {
                                                                 Box {
                                                                     Column(
@@ -1517,9 +1518,15 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
  * ВРЕМЯ. clock() сохранён из исходного файла (UTC-арифметика, без новых зависимостей).
  * Если в проекте подключён kotlinx-datetime — замени тела clock()/dayLabel() на локальную зону.
  * ============================================================================================ */
+private fun localDateTime(ms: Long) =
+    Instant.fromEpochMilliseconds(ms).toLocalDateTime(TimeZone.currentSystemDefault())
+
+private fun localDay(ms: Long): Long =
+    localDateTime(ms).date.toEpochDays().toLong()
+
 private fun clock(ms: Long): String {
-    val minute = (ms / 60000L) % 1440L
-    return "${(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}"
+    val time = localDateTime(ms).time
+    return "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
 }
 
 private val monthGenitive = listOf(
@@ -1543,28 +1550,27 @@ private fun civilFromDays(days: Long): Triple<Int, Int, Int> {
 }
 
 private fun dayLabel(day: Long): String {
-    val now = kotlin.time.Clock.System.now().toEpochMilliseconds() / 86_400_000L
-    return when (now - day) {
-        0L -> "Сегодня"
-        1L -> "Вчера"
+    val date = LocalDate.fromEpochDays(day.toInt())
+    val today = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    return when (today.toEpochDays() - date.toEpochDays()) {
+        0 -> "Сегодня"
+        1 -> "Вчера"
         else -> {
-            val (y, m, d) = civilFromDays(day)
-            val (ny, _, _) = civilFromDays(now)
-            "$d ${monthGenitive[(m - 1).coerceIn(0, 11)]}" + if (y != ny) " $y" else ""
+            val (y, m, d) = Triple(date.year, date.monthNumber, date.dayOfMonth)
+            "$d ${monthGenitive[(m - 1).coerceIn(0, 11)]}" + if (y != today.year) " $y" else ""
         }
     }
 }
 
 private fun listClock(ms: Long): String {
-    val day = ms / 86_400_000L
-    val now = kotlin.time.Clock.System.now().toEpochMilliseconds() / 86_400_000L
-    return when (now - day) {
-        0L -> clock(ms)
-        1L -> "Вчера"
+    val date = localDateTime(ms).date
+    val today = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    return when (today.toEpochDays() - date.toEpochDays()) {
+        0 -> clock(ms)
+        1 -> "Вчера"
         else -> {
-            val (y, m, d) = civilFromDays(day)
-            val (ny, _, _) = civilFromDays(now)
-            if (y == ny) "$d ${monthShort[(m - 1).coerceIn(0, 11)]}"
+            val (y, m, d) = Triple(date.year, date.monthNumber, date.dayOfMonth)
+            if (y == today.year) "$d ${monthShort[(m - 1).coerceIn(0, 11)]}"
             else "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.${(y % 100).toString().padStart(2, '0')}"
         }
     }
@@ -1586,12 +1592,16 @@ private fun TextWithTime(
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
     Column(
         modifier = modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
-        horizontalAlignment = Alignment.End
+        horizontalAlignment = Alignment.Start
     ) {
         if (text.isNotBlank()) {
             Text(text = text, style = LocalChatType.bubble, color = chatUi.primaryText)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.align(Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(label, style = LocalChatType.meta, color = metaColor, maxLines = 1)
             if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(14.dp), metaColor)
         }
@@ -1668,11 +1678,11 @@ private fun buildLocalChatSections(
         val samePrev = prev != null &&
             prev.messages.first().senderAlterId == start.senderAlterId &&
             start.createdAt - prev.messages.last().createdAt < 300_000L &&
-            prev.messages.last().createdAt / 86_400_000L == start.createdAt / 86_400_000L
+            localDay(prev.messages.last().createdAt) == localDay(start.createdAt)
         val sameNext = next != null &&
             next.messages.first().senderAlterId == start.senderAlterId &&
             next.messages.first().createdAt - end.createdAt < 300_000L &&
-            next.messages.first().createdAt / 86_400_000L == end.createdAt / 86_400_000L
+            localDay(next.messages.first().createdAt) == localDay(end.createdAt)
         !samePrev to !sameNext
     }.toMutableList()
 
@@ -1685,7 +1695,7 @@ private fun buildLocalChatSections(
 
     val byDay = LinkedHashMap<Long, MutableList<LocalChatRenderRow>>()
     groups.forEachIndexed { i, g ->
-        val day = g.messages.last().createdAt / 86_400_000L
+        val day = localDay(g.messages.last().createdAt)
         val bucket = byDay.getOrPut(day) { mutableListOf() }
         if (i == unreadIndex) bucket += LocalChatRenderRow(key = "unread-$firstUnreadId", unread = true)
         bucket += LocalChatRenderRow(
@@ -1707,30 +1717,41 @@ private fun ChatMediaPreview(
     modifier: Modifier = Modifier,
     maxSide: Int = 480,
     contentScale: ContentScale = ContentScale.Fit,
-    fixedBounds: Boolean = false
+    fixedBounds: Boolean = false,
+    showTime: Boolean = false,
+    time: String = "",
+    edited: Boolean = false,
+    own: Boolean = false
 ) {
     val chatUi = rememberLocalChatColors()
     val animated = uri.endsWith(".gif", true) || uri.endsWith(".webp", true)
-    if (animated) {
-        LocalChatAnimatedMedia(uri, modifier, contentScale)
-    } else {
-        val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
-            value = loadLocalChatMediaImage(uri, maxSide)
-        }
-        val loaded = bitmap
-        if (loaded != null) {
-            val ratio = loaded.width.toFloat() / loaded.height.toFloat()
-            Image(
-                loaded,
-                contentDescription = "Изображение в сообщении",
-                modifier = if (fixedBounds) modifier
-                else modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = LocalChatDimens.mediaMaxHeight),
-                contentScale = contentScale
-            )
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
+        value = loadLocalChatMediaImage(uri, maxSide)
+    }
+    val ratio = bitmap?.let { it.width.toFloat() / it.height.toFloat() }?.coerceIn(.35f, 3f) ?: 1f
+    Box(
+        modifier = if (fixedBounds) modifier else modifier.aspectRatio(ratio).heightIn(max = LocalChatDimens.mediaMaxHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        if (animated) {
+            LocalChatAnimatedMedia(uri, Modifier.fillMaxSize(), contentScale)
         } else {
-            Box(modifier.background(chatUi.elevated), contentAlignment = Alignment.Center) {
-                Text("Изображение недоступно", style = LocalChatType.labelSmall, color = chatUi.secondaryText)
+            val loaded = bitmap
+            if (loaded != null) {
+                Image(
+                    loaded,
+                    contentDescription = "Изображение в сообщении",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = contentScale
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(chatUi.elevated), contentAlignment = Alignment.Center) {
+                    Text("Загрузка изображения…", style = LocalChatType.labelSmall, color = chatUi.secondaryText)
+                }
             }
+        }
+        if (showTime) {
+            MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
         }
     }
 }
