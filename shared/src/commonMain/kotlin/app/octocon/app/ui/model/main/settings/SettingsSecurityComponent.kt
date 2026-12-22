@@ -13,3 +13,14 @@ class SettingsSecurityComponentImpl(
 ) : SettingsSecurityComponent, MainComponentContext by componentContext {
   override fun navigateBack() = popSelf()
 }
+
+interface SettingsBackupComponent : CommonInterface {
+  fun navigateBack()
+}
+
+class SettingsBackupComponentImpl(
+  componentContext: MainComponentContext,
+  private val popSelf: () -> Unit
+) : SettingsBackupComponent, MainComponentContext by componentContext {
+  override fun navigateBack() = popSelf()
+}
