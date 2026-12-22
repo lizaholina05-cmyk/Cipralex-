@@ -385,8 +385,7 @@ fun LocalChatsScreen(
                         val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
                         val pinned = chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned
 
-                        key(chat.id, chat.userPinned) {
-                            LocalChatSwipeRow(
+                        LocalChatSwipeRow(
                                 enabled = chat.type != ChatType.GENERAL,
                                 pinned = chat.userPinned,
                                 colors = chatUi,
@@ -487,7 +486,6 @@ fun LocalChatsScreen(
                                         )
                                     }
                                 }
-                            }
                         }
                     }
                 }
