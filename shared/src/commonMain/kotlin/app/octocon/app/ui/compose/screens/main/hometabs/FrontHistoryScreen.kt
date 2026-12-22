@@ -162,7 +162,7 @@ fun FrontHistoryScreen(
     apiViewModel.loadFrontHistory(currentMonth.value)
   }*/
 
-  LaunchedEffect(currentMonth.value) {
+  LaunchedEffect(currentMonth.value, frontHistoryMap.containsKey(currentMonth.value)) {
     if (frontHistoryMap.contains(currentMonth.value)) return@LaunchedEffect
 
     component.loadFrontHistory(currentMonth.value)
