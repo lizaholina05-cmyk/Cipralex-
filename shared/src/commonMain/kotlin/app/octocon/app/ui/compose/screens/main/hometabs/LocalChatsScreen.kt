@@ -1224,37 +1224,6 @@ fun LocalChatsScreen(
             )
         }
 
-        // — действия по чату (долгий тап в списке)
-        actionChat?.let { target ->
-            val unread = messages.count { it.chatId == target.id && it.createdAt > target.lastOpenedAt }
-            ModalBottomSheet(onDismissRequest = { actionChat = null }) {
-                LocalChatSheetHeader(chatTitle(target), chatStatus(target), chatUi)
-                LocalChatAction("Переименовать", { actionChat = null; renameTarget = target; renameDraft = target.title },
-                    colors = chatUi, modifier = Modifier.fillMaxWidth(),
-                    leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) })
-                if (unread > 0) {
-                    LocalChatAction("Отметить прочитанным", {
-                        actionChat = null
-                        scope.launch { store.markOpened(target.id) }
-                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
-                        leading = { Icon(Icons.Rounded.DoneAll, null, Modifier.size(20.dp), chatUi.secondaryText) })
-                }
-                if (target.type != ChatType.GENERAL) {
-                    LocalChatAction(if (target.userPinned) "Открепить" else "Закрепить", {
-                        actionChat = null
-                        scope.launch { store.setUserPinned(target.id, !target.userPinned) }
-                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
-                        leading = { Icon(Icons.Rounded.PushPin, null, Modifier.size(20.dp), chatUi.secondaryText) })
-                }
-                LocalChatAction(
-                    if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат",
-                    { actionChat = null; deleteTarget = target },
-                    colors = chatUi, modifier = Modifier.fillMaxWidth(),
-                    leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) }
-                )
-            }
-        }
-
         // — участники группы
         participantsTarget?.let { target ->
             val filtered = alters.filter {
@@ -1494,6 +1463,39 @@ fun LocalChatsScreen(
         }
     }
     }
+
+    // — действия по чату (долгий тап в списке и в чате)
+    actionChat?.let { target ->
+        val unread = messages.count { it.chatId == target.id && it.createdAt > target.lastOpenedAt }
+        ModalBottomSheet(onDismissRequest = { actionChat = null }) {
+            LocalChatSheetHeader(chatTitle(target), chatStatus(target), chatUi)
+            LocalChatAction("Переименовать", { actionChat = null; renameTarget = target; renameDraft = target.title },
+                colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) })
+            if (unread > 0) {
+                LocalChatAction("Отметить прочитанным", {
+                    actionChat = null
+                    scope.launch { store.markOpened(target.id) }
+                }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.DoneAll, null, Modifier.size(20.dp), chatUi.secondaryText) })
+            }
+            if (target.type != ChatType.GENERAL) {
+                LocalChatAction(if (target.userPinned) "Открепить" else "Закрепить", {
+                    actionChat = null
+                    scope.launch { store.setUserPinned(target.id, !target.userPinned) }
+                }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.PushPin, null, Modifier.size(20.dp), chatUi.secondaryText) })
+            }
+            LocalChatAction(
+                if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат",
+                { actionChat = null; deleteTarget = target },
+                colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) }
+            )
+        }
+    }
+
+
 }
 
 /* ============================================================================================
