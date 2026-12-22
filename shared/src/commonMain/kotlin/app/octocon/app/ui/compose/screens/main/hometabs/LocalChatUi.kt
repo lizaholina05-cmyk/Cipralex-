@@ -40,7 +40,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.MaterialTheme
@@ -90,6 +91,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -365,27 +367,47 @@ internal fun LocalChatSwipeRow(
                 .graphicsLayer { translationX = offset }
                 .pointerInput(enabled, pinned) {
                     if (enabled) {
-                        var startedInDrawerEdge = false
-                        detectHorizontalDragGestures(
-                            onDragStart = { position ->
-                                // Reserve a wider left-edge strip for the parent navigation drawer. Each lazy row owns a gesture detector; without this guard it can win the horizontal drag arena before the drawer sees it.\n                            startedInDrawerEdge = position.x <= 64.dp.toPx()
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                if (!startedInDrawerEdge) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val pointerId = down.id
+                            val touchSlop = viewConfiguration.touchSlop
+                            var lastPosition = down.position
+                            var draggingLeft = false
+                            var finished = false
+
+                            while (!finished) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                val delta = change.position - lastPosition
+                                lastPosition = change.position
+
+                                if (!draggingLeft) {
+                                    val total = change.position - down.position
+                                    if (abs(total.x) > touchSlop || abs(total.y) > touchSlop) {
+                                        // Only a deliberate leftward horizontal drag belongs to pinning.
+                                        // Rightward and vertical gestures remain unconsumed for the drawer/list.
+                                        if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
+                                            draggingLeft = true
+                                            change.consume()
+                                            offset = total.x.coerceIn(-swipeLimit, 0f)
+                                        } else {
+                                            break
+                                        }
+                                    }
+                                } else {
                                     change.consume()
-                                    offset = (offset + dragAmount).coerceIn(-swipeLimit, 0f)
+                                    offset = (offset + delta.x).coerceIn(-swipeLimit, 0f)
+                                    if (!change.pressed) finished = true
                                 }
-                            },
-                            onDragEnd = {
-                                if (!startedInDrawerEdge && offset <= -swipeThreshold) onSwipe()
-                                offset = 0f
-                                startedInDrawerEdge = false
-                            },
-                            onDragCancel = {
-                                offset = 0f
-                                startedInDrawerEdge = false
+
+                                if (!change.pressed) finished = true
                             }
-                        )
+
+                            if (draggingLeft && offset <= -swipeThreshold) onSwipe()
+                            offset = 0f
+                        }
+                    } else {
+                        offset = 0f
                     }
                 },
             content = content
