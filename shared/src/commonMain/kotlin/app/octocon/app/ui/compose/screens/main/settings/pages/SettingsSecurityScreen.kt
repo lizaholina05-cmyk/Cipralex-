@@ -376,7 +376,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
         }
         SettingsSection(
           null,
-          component.settings.value,
+          component.settings.data.value,
           {
             SettingsButtonItem(
               text = "Создать резервную копию",
