@@ -219,6 +219,14 @@ fun SettingsRootScreen(
               spotlightDescription = Res.string.tooltip_settings_security_desc.compose,
               onClick = component::navigateToSecurity
             ) },
+            if (app.octocon.app.utils.currentPlatform.isAndroid) { position ->
+              SettingsNavigationItem(
+                cardGroupPosition = position,
+                text = "Резервное копирование",
+                spotlightDescription = "Создание копии локальных чатов и профилей альтеров",
+                onClick = component::navigateToBackup
+              )
+            },
             { SettingsNavigationItem(
               cardGroupPosition = it,
               text = "Отладка",
