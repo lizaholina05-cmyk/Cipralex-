@@ -62,6 +62,7 @@ interface JournalEntryViewComponent : CommonInterface {
     fun updateTitle(title: String): Result<String>
     fun updateContent(content: String): Result<String>
     fun updateColor(color: String)
+    fun markSaved(entry: GlobalJournalEntry)
 
     fun dismissUnencryptedWarning()
 
@@ -134,13 +135,13 @@ class JournalEntryViewComponentImpl(
   }
 
   override fun commit() {
-    if (!model.isLoaded.value || !model.entryHasChanged.value) return
+    if (!model.isLoaded.value) return
     model.updateSaveState(SaveState.Saving)
 
-    coroutineScope.launch { 
+    coroutineScope.launch {
       val original = model.initialEntry.value
       val content = (model.contentState.value as? JournalContentState.Ready)?.content
-      if (original == null) {
+      if (original == null || model.contentState.value !is JournalContentState.Ready) {
         model.updateSaveState(SaveState.Error)
         return@launch
       }
@@ -151,9 +152,18 @@ class JournalEntryViewComponentImpl(
         alters = model.alters.value,
         updatedAt = kotlin.time.Clock.System.now()
       )
+      if (updated.title == original.title && updated.content == original.content &&
+        updated.color == original.color && updated.alters == original.alters) {
+        model.updateSaveState(SaveState.Saved)
+        pendingSaveEvent?.invoke()
+        pendingSaveEvent = null
+        return@launch
+      }
       api.updateLocalGlobalJournalEntry(updated)
+      model.markSaved(updated)
       model.updateSaveState(SaveState.Saved)
       pendingSaveEvent?.invoke()
+      pendingSaveEvent = null
     }
   }
 
@@ -223,6 +233,15 @@ class JournalEntryViewComponentImpl(
       // Make sure it's a valid hex code (#000000 - #FFFFFF) with regex
       if (!(colorRegex matches color)) return
       _color.value = color
+    }
+
+    override fun markSaved(entry: GlobalJournalEntry) {
+      _initialEntry.value = entry
+      _initialContentState.value = JournalContentState.Ready(entry.content)
+      _contentState.value = JournalContentState.Ready(entry.content)
+      _title.value = entry.title
+      _color.value = entry.color
+      _alters.value = entry.alters
     }
 
     override fun dismissUnencryptedWarning() {
