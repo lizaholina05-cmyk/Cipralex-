@@ -188,7 +188,11 @@ private fun ProfileRoot(
     val image = selectedImage?.value ?: return@LaunchedEffect
     avatarPreview = image
     avatarState = AvatarState.Preparing
-    val bytes = imageCropper.getCompressedImage()
+    val bytes = runCatching { imageCropper.getCompressedImage() }.getOrElse {
+      avatarPreview = null
+      avatarState = AvatarState.Loaded
+      return@LaunchedEffect
+    }
     avatarState = AvatarState.Loading
     component.setSystemAvatar(bytes, "avatar.webp") { saved ->
       if (!saved) {
