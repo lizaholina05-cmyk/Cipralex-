@@ -493,7 +493,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun localBackupInfo(): String? = fullBackupFile.takeIf { it.isFile }?.let {
       "Создана: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it.lastModified())) +
-        "\\nРазмер: " + android.text.format.Formatter.formatShortFileSize(context, it.length())
+        "\nРазмер: " + android.text.format.Formatter.formatShortFileSize(context, it.length())
     }
 
     override fun createLocalBackup(): Boolean = runCatching {
