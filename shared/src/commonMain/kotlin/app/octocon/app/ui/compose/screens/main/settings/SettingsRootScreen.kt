@@ -61,6 +61,7 @@ import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.interfaces.SettingsInterface
 import app.octocon.app.ui.model.main.settings.SettingsRootComponent
 import app.octocon.app.utils.ColorSchemeParams
+import app.octocon.app.utils.currentPlatform
 import app.octocon.app.utils.DevicePlatform
 import app.octocon.app.utils.MarkdownRenderer
 import app.octocon.app.utils.PlatformUtilities
@@ -219,7 +220,7 @@ fun SettingsRootScreen(
               spotlightDescription = Res.string.tooltip_settings_security_desc.compose,
               onClick = component::navigateToSecurity
             ) },
-            *(if (app.octocon.app.utils.currentPlatform.isAndroid) arrayOf<@Composable (CardGroupPosition) -> Unit>({ position ->
+            *(if (currentPlatform.isAndroid) arrayOf<@Composable (CardGroupPosition) -> Unit>({ position ->
               SettingsNavigationItem(
                 cardGroupPosition = position,
                 text = "Резервное копирование",
