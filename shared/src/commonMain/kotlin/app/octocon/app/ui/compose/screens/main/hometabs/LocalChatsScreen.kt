@@ -1163,67 +1163,6 @@ fun LocalChatsScreen(
             }
         }
 
-        // — переименовать
-        renameTarget?.let { target ->
-            AlertDialog(
-                onDismissRequest = { renameTarget = null },
-                title = { Text("Переименовать чат", style = LocalChatType.titleLarge, color = chatUi.primaryText) },
-                text = {
-                    LocalChatTextInput(renameDraft, { renameDraft = it }, "Название", Modifier.fillMaxWidth(), chatUi)
-                },
-                confirmButton = {
-                    TextButton(enabled = renameDraft.isNotBlank(), onClick = {
-                        scope.launch {
-                            runCatching { store.renameChat(target.id, renameDraft) }
-                                .onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") }
-                        }
-                        renameTarget = null
-                    }) { Text("Сохранить", style = LocalChatType.bodyMedium, color = chatUi.accent, fontWeight = FontWeight.SemiBold) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { renameTarget = null }) {
-                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
-                    }
-                }
-            )
-        }
-
-        // — удалить / очистить
-        deleteTarget?.let { target ->
-            val clearOnly = target.type == ChatType.GENERAL
-            AlertDialog(
-                onDismissRequest = { deleteTarget = null },
-                title = {
-                    Text(if (clearOnly) "Очистить историю?" else "Удалить чат?", style = LocalChatType.titleLarge, color = chatUi.primaryText)
-                },
-                text = {
-                    Text(
-                        if (clearOnly) "Все сообщения и вложения общего чата будут удалены. Сам чат и его аватар останутся."
-                        else "«${chatTitle(target)}», сообщения, аватар и локальные вложения будут удалены без возможности восстановления.",
-                        style = LocalChatType.bodyMedium,
-                        color = chatUi.secondaryText
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        scope.launch {
-                            runCatching { store.deleteChat(target.id, clearOnly) }
-                                .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат") }
-                            if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
-                        }
-                        deleteTarget = null
-                    }) {
-                        Text(if (clearOnly) "Очистить" else "Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deleteTarget = null }) {
-                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
-                    }
-                }
-            )
-        }
-
         // — участники группы
         participantsTarget?.let { target ->
             val filtered = alters.filter {
@@ -1462,6 +1401,67 @@ fun LocalChatsScreen(
             }
         }
     }
+    }
+
+    // — переименовать
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Переименовать чат", style = LocalChatType.titleLarge, color = chatUi.primaryText) },
+            text = {
+                LocalChatTextInput(renameDraft, { renameDraft = it }, "Название", Modifier.fillMaxWidth(), chatUi)
+            },
+            confirmButton = {
+                TextButton(enabled = renameDraft.isNotBlank(), onClick = {
+                    scope.launch {
+                        runCatching { store.renameChat(target.id, renameDraft) }
+                            .onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") }
+                    }
+                    renameTarget = null
+                }) { Text("Сохранить", style = LocalChatType.bodyMedium, color = chatUi.accent, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                }
+            }
+        )
+    }
+
+    // — удалить / очистить
+    deleteTarget?.let { target ->
+        val clearOnly = target.type == ChatType.GENERAL
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = {
+                Text(if (clearOnly) "Очистить историю?" else "Удалить чат?", style = LocalChatType.titleLarge, color = chatUi.primaryText)
+            },
+            text = {
+                Text(
+                    if (clearOnly) "Все сообщения и вложения общего чата будут удалены. Сам чат и его аватар останутся."
+                    else "«${chatTitle(target)}», сообщения, аватар и локальные вложения будут удалены без возможности восстановления.",
+                    style = LocalChatType.bodyMedium,
+                    color = chatUi.secondaryText
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { store.deleteChat(target.id, clearOnly) }
+                            .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат") }
+                        if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
+                    }
+                    deleteTarget = null
+                }) {
+                    Text(if (clearOnly) "Очистить" else "Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                }
+            }
+        )
     }
 
     // — действия по чату (долгий тап в списке и в чате)
