@@ -225,4 +225,3 @@ fun CommonNavigationDrawer(
     }
   }
 }
-}
