@@ -13,6 +13,13 @@ aboutLibraries {
   duplicationMode = com.mikepenz.aboutlibraries.plugin.DuplicateMode.MERGE
 }
 
+compose {
+  resources {
+    packageOfResClass = "octoconapp.shared.generated.resources"
+    generateResClass = always
+  }
+}
+
 kotlin {
   val essentyVersion = "2.5.0"
   val decomposeVersion = "3.4.0"
