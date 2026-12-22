@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -52,12 +53,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -88,6 +91,7 @@ import app.octocon.app.utils.cropImageNatively
 import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.ioDispatcher
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.platformFileToImageSrc
 import app.octocon.app.utils.savedState
 import app.octocon.app.utils.state
@@ -206,6 +210,14 @@ fun AlterViewBasicInfoTab(
   val unnamed_alter = Res.string.unnamed_alter.compose
 
   val apiAlter by model.apiAlter.collectAsState()
+  val avatarUrl = apiAlter?.takeIf { it.isSuccess }?.ensureData?.avatarUrl
+  val localAvatar by produceState<ImageBitmap?>(null, avatarUrl) {
+    value = if (avatarUrl?.startsWith("file://") == true) {
+      loadLocalAvatarImage(avatarUrl)
+    } else {
+      null
+    }
+  }
 
   LaunchedEffect(apiAlter) {
     if (apiAlter != null && apiAlter!!.isSuccess && avatarState == AvatarState.Loading && !apiAlter!!.ensureData.avatarUrl.isNullOrBlank()) {
@@ -357,27 +369,39 @@ fun AlterViewBasicInfoTab(
                 }
 
                 else -> {
-                  KamelImage(
-                    {
-                      asyncPainterResource(apiAlter!!.ensureData.avatarUrl!!) {
-                        coroutineContext =
-                          coroutineScope.coroutineContext + ioDispatcher
-                        requestBuilder {
-                          cacheControl("max-age=31536000, immutable")
-                        }
-                      }
-                    },
-                    // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-                    onFailure = {
-                      Text(Res.string.error_loading_avatar.compose)
-                    },
-                    contentDescription = stringResource(
-                      Res.string.name_avatar,
-                      name ?: unnamed_alter
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                    animationSpec = effectsSpec()
+                  val description = stringResource(
+                    Res.string.name_avatar,
+                    name ?: unnamed_alter
                   )
+                  if (avatarUrl?.startsWith("file://") == true) {
+                    if (localAvatar != null) {
+                      Image(
+                        bitmap = localAvatar!!,
+                        contentDescription = description,
+                        modifier = Modifier.fillMaxSize()
+                      )
+                    } else {
+                      Text(Res.string.error_loading_avatar.compose)
+                    }
+                  } else {
+                    KamelImage(
+                      {
+                        asyncPainterResource(avatarUrl!!) {
+                          coroutineContext =
+                            coroutineScope.coroutineContext + ioDispatcher
+                          requestBuilder {
+                            cacheControl("max-age=31536000, immutable")
+                          }
+                        }
+                      },
+                      onFailure = {
+                        Text(Res.string.error_loading_avatar.compose)
+                      },
+                      contentDescription = description,
+                      modifier = Modifier.fillMaxSize(),
+                      animationSpec = effectsSpec()
+                    )
+                  }
                 }
               }
             }
