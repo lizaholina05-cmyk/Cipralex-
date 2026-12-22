@@ -1008,6 +1008,7 @@ fun LocalChatsScreen(
                                                                         time = time,
                                                                         own = own,
                                                                         edited = edited,
+                                                                        alignCaptionStart = hasMedia && own,
                                                                         modifier = (if (hasMedia && own && mediaWidthPx > 0) {
                                                                             Modifier.width(with(density) { mediaWidthPx.toDp() })
                                                                         } else Modifier).padding(
@@ -1637,6 +1638,7 @@ private fun TextWithTime(
     time: String,
     own: Boolean = false,
     edited: Boolean = false,
+    alignCaptionStart: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val chatUi = rememberLocalChatColors()
@@ -1644,14 +1646,14 @@ private fun TextWithTime(
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
     Column(
         modifier = modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
-        horizontalAlignment = if (own) Alignment.End else Alignment.Start
+        horizontalAlignment = if (own && !alignCaptionStart) Alignment.End else Alignment.Start
     ) {
         if (text.isNotBlank()) {
             Text(
                 text = text,
                 style = LocalChatType.bubble,
                 color = chatUi.primaryText,
-                textAlign = if (own) TextAlign.End else TextAlign.Start
+                textAlign = if (own && !alignCaptionStart) TextAlign.End else TextAlign.Start
             )
         }
         Row(
