@@ -5,6 +5,7 @@ package app.octocon.app.ui.compose.screens.main.hometabs.journal
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -44,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
@@ -72,6 +75,7 @@ import app.octocon.app.utils.compose
 import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.localeFormatNumber
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.savedState
 import app.octocon.app.utils.state
 import com.arkivanov.decompose.ExperimentalDecomposeApi
@@ -282,12 +286,38 @@ fun JournalEntryViewScreen(
                       amoledMode = settings.amoledMode,
                       reduceMotion = settings.reduceMotion
                     ) {
-                      if (alter.avatarUrl.isNullOrBlank()) {
-                        GlobalJournalCardPlaceholderImage(placeholderPainter, onClick = {
+                      val localAvatar by produceState<ImageBitmap?>(null, alter.avatarUrl) {
+                        value = if (alter.avatarUrl?.startsWith("file://") == true) {
+                          loadLocalAvatarImage(alter.avatarUrl)
+                        } else {
+                          null
+                        }
+                      }
+                      val avatarModifier = Modifier.size(32.dp).clip(CircleShape).clickable {
+                        alterToEdit = alter
+                      }
+                      val avatarDescription = stringResource(
+                        Res.string.name_avatar,
+                        alter.name ?: Res.string.unnamed_alter.compose
+                      )
+                      when {
+                        alter.avatarUrl.isNullOrBlank() -> GlobalJournalCardPlaceholderImage(placeholderPainter, onClick = {
                           alterToEdit = alter
                         })
-                      } else {
-                        KamelImage(
+                        alter.avatarUrl.startsWith("file://") -> {
+                          if (localAvatar != null) {
+                            Image(
+                              bitmap = localAvatar!!,
+                              contentDescription = avatarDescription,
+                              modifier = avatarModifier
+                            )
+                          } else {
+                            GlobalJournalCardPlaceholderImage(placeholderPainter, onClick = {
+                              alterToEdit = alter
+                            })
+                          }
+                        }
+                        else -> KamelImage(
                           {
                             asyncPainterResource(alter.avatarUrl) {
                               coroutineContext = imageScope.coroutineContext
@@ -296,19 +326,13 @@ fun JournalEntryViewScreen(
                               }
                             }
                           },
-                          // onLoading = { PlaceholderImage(placeholderPainter) },
                           onFailure = {
                             GlobalJournalCardPlaceholderImage(placeholderPainter, onClick = {
                               alterToEdit = alter
                             })
                           },
-                          contentDescription = stringResource(
-                            Res.string.name_avatar,
-                            alter.name ?: Res.string.unnamed_alter.compose
-                          ),
-                          modifier = Modifier.size(32.dp).clip(CircleShape).clickable {
-                            alterToEdit = alter
-                          },
+                          contentDescription = avatarDescription,
+                          modifier = avatarModifier,
                           animationSpec = effectsSpec()
                         )
                       }
