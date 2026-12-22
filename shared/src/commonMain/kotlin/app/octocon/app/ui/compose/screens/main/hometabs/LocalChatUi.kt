@@ -368,7 +368,7 @@ internal fun LocalChatSwipeRow(
                         var startedInDrawerEdge = false
                         detectHorizontalDragGestures(
                             onDragStart = { position ->
-                                startedInDrawerEdge = position.x <= 32.dp.toPx()
+                                // Reserve a wider left-edge strip for the parent navigation drawer. Each lazy row owns a gesture detector; without this guard it can win the horizontal drag arena before the drawer sees it.\n                            startedInDrawerEdge = position.x <= 64.dp.toPx()
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 if (!startedInDrawerEdge) {
