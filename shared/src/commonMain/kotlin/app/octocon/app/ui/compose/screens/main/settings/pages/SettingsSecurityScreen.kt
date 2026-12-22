@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.octocon.app.ui.compose.LocalChildPanelsMode
+import app.octocon.app.ui.compose.components.SettingsButtonItem
 import app.octocon.app.ui.compose.components.SettingsSection
 import app.octocon.app.ui.compose.components.SettingsToggleItem
 import app.octocon.app.ui.compose.components.shared.BackNavigationButton
