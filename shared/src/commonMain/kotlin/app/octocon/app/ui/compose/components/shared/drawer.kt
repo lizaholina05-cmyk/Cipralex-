@@ -151,16 +151,16 @@ fun CommonNavigationDrawer(
   Column(modifier = modifier.verticalScroll(rememberScrollState())) {
     Spacer(Modifier.height(24.dp))
     Row(
-      modifier = Modifier.padding(horizontal = 28.dp).fillMaxWidth(),
+      modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp)
+      horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
       Image(
         painter = painterResource(Res.drawable.cipracon_drawer_logo),
         contentDescription = null,
-        modifier = Modifier.size(36.dp)
+        modifier = Modifier.size(56.dp)
       )
-      Text(Res.string.cipracon_name.compose, style = MaterialTheme.typography.titleLarge)
+      Text(Res.string.cipracon_name.compose, style = MaterialTheme.typography.headlineSmall)
       if (toggleDrawer != null) {
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { toggleDrawer(false) }) {
