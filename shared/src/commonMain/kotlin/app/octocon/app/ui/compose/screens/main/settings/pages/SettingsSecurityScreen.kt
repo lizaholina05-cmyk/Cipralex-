@@ -32,8 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -489,7 +487,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
   if (confirmExport) AlertDialog(
     onDismissRequest = { confirmExport = false; exportJson = null },
     title = { Text("Экспорт для PluralKit") },
-    text = { Text(exportWarning + "\\n\\nБудут экспортированы только ID, имя, местоимения, описание и цвет. Локальные аватарки не включаются.") },
+    text = { Text(exportWarning + "\n\nБудут экспортированы только ID, имя, местоимения, описание и цвет. Локальные аватарки не включаются.") },
     confirmButton = { TextButton(onClick = {
       val json = exportJson
       confirmExport = false
