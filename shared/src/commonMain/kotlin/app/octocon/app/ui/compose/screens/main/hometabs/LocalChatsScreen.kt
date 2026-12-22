@@ -1647,8 +1647,8 @@ private fun TextWithTime(
     val label = if (edited) "изменено · $time" else time
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
     Column(
-        modifier = modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
-        horizontalAlignment = if (own && !alignCaptionStart) Alignment.End else Alignment.Start
+        modifier = modifier.fillMaxWidth().widthIn(max = LocalChatDimens.bubbleMaxWidth),
+        horizontalAlignment = if (alignCaptionStart) Alignment.Start else Alignment.End
     ) {
         if (text.isNotBlank()) {
             Text(
@@ -1659,7 +1659,7 @@ private fun TextWithTime(
             )
         }
         Row(
-            modifier = Modifier.align(if (own) Alignment.End else Alignment.Start),
+            modifier = Modifier.align(Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
