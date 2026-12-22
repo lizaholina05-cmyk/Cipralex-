@@ -54,6 +54,11 @@ class ImageCropper(
     }
   }
 
+  fun clearSelectedImage() {
+    ++selectionRequestId
+    _selectedImage.value = null
+  }
+
   fun setSelectedImageDirect(image: ImageBitmap) {
     ++selectionRequestId
     _selectedImage.value = image
