@@ -838,7 +838,7 @@ fun LocalChatsScreen(
                                             val time = clock(lastMessage.createdAt)
                                             val caption = group.messages.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
                                             val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
-                                            val showAvatarColumn = !own && chat.type != ChatType.DIRECT
+                                            val showAvatarColumn = chat.type != ChatType.DIRECT
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
 
                                             Row(
@@ -848,7 +848,7 @@ fun LocalChatsScreen(
                                                 horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
                                                 verticalAlignment = Alignment.Bottom
                                             ) {
-                                                if (showAvatarColumn) {
+                                                if (showAvatarColumn && !own) {
                                                     Box(Modifier.width(LocalChatDimens.messageAvatar), contentAlignment = Alignment.BottomCenter) {
                                                         if (row.lastInRun) AlterChatAvatar(senderAlter, Modifier.size(LocalChatDimens.messageAvatar))
                                                     }
@@ -871,7 +871,7 @@ fun LocalChatsScreen(
                                                         highlighted = highlighted == message.id
                                                     ) {
                                                         Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
-                                                            if (!own && chat.type != ChatType.DIRECT && row.firstInRun) {
+                                                            if (chat.type != ChatType.DIRECT && row.firstInRun) {
                                                                 Text(
                                                                     message.senderName,
                                                                     style = LocalChatType.senderName,
@@ -965,8 +965,7 @@ fun LocalChatsScreen(
                                                                     time = time,
                                                                     own = own,
                                                                     edited = edited,
-                                                                    modifier = (if (hasMedia) Modifier.fillMaxWidth() else Modifier)
-                                                                        .padding(
+                                                                    modifier = Modifier.padding(
                                                                             start = if (hasMedia) 8.dp else 0.dp,
                                                                             end = if (hasMedia) 8.dp else 0.dp,
                                                                             top = if (hasMedia) 6.dp else 1.dp,
@@ -977,6 +976,12 @@ fun LocalChatsScreen(
                                                                 TextWithTime("", time, own, edited)
                                                             }
                                                         }
+                                                    }
+                                                }
+                                                if (showAvatarColumn && own) {
+                                                    Spacer(Modifier.width(LocalChatDimens.messageAvatarGap))
+                                                    Box(Modifier.width(LocalChatDimens.messageAvatar), contentAlignment = Alignment.BottomCenter) {
+                                                        if (row.lastInRun) AlterChatAvatar(senderAlter, Modifier.size(LocalChatDimens.messageAvatar))
                                                     }
                                                 }
                                             }
@@ -1515,8 +1520,7 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
 }
 
 /* ============================================================================================
- * ВРЕМЯ. clock() сохранён из исходного файла (UTC-арифметика, без новых зависимостей).
- * Если в проекте подключён kotlinx-datetime — замени тела clock()/dayLabel() на локальную зону.
+ * ВРЕМЯ. Все отображаемые часы и календарные дни вычисляются в системной временной зоне.
  * ============================================================================================ */
 private fun localDateTime(ms: Long) =
     Instant.fromEpochMilliseconds(ms).toLocalDateTime(TimeZone.currentSystemDefault())
@@ -1551,7 +1555,7 @@ private fun civilFromDays(days: Long): Triple<Int, Int, Int> {
 
 private fun dayLabel(day: Long): String {
     val date = LocalDate.fromEpochDays(day.toInt())
-    val today = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val today = Instant.fromEpochMilliseconds(kotlin.time.Clock.System.now().toEpochMilliseconds()).toLocalDateTime(TimeZone.currentSystemDefault()).date
     return when (today.toEpochDays() - date.toEpochDays()) {
         0 -> "Сегодня"
         1 -> "Вчера"
