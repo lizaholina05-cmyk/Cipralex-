@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.animateItem
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -924,7 +925,10 @@ fun LocalChatsScreen(
                                                             hasMedia = hasMedia,
                                                             highlighted = highlighted == message.id
                                                         ) {
-                                                            Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
+                                                            Column(
+                                                                Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                                    .then(if (!hasMedia) Modifier.width(IntrinsicSize.Max) else Modifier)
+                                                            ) {
                                                                 message.replyToId?.let { id ->
                                                                     val parent = messages.firstOrNull { it.id == id }
                                                                     LocalChatReplyQuote(
@@ -995,7 +999,7 @@ fun LocalChatsScreen(
                                                                             }
                                                                         }
                                                                         if (caption.isBlank()) {
-                                                                            MediaTimeChip(time, edited, own, chatUi, Modifier.align(if (own) Alignment.BottomEnd else Alignment.BottomStart).padding(6.dp))
+                                                                            MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
                                                                         }
                                                                     }
                                                                 }
@@ -1006,8 +1010,8 @@ fun LocalChatsScreen(
                                                                         time = time,
                                                                         own = own,
                                                                         edited = edited,
-                                                                        alignCaptionStart = hasMedia && own,
-                                                                        modifier = (if (hasMedia && own && mediaWidthPx > 0) {
+                                                                        alignCaptionStart = own && (hasMedia || message.replyToId != null),
+                                                                        modifier = (if (hasMedia && mediaWidthPx > 0) {
                                                                             Modifier.width(with(density) { mediaWidthPx.toDp() })
                                                                         } else Modifier).padding(
                                                                             start = if (hasMedia) 8.dp else 0.dp,
@@ -1808,7 +1812,7 @@ private fun ChatMediaPreview(
             }
         }
         if (showTime) {
-            MediaTimeChip(time, edited, own, chatUi, Modifier.align(if (own) Alignment.BottomEnd else Alignment.BottomStart).padding(6.dp))
+            MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
         }
     }
 }
