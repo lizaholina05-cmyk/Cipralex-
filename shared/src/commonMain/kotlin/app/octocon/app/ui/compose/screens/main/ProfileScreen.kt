@@ -33,10 +33,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +65,7 @@ import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.ioDispatcher
 import app.octocon.app.utils.localeFormatNumber
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.platformFileToImageSrc
 import app.octocon.app.utils.state
 import com.mikepenz.markdown.compose.LocalMarkdownColors
@@ -152,6 +155,14 @@ private fun ProfileRoot(
   }
 
   val systemData = system.ensureData
+
+  val localAvatar by produceState<ImageBitmap?>(null, systemData.avatarUrl) {
+    value = if (systemData.avatarUrl?.startsWith("file://") == true) {
+      loadLocalAvatarImage(systemData.avatarUrl)
+    } else {
+      null
+    }
+  }
 
   val markdownColors = markdownColor()
 
@@ -345,26 +356,38 @@ private fun ProfileRoot(
                 }
 
                 else -> {
-                  KamelImage(
-                    {
-                      asyncPainterResource(systemData.avatarUrl) {
-                        coroutineContext = coroutineScope.coroutineContext + ioDispatcher
-                        requestBuilder {
-                          cacheControl("max-age=31536000, immutable")
-                        }
-                      }
-                    },
-                    // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-                    onFailure = {
-                      Text(Res.string.error_loading_avatar.compose)
-                    },
-                    contentDescription = stringResource(
-                      Res.string.name_avatar,
-                      systemData.username ?: systemData.id
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                    animationSpec = effectsSpec()
+                  val avatarDescription = stringResource(
+                    Res.string.name_avatar,
+                    systemData.username ?: systemData.id
                   )
+                  if (systemData.avatarUrl?.startsWith("file://") == true) {
+                    if (localAvatar != null) {
+                      Image(
+                        bitmap = localAvatar!!,
+                        contentDescription = avatarDescription,
+                        modifier = Modifier.fillMaxSize()
+                      )
+                    } else {
+                      Text(Res.string.error_loading_avatar.compose)
+                    }
+                  } else {
+                    KamelImage(
+                      {
+                        asyncPainterResource(systemData.avatarUrl!!) {
+                          coroutineContext = coroutineScope.coroutineContext + ioDispatcher
+                          requestBuilder {
+                            cacheControl("max-age=31536000, immutable")
+                          }
+                        }
+                      },
+                      onFailure = {
+                        Text(Res.string.error_loading_avatar.compose)
+                      },
+                      contentDescription = avatarDescription,
+                      modifier = Modifier.fillMaxSize(),
+                      animationSpec = effectsSpec()
+                    )
+                  }
                 }
               }
             }
