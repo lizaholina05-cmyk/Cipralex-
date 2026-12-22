@@ -213,7 +213,7 @@ interface ApiInterface {
   fun updateLocalSystemId(id: String)
   fun updateUsername(username: String)
   fun updateDescription(description: String?)
-  fun setSystemAvatar(bytes: ByteArray, fileName: String)
+  fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
   fun removeSystemAvatar()
 
   fun importPluralKitJson(json: String)
