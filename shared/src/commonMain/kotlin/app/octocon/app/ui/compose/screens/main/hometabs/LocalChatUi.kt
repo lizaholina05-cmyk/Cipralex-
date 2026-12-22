@@ -382,7 +382,7 @@ internal fun LocalChatSwipeRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = androidx.compose.material.icons.Icons.Rounded.Bookmark,
+                imageVector = androidx.compose.material.icons.Icons.Rounded.Star,
                 contentDescription = null,
                 tint = colors.onAccent,
                 modifier = Modifier.size(19.dp)
@@ -1209,7 +1209,7 @@ internal fun Text(
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.merge(TextStyle(color = color, fontWeight = fontWeight, textAlign = textAlign)),
+        style = style.merge(TextStyle(color = color, fontWeight = fontWeight, textAlign = textAlign ?: style.textAlign ?: androidx.compose.ui.text.style.TextAlign.Start)),
         maxLines = maxLines,
         overflow = overflow
     )
@@ -1228,7 +1228,7 @@ internal fun Text(
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.merge(TextStyle(color = color, textAlign = textAlign)),
+        style = style.merge(TextStyle(color = color, textAlign = textAlign ?: style.textAlign ?: androidx.compose.ui.text.style.TextAlign.Start)),
         maxLines = maxLines,
         overflow = overflow
     )
