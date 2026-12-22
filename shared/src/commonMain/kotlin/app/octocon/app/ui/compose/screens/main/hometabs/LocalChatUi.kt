@@ -76,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +112,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
+import kotlinx.coroutines.launch
 
 /* ============================================================================================
  * 1. ЦВЕТА. Новые поля имеют значения по умолчанию — старые вызовы конструктора не ломаются.
@@ -340,6 +342,7 @@ internal fun LocalChatSwipeRow(
     val swipeLimit = with(density) { 104.dp.toPx() }
     val swipeThreshold = with(density) { 72.dp.toPx() }
     val offset = remember { Animatable(0f) }
+    val animationScope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
@@ -392,14 +395,15 @@ internal fun LocalChatSwipeRow(
                                         if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
                                             draggingLeft = true
                                             change.consume()
-                                            offset.snapTo(total.x.coerceIn(-swipeLimit, 0f))
+                                            animationScope.launch { offset.snapTo(total.x.coerceIn(-swipeLimit, 0f)) }
                                         } else {
                                             break
                                         }
                                     }
                                 } else {
                                     change.consume()
-                                    offset.snapTo((offset.value + delta.x).coerceIn(-swipeLimit, 0f))
+                                    val nextOffset = (offset.value + delta.x).coerceIn(-swipeLimit, 0f)
+                                    animationScope.launch { offset.snapTo(nextOffset) }
                                 }
 
                                 if (!change.pressed) finished = true
@@ -407,18 +411,20 @@ internal fun LocalChatSwipeRow(
 
                             val shouldPin = draggingLeft && offset.value <= -swipeThreshold
                             if (draggingLeft) {
-                                offset.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
+                                animationScope.launch {
+                                    offset.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
                                     )
-                                )
+                                }
                                 if (shouldPin) onSwipe()
                             }
                         }
                     } else {
-                        offset.snapTo(0f)
+                        animationScope.launch { offset.snapTo(0f) }
                     }
                 },
             content = content
