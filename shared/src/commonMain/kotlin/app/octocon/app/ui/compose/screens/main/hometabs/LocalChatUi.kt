@@ -344,6 +344,7 @@ internal fun LocalChatSwipeRow(
     val swipeLimit = with(density) { 104.dp.toPx() }
     val swipeThreshold = with(density) { 72.dp.toPx() }
     val offset = remember { Animatable(0f) }
+    val animationScope = rememberCoroutineScope()
     val latestOnSwipe by rememberUpdatedState(onSwipe)
 
     Box(
@@ -352,7 +353,7 @@ internal fun LocalChatSwipeRow(
             .clip(RoundedCornerShape(0.dp))
             .background(colors.elevated)
             .pointerInput(enabled, pinned) {
-                val pointerScope = this
+                val pointerScope = animationScope
                 if (enabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
