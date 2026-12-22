@@ -3,6 +3,7 @@ package app.octocon.app.ui.compose.components.shared
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import app.octocon.app.ui.model.main.MainAppComponent
@@ -206,33 +208,24 @@ fun CommonNavigationDrawer(
     }
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
+      horizontalAlignment = Alignment.Start,
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Button(
         onClick = { uriHandler.openUri("https://t.me/anonaskbot?start=pjw8xjo") },
-        modifier = Modifier.fillMaxWidth(0.84f),
-        shape = RoundedCornerShape(50)
+        modifier = Modifier.defaultMinSize(minHeight = 32.dp),
+        shape = RoundedCornerShape(50),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.Start,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text("Анонимные доносы")
-        }
+        Text("Анонимные доносы")
       }
       Button(
         onClick = { uriHandler.openUri("https://github.com/CupsOhJoe") },
-        modifier = Modifier.fillMaxWidth(0.84f),
-        shape = RoundedCornerShape(50)
+        modifier = Modifier.defaultMinSize(minHeight = 32.dp),
+        shape = RoundedCornerShape(50),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.Start,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text("Об авторе Octocon")
-        }
+        Text("Об авторе Octocon")
       }
     }
   }
