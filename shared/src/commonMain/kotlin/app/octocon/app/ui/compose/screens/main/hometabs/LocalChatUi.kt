@@ -69,6 +69,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -363,9 +365,7 @@ internal fun LocalChatSwipeRow(
     val density = LocalDensity.current
     val swipeLimit = with(density) { 104.dp.toPx() }
     val swipeThreshold = with(density) { 72.dp.toPx() }
-    var offset by androidx.compose.runtime.remember(enabled, pinned) {
-        androidx.compose.runtime.mutableFloatStateOf(0f)
-    }
+    var offset by remember(enabled, pinned) { mutableStateOf(0f) }
 
     Box(
         modifier = Modifier
@@ -382,7 +382,7 @@ internal fun LocalChatSwipeRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = androidx.compose.material.icons.Icons.Rounded.PushPin,
+                imageVector = androidx.compose.material.icons.Icons.Rounded.Bookmark,
                 contentDescription = null,
                 tint = colors.onAccent,
                 modifier = Modifier.size(19.dp)
@@ -1203,12 +1203,13 @@ internal fun Text(
     style: TextStyle = TextStyle.Default,
     fontWeight: FontWeight? = null,
     maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null
 ) {
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.merge(TextStyle(color = color, fontWeight = fontWeight)),
+        style = style.merge(TextStyle(color = color, fontWeight = fontWeight, textAlign = textAlign)),
         maxLines = maxLines,
         overflow = overflow
     )
@@ -1221,12 +1222,13 @@ internal fun Text(
     color: Color = Color.Unspecified,
     style: TextStyle = TextStyle.Default,
     maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null
 ) {
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.merge(TextStyle(color = color)),
+        style = style.merge(TextStyle(color = color, textAlign = textAlign)),
         maxLines = maxLines,
         overflow = overflow
     )
