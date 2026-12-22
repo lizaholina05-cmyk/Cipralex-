@@ -1,49 +1,98 @@
+/* ============================================================================================
+ *  FILE: LocalChatsScreen.kt
+ *  ПУТЬ: app/src/commonMain/kotlin/app/octocon/app/ui/compose/screens/main/hometabs/LocalChatsScreen.kt
+ *  ЗАМЕНИТЬ ФАЙЛ ЦЕЛИКОМ.
+ *
+ *  LocalChatModels.kt (ChatEntity / MessageEntity / ChatType) и LocalChatStore.kt — БЕЗ ИЗМЕНЕНИЙ.
+ *  LocalChatUi.kt — заменить новой версией (дизайн-система). ChatsScreen.kt не трогать.
+ *
+ *  ГДЕ МЕНЯТЬ ВЁРСТКУ:
+ *   • цвета/размеры/шрифты/анимации → LocalChatUi.kt (LocalChatColors, LocalChatDimens, LocalChatType)
+ *   • строка списка чатов           → секция «СПИСОК ЧАТОВ» → items(visibleChats) { chat -> ... }
+ *   • пузырь сообщения              → секция «ЛЕНТА СООБЩЕНИЙ» → items(section.rows) { row -> ... }
+ *   • нижняя панель ввода           → секция «НИЖНЯЯ ПАНель» → bottomBar = { ... }
+ *   • листы и диалоги               → секция «ОВЕРЛЕИ»
+ *  ЛОГИКА (store.*, валидация, права отправителя, debounce, BackHandler) сохранена 1:1.
+ * ============================================================================================ */
 package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Image as ImageAttachment
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Image as ImageAttachment
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.InlineTextContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.octocon.app.api.model.Alter
 import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.api.model.ChatType
 import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.ui.compose.LocalNavigationType
 import app.octocon.app.ui.compose.NavigationType
-import app.octocon.app.ui.compose.components.AlterCardPlaceholderImage
 import app.octocon.app.ui.compose.components.shared.OctoScaffold
 import app.octocon.app.ui.compose.components.shared.OctoTopBar
 import app.octocon.app.ui.compose.components.shared.OpenDrawerNavigationButton
@@ -66,961 +115,1632 @@ import kotlinx.coroutines.launch
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.chats
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LocalChatsScreen(
-  api: ApiInterface,
-  platform: PlatformUtilities,
-  onChatOpenChanged: (Boolean) -> Unit = {}
+    api: ApiInterface,
+    platform: PlatformUtilities,
+    onChatOpenChanged: (Boolean) -> Unit = {}
 ) {
-  val store = remember { LocalChatStore(platform) }
-  val chats by store.chats.collectAsState()
-  val messages by store.messages.collectAsState()
-  val alters = api.alters.collectAsState().value.ensureData
-  val scope = rememberCoroutineScope()
-  val chatUi = rememberLocalChatColors()
-  var active by remember { mutableStateOf<ChatEntity?>(null) }
-  var query by remember { mutableStateOf("") }
-  var debouncedQuery by remember { mutableStateOf("") }
-  var createDialog by remember { mutableStateOf(false) }
-  var directDialog by remember { mutableStateOf(false) }
-  var groupDialog by remember { mutableStateOf(false) }
-  var senderSheet by remember { mutableStateOf(false) }
-  var groupName by rememberSaveable { mutableStateOf("") }
-  var groupSearch by remember { mutableStateOf("") }
-  var directSearch by remember { mutableStateOf("") }
-  var senderSearch by remember { mutableStateOf("") }
-  var directFirst by remember { mutableIntStateOf(-1) }
-  var directSecond by remember { mutableIntStateOf(-1) }
-  var groupMembers by remember { mutableStateOf(setOf<Int>()) }
-  var groupError by remember { mutableStateOf<String?>(null) }
-  var groupCreating by remember { mutableStateOf(false) }
-  var senderId by remember { mutableIntStateOf(0) }
-  var draft by remember { mutableStateOf("") }
-  var pendingMedia by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
-  var viewingMedia by remember { mutableStateOf<String?>(null) }
-  var reply by remember { mutableStateOf<String?>(null) }
-  var editing by remember { mutableStateOf<MessageEntity?>(null) }
-  var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
-  var editDraft by remember { mutableStateOf("") }
-  var messageSearchVisible by remember { mutableStateOf(false) }
-  var messageSearch by remember { mutableStateOf("") }
-  var debouncedSenderSearch by remember { mutableStateOf("") }
-  var debouncedDirectSearch by remember { mutableStateOf("") }
-  var debouncedGroupSearch by remember { mutableStateOf("") }
-  var chatMenuExpanded by remember { mutableStateOf(false) }
-  var renameTarget by remember { mutableStateOf<ChatEntity?>(null) }
-  var renameDraft by remember { mutableStateOf("") }
-  var deleteTarget by remember { mutableStateOf<ChatEntity?>(null) }
-  var actionChat by remember { mutableStateOf<ChatEntity?>(null) }
-  var participantsTarget by remember { mutableStateOf<ChatEntity?>(null) }
-  var editParticipantIds by remember { mutableStateOf(setOf<Int>()) }
-  var participantSearch by remember { mutableStateOf("") }
-  var debouncedParticipantSearch by remember { mutableStateOf("") }
-  var participantError by remember { mutableStateOf<String?>(null) }
+    /* ── ДАННЫЕ И СОСТОЯНИЕ (логика исходная) ─────────────────────────────────────────────── */
+    val store = remember { LocalChatStore(platform) }
+    val chats by store.chats.collectAsState()
+    val messages by store.messages.collectAsState()
+    val alters = api.alters.collectAsState().value.ensureData
+    val scope = rememberCoroutineScope()
+    val chatUi = rememberLocalChatColors()
+    val clipboard = LocalClipboardManager.current
 
-  val chatAvatarPicker = rememberFilePickerLauncher(
-    type = FileKitType.Image,
-    mode = FileKitMode.Single,
-    onResult = { file ->
-      val selectedChat = active
-      if (file != null && selectedChat != null) {
-        scope.launch {
-          val bytes = directlyCompressImage(file, platform)
-          if (bytes != null) {
-            val newUri = platform.storeLocalChatAvatar(selectedChat.id, bytes)
-            if (newUri != null) {
-              val oldUri = selectedChat.avatarUri
-              store.setAvatar(selectedChat.id, newUri)
-              if (oldUri != null && oldUri != newUri &&
-                oldUri.endsWith("/avatars/chat_${selectedChat.id}.webp")) {
-                platform.deleteLocalAvatar(oldUri)
-              }
-            }
-          }
-        }
-      }
-    }
-  )
+    var active by remember { mutableStateOf<ChatEntity?>(null) }
+    var query by remember { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf("") }
+    var createDialog by remember { mutableStateOf(false) }
+    var createMode by rememberSaveable { mutableIntStateOf(0) } // 0 = личный, 1 = группа
+    var senderSheet by remember { mutableStateOf(false) }
+    var groupName by rememberSaveable { mutableStateOf("") }
+    var groupSearch by remember { mutableStateOf("") }
+    var directSearch by remember { mutableStateOf("") }
+    var senderSearch by remember { mutableStateOf("") }
+    var directFirst by remember { mutableIntStateOf(-1) }
+    var directSecond by remember { mutableIntStateOf(-1) }
+    var groupMembers by remember { mutableStateOf(setOf<Int>()) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+    var groupCreating by remember { mutableStateOf(false) }
+    var senderId by remember { mutableIntStateOf(0) }
+    var draft by remember { mutableStateOf("") }
+    var pendingMedia by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
+    var viewingMedia by remember { mutableStateOf<String?>(null) }
+    var reply by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<MessageEntity?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
+    var messageSearchVisible by remember { mutableStateOf(false) }
+    var messageSearch by remember { mutableStateOf("") }
+    var debouncedSenderSearch by remember { mutableStateOf("") }
+    var debouncedDirectSearch by remember { mutableStateOf("") }
+    var debouncedGroupSearch by remember { mutableStateOf("") }
+    var chatMenuExpanded by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ChatEntity?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ChatEntity?>(null) }
+    var actionChat by remember { mutableStateOf<ChatEntity?>(null) }
+    var participantsTarget by remember { mutableStateOf<ChatEntity?>(null) }
+    var editParticipantIds by remember { mutableStateOf(setOf<Int>()) }
+    var participantSearch by remember { mutableStateOf("") }
+    var debouncedParticipantSearch by remember { mutableStateOf("") }
+    var participantError by remember { mutableStateOf<String?>(null) }
+    // новое в UI: подсветка ответа, подсказка про отправителя, первая непрочитанная строка
+    var highlighted by remember { mutableStateOf<String?>(null) }
+    var coachSeen by rememberSaveable { mutableStateOf(false) }
+    var firstUnreadId by remember { mutableStateOf<String?>(null) }
 
-  val chatMediaPicker = rememberFilePickerLauncher(
-    type = FileKitType.Image,
-    mode = FileKitMode.Multiple(maxItems = 10),
-    onResult = { files ->
-      if (!files.isNullOrEmpty()) scope.launch {
-        val availableSlots = (10 - pendingMedia.size).coerceAtLeast(0)
-        var failedCount = 0
-        val saved = files.take(availableSlots).mapNotNull { file ->
-          saveLocalChatMedia(file, platform).also { if (it == null) failedCount++ }
-        }
-        pendingMedia = (pendingMedia + saved).take(10)
-        if (failedCount > 0) {
-          platform.showAlert("Не удалось сохранить файлов: $failedCount. Остальные вложения сохранены.")
-        }
-      }
-    }
-  )
+    val listState = rememberLazyListState()
+    val feedState = rememberLazyListState()
 
-  LaunchedEffect(active?.id) {
-    // Refresh local JSON when entering a chat or returning to the chat list.
-    store.load()
-    onChatOpenChanged(active != null)
-  }
-  DisposableEffect(Unit) {
-    onDispose { onChatOpenChanged(false) }
-  }
-  BackHandler(enabled = active != null) {
-    active = null
-    onChatOpenChanged(false)
-    messageSearch = ""
-    messageSearchVisible = false
-  }
-  LaunchedEffect(Unit) { store.load() }
-  LaunchedEffect(query) { delay(180); debouncedQuery = query }
-  LaunchedEffect(senderSearch) { delay(180); debouncedSenderSearch = senderSearch }
-  LaunchedEffect(directSearch) { delay(180); debouncedDirectSearch = directSearch }
-  LaunchedEffect(groupSearch) { delay(180); debouncedGroupSearch = groupSearch }
-  LaunchedEffect(participantSearch) { delay(180); debouncedParticipantSearch = participantSearch }
-  LaunchedEffect(alters) {
-    if (senderId == 0) senderId = alters.firstOrNull()?.id ?: 0
-  }
-
-  fun alterName(id: Int): String = alters.firstOrNull { it.id == id }?.name ?: "Альтер #$id"
-  fun chatTitle(chat: ChatEntity): String = when (chat.type) {
-    ChatType.GENERAL -> chat.title.ifBlank { "Общий чат" }
-    ChatType.DIRECT -> chat.title.ifBlank { chat.participantIds.joinToString(" · ") { alterName(it) } }
-    ChatType.GROUP -> chat.title
-  }
-
-  if (active == null) {
-    OctoScaffold(
-      hasHoistedBottomBar = true,
-      topBar = { topAppBarState, scrollBehavior, _ ->
-        OctoTopBar(
-          titleTextState = TitleTextState(Res.string.chats.compose),
-          navigation = {
-            val navigationType = LocalNavigationType.current
-            if (navigationType == NavigationType.BOTTOM_BAR) {
-              OpenDrawerNavigationButton()
-            }
-          },
-          actions = {
-            IconButton(onClick = { createDialog = true }) { Icon(Icons.Rounded.Add, "Создать чат") }
-          },
-          topAppBarState = topAppBarState,
-          scrollBehavior = scrollBehavior
-        )
-      },
-      floatingActionButton = {
-        FloatingActionButton(onClick = { createDialog = true }) {
-          Icon(Icons.Rounded.Add, contentDescription = "Создать чат")
-        }
-      }
-    ) { _, _ ->
-      Column(Modifier.fillMaxSize()) {
-        LocalChatTextInput(
-          value = query,
-          onValueChange = { query = it },
-          placeholder = "Поиск чатов",
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-          colors = chatUi
-        )
-        val visibleChats = chats.filter { chat ->
-          chatTitle(chat).contains(debouncedQuery, true) ||
-            messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
-        }.sortedWith(compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
-          .thenByDescending { it.lastMessageAt })
-        if (visibleChats.isEmpty()) {
-          Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
-            LocalChatPanel(
-              modifier = Modifier.fillMaxWidth(),
-              color = chatUi.elevated,
-              shape = RoundedCornerShape(20.dp),
-              elevation = 2.dp
-            ) {
-              Column(Modifier.padding(GLOBAL_PADDING).fillMaxWidth()) {
-                Text("Нет чатов", style = LocalChatType.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                  "Создайте личный чат или группу. Все сообщения хранятся локально на устройстве.",
-                  style = LocalChatType.bodyMedium
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { createDialog = true }) { Text("Создать чат") }
-              }
-            }
-          }
-        } else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-          items(visibleChats, key = { it.id }) { chat ->
-            val last = messages.lastOrNull { it.chatId == chat.id }
-            val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
-            // Recreate the swipe state whenever the pinned flag flips: a settled
-            // SwipeToDismissBoxState never resets on its own when confirmValueChange
-            // returns false, which made repeat swipes (and re-pinning after a button
-            // unpin) dead.
-            key(chat.id, chat.userPinned) {
-              val dismissState = rememberSwipeToDismissBoxState(
-                confirmValueChange = { target ->
-                  if (target == SwipeToDismissBoxValue.EndToStart && chat.type != ChatType.GENERAL) {
-                    scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
-                  }
-                  false
-                }
-              )
-              SwipeToDismissBox(
-                state = dismissState,
-                enableDismissFromStartToEnd = false,
-                enableDismissFromEndToStart = chat.type != ChatType.GENERAL,
-                backgroundContent = {
-                  Row(
-                    Modifier.fillMaxSize()
-                      .background(if (chat.userPinned) chatUi.elevated else chatUi.outgoingBubble)
-                      .padding(horizontal = 22.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                  ) {
-                    Icon(Icons.Rounded.PushPin, null, tint = chatUi.primaryText)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (chat.userPinned) "Открепить" else "Закрепить", color = chatUi.primaryText)
-                  }
-                },
-                content = {
-                  LocalChatPanel(
-                    modifier = Modifier.fillMaxWidth().combinedClickable(
-                      onClick = {
-                        active = chat
-                        onChatOpenChanged(true)
-                        senderId = chat.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
-                        scope.launch { store.markOpened(chat.id) }
-                      },
-                      onLongClick = { actionChat = chat }
-                    ),
-                    color = chatUi.panel,
-                    shape = RoundedCornerShape(0.dp)
-                  ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                      ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull(), Modifier.size(54.dp))
-                      Spacer(Modifier.width(12.dp))
-                      Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                          Text(chatTitle(chat), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                          if (chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned) {
-                            Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Rounded.PushPin, "Закреплён", modifier = Modifier.size(14.dp), tint = chatUi.accent)
-                          }
-                          if (chat.userPinned) {
-                            Spacer(Modifier.width(4.dp))
-                            Text("Закреплён", style = LocalChatType.labelSmall, color = chatUi.accent)
-                          }
-                        }
-                        Text(last?.let { "${it.senderName}: ${it.text.ifBlank { if (it.mediaUri != null) "📷 Изображение" else "" }}" } ?: if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений",
-                          maxLines = 1, overflow = TextOverflow.Ellipsis, color = chatUi.secondaryText,
-                          style = LocalChatType.bodyMedium)
-                      }
-                      Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (last != null) Text(clock(last.createdAt), style = LocalChatType.labelSmall, color = chatUi.secondaryText)
-                        if (unread > 0) Badge { Text(unread.toString()) }
-                      }
-                    }
-                  }
-                }
-              )
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(chatUi.divider))
-          }
-        }
-      }
-    }
-  } else {
-    val chat = chats.firstOrNull { it.id == active!!.id } ?: active!!
-    val allowedSenderIds = when (chat.type) {
-      ChatType.GENERAL -> alters.map { it.id }
-      ChatType.GROUP, ChatType.DIRECT -> chat.participantIds.distinct()
-    }
-    val validSenderId = senderId.takeIf { it in allowedSenderIds } ?: allowedSenderIds.firstOrNull() ?: 0
-    if (senderId != validSenderId) senderId = validSenderId
-    val sender = alters.firstOrNull { it.id == validSenderId }
-    val visibleMessages = messages.filter { it.chatId == chat.id &&
-      (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
-    val visibleMessageGroups = remember(visibleMessages) { groupLocalChatMessages(visibleMessages) }
-    OctoScaffold(
-      topBar = { topAppBarState, scrollBehavior, _ ->
-        OctoTopBar(
-          titleTextState = TitleTextState(chatTitle(chat)),
-          titleContent = { Row(verticalAlignment = Alignment.CenterVertically) {
-            ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.firstOrNull { it != senderId }, Modifier.size(38.dp))
-            Spacer(Modifier.width(10.dp))
-            Column {
-              Text(chatTitle(chat), maxLines = 1, overflow = TextOverflow.Ellipsis)
-              Text(when (chat.type) {
-                ChatType.GENERAL -> "Общий чат · локально"
-                ChatType.DIRECT -> "Личный чат"
-                ChatType.GROUP -> "${chat.participantIds.size} участников"
-              }, style = LocalChatType.labelSmall, color = chatUi.secondaryText)
-            }
-          } },
-          navigation = { IconButton(onClick = { active = null; onChatOpenChanged(false); messageSearch = ""; messageSearchVisible = false }) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад")
-          } },
-          actions = {
-            IconButton(onClick = { messageSearchVisible = !messageSearchVisible; messageSearch = "" }) {
-              Icon(Icons.Rounded.Search, "Поиск сообщений")
-            }
-            Box {
-                IconButton(onClick = { chatMenuExpanded = true }) { Icon(Icons.Rounded.MoreVert, "Меню чата") }
-                DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
-                  DropdownMenuItem(
-                    text = { Text("Изменить аватар") },
-                    onClick = { chatMenuExpanded = false; chatAvatarPicker.launch() }
-                  )
-                  DropdownMenuItem(text = { Text("Переименовать") }, onClick = {
-                    chatMenuExpanded = false; renameTarget = chat; renameDraft = chat.title
-                  })
-                  if (chat.type == ChatType.GROUP) {
-                    DropdownMenuItem(text = { Text("Участники группы") }, onClick = {
-                      chatMenuExpanded = false
-                      participantsTarget = chat
-                      editParticipantIds = chat.participantIds.toSet()
-                      participantSearch = ""
-                      participantError = null
-                    })
-                  }
-                  if (chat.type != ChatType.GENERAL) {
-                    DropdownMenuItem(text = { Text(if (chat.userPinned) "Открепить" else "Закрепить") }, onClick = {
-                      chatMenuExpanded = false
-                      scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
-                    })
-                  }
-                  DropdownMenuItem(text = { Text(if (chat.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат") },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = {
-                      chatMenuExpanded = false; deleteTarget = chat
-                    })
-                  if (chat.avatarUri != null) {
-                    DropdownMenuItem(
-                      text = { Text("Удалить аватар") },
-                      leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                      onClick = {
-                        chatMenuExpanded = false
-                        scope.launch {
-                          store.setAvatar(chat.id, null)
-                          platform.deleteLocalChatAvatar(chat.id)
-                        }
-                      }
-                    )
-                  }
-                }
-              }
-          },
-          topAppBarState = topAppBarState,
-          scrollBehavior = scrollBehavior
-        )
-      },
-      bottomBar = {
-        LocalChatPanel(
-          modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding(),
-          color = chatUi.panel,
-          shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-          elevation = 8.dp
-        ) {
-          Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (pendingMedia.isNotEmpty()) {
-              LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-              ) {
-                items(pendingMedia, key = { it.uri }) { media ->
-                  Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
-                    ChatMediaPreview(
-                      media.uri,
-                      Modifier.fillMaxSize(),
-                      160,
-                      ContentScale.Crop,
-                      fixedBounds = true
-                    )
-                    Box(
-                      modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(23.dp)
-                        .clip(CircleShape).background(Color.Black.copy(alpha = .72f))
-                        .clickable { pendingMedia = pendingMedia.filterNot { it.uri == media.uri } },
-                      contentAlignment = Alignment.Center
-                    ) {
-                      Image(Icons.Rounded.Close, "Убрать вложение", modifier = Modifier.size(15.dp))
-                    }
-                  }
-                }
-              }
-            }
-            if (reply != null) {
-              val replied = messages.firstOrNull { it.id == reply }
-              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("Ответ: ${replied?.senderName ?: "сообщение"}", modifier = Modifier.weight(1f),
-                  color = chatUi.accent, style = LocalChatType.labelMedium)
-                TextButton(onClick = { reply = null }) { Text("Отмена") }
-              }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-              Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center
-              ) {
-                LocalChatPanel(
-                  modifier = Modifier.size(32.dp).clickable { senderSheet = true },
-                  color = chatUi.elevated,
-                  shape = CircleShape
-                ) {
-                  AlterChatAvatar(sender, Modifier.fillMaxSize())
-                }
-              }
-              Spacer(Modifier.width(4.dp))
-              IconButton(onClick = { chatMediaPicker.launch() }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.ImageAttachment, "Прикрепить изображение")
-              }
-              Spacer(Modifier.width(2.dp))
-              LocalChatTextInput(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = "Сообщение",
-                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
-                colors = chatUi,
-                singleLine = false,
-                maxLines = 4
-              )
-              Spacer(Modifier.width(6.dp))
-              FilledIconButton(
-                onClick = {
-                  val current = sender
-                  if ((draft.isNotBlank() || pendingMedia.isNotEmpty()) && current != null) scope.launch {
-                    if (current.id in allowedSenderIds) {
-                      if (pendingMedia.isNotEmpty()) {
-                        store.sendMedia(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia)
-                      } else {
-                        store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
-                      }
-                    } else {
-                      senderId = allowedSenderIds.firstOrNull() ?: 0
-                      senderSheet = true
-                    }
-                    draft = ""; reply = null; pendingMedia = emptyList()
-                  } else if (current == null) senderSheet = true
-                },
-                enabled = (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null,
-                modifier = Modifier.size(40.dp)
-              ) { Icon(Icons.AutoMirrored.Rounded.Send, "Отправить") }
-            }
-          }
-        }
-      },
-      content = { padding, _ ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-        if (messageSearchVisible) LocalChatTextInput(
-          messageSearch, { messageSearch = it }, "Поиск сообщений",
-          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), chatUi
-        )
-        if (visibleMessages.isEmpty()) {
-          Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text("Пока нет сообщений. Напишите первым.", color = chatUi.secondaryText)
-          }
-        } else LazyColumn(
-          modifier = Modifier.weight(1f).fillMaxWidth(),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-          items(visibleMessageGroups, key = { it.messages.first().id }) { group ->
-            val message = group.messages.first()
-            val mediaMessages = group.messages.filter { it.mediaUri != null }
-            val hasMedia = mediaMessages.isNotEmpty()
-            val bubbleWidth: Modifier = if (hasMedia) Modifier.fillMaxWidth() else Modifier
-            val own = message.senderAlterId == validSenderId
-            val bubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp,
-              bottomStart = if (own) 18.dp else 5.dp, bottomEnd = if (own) 5.dp else 18.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
-              verticalAlignment = Alignment.Bottom) {
-              AlterChatAvatar(
-                alters.firstOrNull { it.id == message.senderAlterId },
-                Modifier.requiredSize(32.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp))
-              )
-              Column(
-                Modifier.widthIn(max = 380.dp)
-                  .then(if (hasMedia) Modifier.fillMaxWidth(.88f) else Modifier)
-                  .padding(horizontal = 5.dp)
-                  .combinedClickable(
-                    onClick = { reply = message.id },
-                    onLongClick = { messageAction = message }
-                  )
-              ) {
-                Text(message.senderName, style = LocalChatType.labelSmall,
-                  color = chatUi.accent, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                LocalChatBubble(
-                  outgoing = own,
-                  colors = chatUi,
-                  modifier = bubbleWidth.border(.7.dp, chatUi.divider, LocalChatBubbleShape(own)),
-                  grouped = group.messages.size > 1
-                ) {
-                  Column(bubbleWidth) {
-                    message.replyToId?.let { id ->
-                      val parent = messages.firstOrNull { it.id == id }
-                      Text("↳ ${parent?.senderName ?: "Ответ"}: ${parent?.text.orEmpty()}",
-                        style = LocalChatType.labelSmall, color = chatUi.accent,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
-                    }
-                    if (mediaMessages.size == 1) {
-                      val media = mediaMessages.first()
-                      ChatMediaPreview(
-                        media.mediaUri!!,
-                        Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(RoundedCornerShape(16.dp))
-                          .clickable { viewingMedia = media.mediaUri },
-                        1280
-                      )
-                    } else if (mediaMessages.size > 1) {
-                      Column(Modifier.fillMaxWidth().padding(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        mediaMessages.chunked(2).forEach { pair ->
-                          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            pair.forEach { media ->
-                              Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable { viewingMedia = media.mediaUri }) {
-                                ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop)
-                              }
+    val chatAvatarPicker = rememberFilePickerLauncher(
+        type = FileKitType.Image,
+        mode = FileKitMode.Single,
+        onResult = { file ->
+            val selectedChat = active
+            if (file != null && selectedChat != null) {
+                scope.launch {
+                    val bytes = directlyCompressImage(file, platform)
+                    if (bytes != null) {
+                        val newUri = platform.storeLocalChatAvatar(selectedChat.id, bytes)
+                        if (newUri != null) {
+                            val oldUri = selectedChat.avatarUri
+                            store.setAvatar(selectedChat.id, newUri)
+                            if (oldUri != null && oldUri != newUri &&
+                                oldUri.endsWith("/avatars/chat_${selectedChat.id}.webp")
+                            ) {
+                                platform.deleteLocalAvatar(oldUri)
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                          }
                         }
-                      }
                     }
-                    val lastMessage = group.messages.last()
-                    val timeString = clock(lastMessage.createdAt) +
-                      (if (lastMessage.editedAt != null) " · изменено" else "")
-                    if (hasMedia) {
-                      val lastCaption = mediaMessages.lastOrNull { it.text.isNotBlank() }
-                      mediaMessages.forEach { media ->
-                        if (media.text.isNotBlank()) {
-                          if (media.id == lastCaption?.id) {
-                            TextWithTime(media.text, timeString,
-                              Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                          } else {
-                            Text(media.text, style = LocalChatType.bodyLarge,
-                              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                          }
-                        }
-                      }
-                      if (lastCaption == null) {
-                        Text(timeString, style = LocalChatType.labelSmall,
-                          color = chatUi.secondaryText,
-                          modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 3.dp))
-                      }
-                    } else if (message.text.isNotBlank()) {
-                      TextWithTime(message.text, timeString,
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                    } else {
-                      Text(timeString, style = LocalChatType.labelSmall,
-                        color = chatUi.secondaryText,
-                        modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 3.dp))
-                    }
-                  }
                 }
-              }
             }
-          }
         }
-      }
-      }
     )
-    if (senderSheet) {
-      ModalBottomSheet(onDismissRequest = { senderSheet = false }) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 620.dp)) {
-          Text("Кто пишет?", style = LocalChatType.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
-          LocalChatTextInput(senderSearch, { senderSearch = it }, "Поиск по имени и местоимениям",
-            Modifier.fillMaxWidth(), chatUi)
-          LazyColumn(Modifier.weight(1f, fill = false).padding(top = 8.dp)) {
-            items(alters.filter { it.id in allowedSenderIds && ((it.name ?: "").contains(debouncedSenderSearch, true) ||
-              (it.pronouns ?: "").contains(debouncedSenderSearch, true)) }, key = { it.id }) { alter ->
-              ListItem(
-                headlineContent = { Text(alter.name ?: "Без имени") },
-                supportingContent = { Text(alter.pronouns.orEmpty()) },
-                leadingContent = { AlterChatAvatar(alter, Modifier.size(42.dp)) },
-                modifier = Modifier.fillMaxWidth().clickable { senderId = alter.id; senderSheet = false; senderSearch = "" }
-              )
+
+    val chatMediaPicker = rememberFilePickerLauncher(
+        type = FileKitType.Image,
+        mode = FileKitMode.Multiple(maxItems = 10),
+        onResult = { files ->
+            if (!files.isNullOrEmpty()) scope.launch {
+                val availableSlots = (10 - pendingMedia.size).coerceAtLeast(0)
+                var failedCount = 0
+                val saved = files.take(availableSlots).mapNotNull { file ->
+                    saveLocalChatMedia(file, platform).also { if (it == null) failedCount++ }
+                }
+                pendingMedia = (pendingMedia + saved).take(10)
+                if (failedCount > 0) {
+                    platform.showAlert("Не удалось сохранить файлов: $failedCount. Остальные вложения сохранены.")
+                }
             }
-          }
-          Spacer(Modifier.height(20.dp))
         }
-      }
+    )
+
+    LaunchedEffect(active?.id) {
+        store.load()
+        onChatOpenChanged(active != null)
     }
-  }
-
-  viewingMedia?.let { uri ->
-    androidx.compose.ui.window.Dialog(onDismissRequest = { viewingMedia = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-      Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).clickable { viewingMedia = null }, contentAlignment = Alignment.Center) {
-        ChatMediaPreview(uri, Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(12.dp), 2048, ContentScale.Fit)
-        IconButton(onClick = { viewingMedia = null }, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) {
-          Icon(Icons.Rounded.Close, "Закрыть", tint = androidx.compose.ui.graphics.Color.White)
-        }
-      }
-    }
-  }
-
-  if (createDialog) AlertDialog(
-    onDismissRequest = { createDialog = false },
-    title = { Text("Создать чат") },
-    text = { Column {
-      TextButton(onClick = { createDialog = false; directDialog = true; directFirst = -1; directSecond = -1; directSearch = "" }) { Text("Личный чат · два участника") }
-      TextButton(onClick = { createDialog = false; groupDialog = true; groupSearch = ""; groupError = null }) { Text("Новая группа") }
-    } },
-    confirmButton = { TextButton(onClick = { createDialog = false }) { Text("Закрыть") } }
-  )
-
-  if (directDialog) {
-    val filtered = alters.filter { (it.name ?: "").contains(debouncedDirectSearch, true) ||
-      (it.pronouns ?: "").contains(debouncedDirectSearch, true) }
-    AlertDialog(
-      onDismissRequest = { directDialog = false },
-      title = { Text(if (directFirst < 0) "Выберите участника A" else "Выберите участника B") },
-      text = { Column(Modifier.heightIn(max = 520.dp)) {
-        Text("Участник A: ${if (directFirst < 0) "не выбран" else alterName(directFirst)}")
-        Text("Участник B: ${if (directSecond < 0) "не выбран" else alterName(directSecond)}")
-        LocalChatTextInput(directSearch, { directSearch = it }, "Поиск по имени и местоимениям",
-          Modifier.fillMaxWidth(), chatUi)
-        LazyColumn(Modifier.weight(1f, fill = false)) {
-          items(filtered, key = { it.id }) { alter ->
-            val alreadyChosen = alter.id == directFirst || alter.id == directSecond
-            ListItem(
-              headlineContent = { Text(alter.name ?: "Без имени") },
-              supportingContent = { Text(alter.pronouns.orEmpty()) },
-              leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
-              trailingContent = { if (alreadyChosen) Text("✓", color = chatUi.accent) },
-              modifier = Modifier.fillMaxWidth().clickable {
-                if (directFirst < 0) directFirst = alter.id
-                else if (alter.id != directFirst) directSecond = alter.id
-              }
-            )
-          }
-        }
-      } },
-      confirmButton = {
-        TextButton(enabled = directFirst >= 0 && directSecond >= 0, onClick = {
-          scope.launch {
-            val chat = store.createDirect(directFirst, alterName(directFirst), directSecond)
-            active = chat
-            onChatOpenChanged(true)
-            senderId = directFirst
-            store.markOpened(chat.id)
-          }
-          directDialog = false
-        }) { Text("Создать / открыть") }
-      },
-      dismissButton = { TextButton(onClick = {
-        if (directFirst >= 0 && directSecond < 0) directFirst = -1 else directDialog = false
-      }) { Text(if (directFirst >= 0 && directSecond < 0) "Назад" else "Отмена") } }
-    )
-  }
-
-  if (groupDialog) {
-    val filtered = alters.filter { (it.name ?: "").contains(debouncedGroupSearch, true) ||
-      (it.pronouns ?: "").contains(debouncedGroupSearch, true) }
-    AlertDialog(
-      onDismissRequest = { groupDialog = false },
-      title = { Text("Новая группа") },
-      text = { Column(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-        LocalChatTextInput(groupName, { groupName = it }, "Название группы", Modifier.fillMaxWidth(), chatUi,
-          keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done))
-        LocalChatTextInput(groupSearch, { groupSearch = it }, "Поиск участников", Modifier.fillMaxWidth(), chatUi)
-        Text("Выбрано: ${groupMembers.size}", style = LocalChatType.labelMedium)
-        groupError?.let { Text(it, color = chatUi.danger, style = LocalChatType.bodySmall) }
-        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 210.dp)) {
-          items(filtered, key = { it.id }) { alter ->
-            ListItem(
-              headlineContent = { Text(alter.name ?: "Без имени") },
-              supportingContent = { Text(alter.pronouns.orEmpty()) },
-              leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
-              trailingContent = { Checkbox(alter.id in groupMembers, { checked ->
-                groupMembers = if (checked) groupMembers + alter.id else groupMembers - alter.id
-              }) }
-            )
-          }
-        }
-      } },
-      confirmButton = { TextButton(enabled = groupMembers.isNotEmpty() && !groupCreating, onClick = {
-        val availableParticipantIds = alters.asSequence().map { it.id }.toSet()
-        val participantIds = groupMembers.filter { it in availableParticipantIds }.distinct()
-        if (participantIds.isEmpty()) {
-          groupError = "Выберите хотя бы одного доступного участника."
-        } else {
-          groupCreating = true
-          groupError = null
-          scope.launch {
-            val result = runCatching { store.createGroup(groupName, participantIds) }
-            result.onSuccess { chat ->
-              // createGroup publishes to StateFlow only after chats.json is saved.
-              active = chats.firstOrNull { it.id == chat.id } ?: chat
-              onChatOpenChanged(true)
-              senderId = participantIds.first()
-              runCatching { store.markOpened(chat.id) }
-              groupDialog = false
-              groupName = ""
-              groupMembers = emptySet()
-              groupSearch = ""
-            }.onFailure { error ->
-              groupError = error.message?.takeIf { it.isNotBlank() }
-                ?: "Не удалось сохранить группу. Попробуйте ещё раз."
-            }
-            groupCreating = false
-          }
-        }
-      }) { Text(if (groupCreating) "Создание…" else "Создать") } },
-      dismissButton = { TextButton(onClick = { groupDialog = false }) { Text("Отмена") } }
-    )
-  }
-
-  renameTarget?.let { target ->
-    AlertDialog(
-      onDismissRequest = { renameTarget = null },
-      title = { Text("Переименовать чат") },
-      text = { LocalChatTextInput(renameDraft, { renameDraft = it }, "Название", Modifier.fillMaxWidth(), chatUi) },
-      confirmButton = { TextButton(enabled = renameDraft.isNotBlank(), onClick = {
-        scope.launch { runCatching { store.renameChat(target.id, renameDraft) }.onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") } }
-        renameTarget = null
-      }) { Text("Сохранить") } },
-      dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Отмена") } }
-    )
-  }
-
-  deleteTarget?.let { target ->
-    val clearOnly = target.type == ChatType.GENERAL
-    AlertDialog(
-      onDismissRequest = { deleteTarget = null },
-      title = { Text(if (clearOnly) "Очистить историю?" else "Удалить чат?") },
-      text = { Text(if (clearOnly) "Все сообщения и вложения общего чата будут удалены. Сам чат и его аватар останутся." else "Чат, сообщения, аватар и локальные вложения будут удалены без возможности восстановления.") },
-      confirmButton = { TextButton(onClick = {
-        scope.launch {
-          runCatching { store.deleteChat(target.id, clearOnly) }
-            .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат") }
-          if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
-        }
-        deleteTarget = null
-      }) { Text(if (clearOnly) "Очистить" else "Удалить", color = chatUi.danger) } },
-      dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } }
-    )
-  }
-
-  actionChat?.let { target ->
-    AlertDialog(
-      onDismissRequest = { actionChat = null },
-      title = { Text(chatTitle(target)) },
-      text = { Column {
-        TextButton(onClick = { actionChat = null; renameTarget = target; renameDraft = target.title }) { Text("Переименовать") }
-        if (target.type != ChatType.GENERAL) TextButton(onClick = {
-          actionChat = null; scope.launch { store.setUserPinned(target.id, !target.userPinned) }
-        }) { Text(if (target.userPinned) "Открепить" else "Закрепить") }
-        TextButton(onClick = { actionChat = null; deleteTarget = target }) {
-          Text(if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат", color = chatUi.danger)
-        }
-      } },
-      confirmButton = { TextButton(onClick = { actionChat = null }) { Text("Закрыть") } }
-    )
-  }
-
-  participantsTarget?.let { target ->
-    val filtered = alters.filter { (it.name ?: "").contains(debouncedParticipantSearch, true) ||
-      (it.pronouns ?: "").contains(debouncedParticipantSearch, true) }
-    ModalBottomSheet(onDismissRequest = { participantsTarget = null }) {
-      Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-        Text("Участники группы", style = LocalChatType.titleLarge)
-        Text("Выбрано: ${editParticipantIds.size} · минимум 2", style = LocalChatType.labelMedium)
-        LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск по 3200+ альтерам",
-          Modifier.fillMaxWidth(), chatUi)
-        participantError?.let { Text(it, color = chatUi.danger) }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-          items(filtered, key = { it.id }) { alter ->
-            ListItem(
-              headlineContent = { Text(alter.name ?: "Без имени") },
-              supportingContent = { Text(alter.pronouns.orEmpty()) },
-              leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
-              trailingContent = { Checkbox(alter.id in editParticipantIds, { checked ->
-                editParticipantIds = if (checked) editParticipantIds + alter.id else editParticipantIds - alter.id
-                participantError = null
-              }) }
-            )
-          }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = { participantsTarget = null }) { Text("Отмена") }
-          Button(enabled = editParticipantIds.size >= 2, onClick = {
-            val validIds = alters.map { it.id }.toSet()
-            val ids = editParticipantIds.filter { it in validIds }.distinct()
-            if (ids.size < 2) participantError = "В группе должно остаться минимум два доступных участника."
-            else scope.launch {
-              runCatching { store.updateGroupParticipants(target.id, ids) }
-                .onSuccess { if (senderId !in ids) senderId = ids.first(); participantsTarget = null }
-                .onFailure { participantError = it.message ?: "Не удалось сохранить участников." }
-            }
-          }) { Text("Сохранить") }
-        }
-      }
-    }
-  }
-
-  messageAction?.let { message ->
-    AlertDialog(
-      onDismissRequest = { messageAction = null },
-      title = { Text("Сообщение") },
-      text = { Column {
-        TextButton(onClick = { reply = message.id; messageAction = null }) { Text("Ответить") }
-        if (message.senderAlterId == senderId) {
-          TextButton(onClick = { editing = message; editDraft = message.text; messageAction = null }) { Text("Изменить") }
-        }
-      } },
-      confirmButton = { TextButton(onClick = { messageAction = null }) { Text("Закрыть") } }
-    )
-  }
-
-  editing?.let { message ->
-    AlertDialog(
-      onDismissRequest = { editing = null },
-      title = { Text("Изменить сообщение") },
-      text = { LocalChatTextInput(editDraft, { editDraft = it }, "Текст сообщения", Modifier.fillMaxWidth(), chatUi, singleLine = false, maxLines = 6) },
-      confirmButton = { TextButton(enabled = editDraft.isNotBlank(), onClick = {
-        scope.launch { store.edit(message.id, editDraft) }
+    DisposableEffect(Unit) { onDispose { onChatOpenChanged(false) } }
+    BackHandler(enabled = active != null) {
+        active = null
+        onChatOpenChanged(false)
+        messageSearch = ""
+        messageSearchVisible = false
+        reply = null
         editing = null
-      }) { Text("Сохранить") } },
-      dismissButton = { TextButton(onClick = { editing = null }) { Text("Отмена") } }
-    )
-  }
+    }
+    LaunchedEffect(Unit) { store.load() }
+    LaunchedEffect(query) { delay(LocalChatMotion.debounceMs); debouncedQuery = query }
+    LaunchedEffect(senderSearch) { delay(LocalChatMotion.debounceMs); debouncedSenderSearch = senderSearch }
+    LaunchedEffect(directSearch) { delay(LocalChatMotion.debounceMs); debouncedDirectSearch = directSearch }
+    LaunchedEffect(groupSearch) { delay(LocalChatMotion.debounceMs); debouncedGroupSearch = groupSearch }
+    LaunchedEffect(participantSearch) { delay(LocalChatMotion.debounceMs); debouncedParticipantSearch = participantSearch }
+    LaunchedEffect(alters) { if (senderId == 0) senderId = alters.firstOrNull()?.id ?: 0 }
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) { delay(LocalChatMotion.flashMs); highlighted = null }
+    }
+    LaunchedEffect(active?.id) {
+        if (active != null && !coachSeen) { delay(LocalChatMotion.coachMs); coachSeen = true }
+    }
+
+    fun alterName(id: Int): String = alters.firstOrNull { it.id == id }?.name ?: "Альтер #$id"
+    fun chatTitle(chat: ChatEntity): String = when (chat.type) {
+        ChatType.GENERAL -> chat.title.ifBlank { "Общий чат" }
+        ChatType.DIRECT -> chat.title.ifBlank { chat.participantIds.joinToString(" · ") { alterName(it) } }
+        ChatType.GROUP -> chat.title.ifBlank { "Группа" }
+    }
+    fun chatStatus(chat: ChatEntity): String = when (chat.type) {
+        ChatType.GENERAL -> "Общий чат · локально"
+        ChatType.DIRECT -> "Личный чат · локально"
+        ChatType.GROUP -> "${chat.participantIds.size} участников · локально"
+    }
+    fun previewText(message: MessageEntity?): String {
+        if (message == null) return ""
+        if (message.text.isNotBlank()) return message.text
+        return if (message.mediaUri != null) "📷 Изображение" else ""
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════════════════════
+     * СПИСОК ЧАТОВ
+     * ══════════════════════════════════════════════════════════════════════════════════════ */
+    if (active == null) {
+        OctoScaffold(
+            hasHoistedBottomBar = true,
+            topBar = { topAppBarState, scrollBehavior, _ ->
+                OctoTopBar(
+                    titleTextState = TitleTextState(Res.string.chats.compose),
+                    titleContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Brush.linearGradient(listOf(chatUi.accent, chatUi.accentDeep))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Group, null, Modifier.size(20.dp), chatUi.onAccent)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(Res.string.chats.compose, style = LocalChatType.titleMedium, color = chatUi.primaryText)
+                                Text(
+                                    "${alters.size} альтеров · на устройстве",
+                                    style = LocalChatType.labelSmall,
+                                    color = chatUi.secondaryText
+                                )
+                            }
+                        }
+                    },
+                    navigation = {
+                        val navigationType = LocalNavigationType.current
+                        if (navigationType == NavigationType.BOTTOM_BAR) OpenDrawerNavigationButton()
+                    },
+                    actions = {
+                        IconButton(onClick = { createDialog = true }) {
+                            Icon(Icons.Rounded.Add, "Создать чат", Modifier.size(22.dp), chatUi.secondaryText)
+                        }
+                    },
+                    topAppBarState = topAppBarState,
+                    scrollBehavior = scrollBehavior
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { createDialog = true }) {
+                    Icon(Icons.Rounded.Add, "Создать чат", Modifier.size(26.dp), chatUi.onAccent)
+                }
+            }
+        ) { _, _ ->
+            Column(Modifier.fillMaxSize().background(chatUi.background)) {
+
+                // — поиск
+                LocalChatTextInput(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "Поиск чатов",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    colors = chatUi,
+                    trailing = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Close, "Очистить", Modifier.size(16.dp), chatUi.secondaryText)
+                            }
+                        }
+                    }
+                )
+
+                val visibleChats = chats.filter { chat ->
+                    chatTitle(chat).contains(debouncedQuery, true) ||
+                        messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
+                }.sortedWith(
+                    compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
+                        .thenByDescending { it.lastMessageAt }
+                )
+
+                if (visibleChats.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LocalChatEmptyState(
+                            title = if (chats.isEmpty()) "Нет чатов" else "Ничего не найдено",
+                            text = if (chats.isEmpty())
+                                "Создайте личный чат или группу. Все сообщения хранятся локально на устройстве."
+                            else "Попробуйте другой запрос или создайте новый чат.",
+                            colors = chatUi,
+                            icon = { Icon(Icons.Rounded.Group, null, Modifier.size(40.dp), chatUi.accent) },
+                            action = {
+                                Button(onClick = { createDialog = true }) {
+                                    Text("Создать чат", style = LocalChatType.bodyMedium, color = chatUi.onAccent, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        )
+                    }
+                } else LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = LocalChatDimens.listBottomPadding)
+                ) {
+                    items(visibleChats, key = { it.id }) { chat ->
+                        val last = messages.lastOrNull { it.chatId == chat.id }
+                        val unread = messages.count { it.chatId == chat.id && it.createdAt > chat.lastOpenedAt }
+                        val pinned = chat.type == ChatType.GENERAL || chat.isPinned || chat.userPinned
+
+                        key(chat.id, chat.userPinned) {
+                            LocalChatSwipeRow(
+                                enabled = chat.type != ChatType.GENERAL,
+                                pinned = chat.userPinned,
+                                colors = chatUi,
+                                onSwipe = {
+                                    scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
+                                }
+                            ) {
+                                    Column(Modifier.background(chatUi.background)) {
+                                        Row(
+                                            Modifier.fillMaxWidth().combinedClickable(
+                                                onClick = {
+                                                    val opened = chat
+                                                    firstUnreadId = messages.firstOrNull {
+                                                        it.chatId == opened.id && it.createdAt > opened.lastOpenedAt
+                                                    }?.id
+                                                    active = opened
+                                                    onChatOpenChanged(true)
+                                                    senderId = opened.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+                                                    reply = null
+                                                    editing = null
+                                                    scope.launch { store.markOpened(opened.id) }
+                                                },
+                                                onLongClick = { actionChat = chat }
+                                            ).padding(
+                                                horizontal = LocalChatDimens.listRowHPadding,
+                                                vertical = LocalChatDimens.listRowVPadding
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            ChatAvatar(chat, chatTitle(chat), alters, chat.participantIds.lastOrNull { it != senderId } ?: chat.participantIds.lastOrNull(), Modifier.size(LocalChatDimens.listAvatar))
+                                            Spacer(Modifier.width(LocalChatDimens.listAvatarGap))
+                                            Column(Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (chat.type == ChatType.GROUP) {
+                                                        Icon(Icons.Rounded.Group, null, Modifier.size(13.dp), chatUi.secondaryText)
+                                                        Spacer(Modifier.width(5.dp))
+                                                    }
+                                                    Text(
+                                                        chatTitle(chat),
+                                                        style = LocalChatType.rowTitle,
+                                                        color = chatUi.primaryText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    if (pinned) {
+                                                        Spacer(Modifier.width(5.dp))
+                                                        Icon(Icons.Rounded.PushPin, "Закреплён", Modifier.size(13.dp), chatUi.accent)
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(3.dp))
+                                                val preview = buildAnnotatedString {
+                                                    if (last != null) {
+                                                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = chatUi.primaryText.copy(alpha = .78f))) {
+                                                            append(if (last.senderAlterId == senderId) "Вы" else last.senderName)
+                                                            append(": ")
+                                                        }
+                                                        append(previewText(last).ifBlank { " " })
+                                                    } else {
+                                                        append(if (chat.type == ChatType.GENERAL) "Закреплённый общий чат" else "Нет сообщений")
+                                                    }
+                                                }
+                                                Text(
+                                                    preview,
+                                                    style = LocalChatType.bodyMedium,
+                                                    color = chatUi.secondaryText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            Column(
+                                                horizontalAlignment = Alignment.End,
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    if (last != null) listClock(last.createdAt) else listClock(chat.createdAt),
+                                                    style = LocalChatType.labelSmall,
+                                                    color = chatUi.secondaryText
+                                                )
+                                                if (unread > 0) {
+                                                    Badge {
+                                                        Text(
+                                                            if (unread > 99) "99+" else unread.toString(),
+                                                            style = LocalChatType.labelSmall,
+                                                            color = chatUi.onAccent,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                } else if (chat.userPinned) {
+                                                    Icon(Icons.Rounded.PushPin, null, Modifier.size(14.dp), chatUi.secondaryText.copy(alpha = .7f))
+                                                }
+                                            }
+                                        }
+                                        Box(
+                                            Modifier.fillMaxWidth().padding(start = LocalChatDimens.listDividerInset)
+                                                .height(1.dp).background(chatUi.divider)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        /* ══════════════════════════════════════════════════════════════════════════════════
+         * ЧАТ
+         * ══════════════════════════════════════════════════════════════════════════════════ */
+        val chat = chats.firstOrNull { it.id == active!!.id } ?: active!!
+        val allowedSenderIds = when (chat.type) {
+            ChatType.GENERAL -> alters.map { it.id }
+            ChatType.GROUP, ChatType.DIRECT -> chat.participantIds.distinct()
+        }
+        val validSenderId = senderId.takeIf { it in allowedSenderIds } ?: allowedSenderIds.firstOrNull() ?: 0
+        if (senderId != validSenderId) senderId = validSenderId
+        val sender = alters.firstOrNull { it.id == validSenderId }
+
+        val visibleMessages = messages
+            .filter { it.chatId == chat.id && (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
+            .sortedBy { it.createdAt }
+        val visibleMessageGroups = remember(visibleMessages) { groupLocalChatMessages(visibleMessages) }
+        val sections = remember(visibleMessageGroups, firstUnreadId, messageSearch) {
+            buildLocalChatSections(visibleMessageGroups, if (messageSearch.isBlank()) firstUnreadId else null)
+        }
+        val flatCount = 1 + sections.sumOf { 1 + it.rows.size }
+
+        val enter = remember(chat.id) { Animatable(0f) }
+        LaunchedEffect(chat.id) { enter.animateTo(1f, tween(LocalChatMotion.slow)) }
+        LaunchedEffect(chat.id, flatCount) {
+            if (flatCount > 1) runCatching { feedState.scrollToItem(flatCount - 1, 100_000) }
+        }
+
+        fun indexOfMessage(id: String): Int {
+            var index = 1
+            sections.forEach { section ->
+                index += 1
+                section.rows.forEach { row ->
+                    if (row.group?.messages?.first()?.id == id) return index
+                    index += 1
+                }
+            }
+            return -1
+        }
+
+        val editTarget = editing
+        val composerValue = if (editTarget != null) editDraft else draft
+        val replyMessage = reply?.let { id -> messages.firstOrNull { it.id == id } }
+        val canSend = if (editTarget != null) editDraft.isNotBlank()
+        else (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null
+
+        OctoScaffold(
+            topBar = { topAppBarState, scrollBehavior, _ ->
+                OctoTopBar(
+                    titleTextState = TitleTextState(chatTitle(chat)),
+                    titleContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ChatAvatar(
+                                chat, chatTitle(chat), alters,
+                                chat.participantIds.firstOrNull { it != validSenderId },
+                                Modifier.size(LocalChatDimens.topBarAvatar).clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { chatAvatarPicker.launch() }
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    chatTitle(chat),
+                                    style = LocalChatType.titleMedium,
+                                    color = chatUi.primaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Lock, null, Modifier.size(11.dp), chatUi.secondaryText)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(chatStatus(chat), style = LocalChatType.labelSmall, color = chatUi.secondaryText)
+                                }
+                            }
+                        }
+                    },
+                    navigation = {
+                        IconButton(onClick = {
+                            active = null
+                            onChatOpenChanged(false)
+                            messageSearch = ""
+                            messageSearchVisible = false
+                            reply = null
+                            editing = null
+                        }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(22.dp), chatUi.primaryText) }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            messageSearchVisible = !messageSearchVisible
+                            messageSearch = ""
+                        }) { Icon(Icons.Rounded.Search, "Поиск сообщений", Modifier.size(21.dp), chatUi.secondaryText) }
+                        Box {
+                            IconButton(onClick = { chatMenuExpanded = true }) {
+                                Icon(Icons.Rounded.MoreVert, "Меню чата", Modifier.size(21.dp), chatUi.secondaryText)
+                            }
+                            DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Изменить аватар", style = LocalChatType.bodyMedium, color = chatUi.primaryText) },
+                                    leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(19.dp), chatUi.secondaryText) },
+                                    onClick = { chatMenuExpanded = false; chatAvatarPicker.launch() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Переименовать", style = LocalChatType.bodyMedium, color = chatUi.primaryText) },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(19.dp), chatUi.secondaryText) },
+                                    onClick = { chatMenuExpanded = false; renameTarget = chat; renameDraft = chat.title }
+                                )
+                                if (chat.type == ChatType.GROUP) {
+                                    DropdownMenuItem(
+                                        text = { Text("Участники группы", style = LocalChatType.bodyMedium, color = chatUi.primaryText) },
+                                        leadingIcon = { Icon(Icons.Rounded.Group, null, Modifier.size(19.dp), chatUi.secondaryText) },
+                                        onClick = {
+                                            chatMenuExpanded = false
+                                            participantsTarget = chat
+                                            editParticipantIds = chat.participantIds.toSet()
+                                            participantSearch = ""
+                                            participantError = null
+                                        }
+                                    )
+                                }
+                                if (chat.type != ChatType.GENERAL) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(if (chat.userPinned) "Открепить" else "Закрепить", style = LocalChatType.bodyMedium, color = chatUi.primaryText)
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.PushPin, null, Modifier.size(19.dp), chatUi.secondaryText) },
+                                        onClick = {
+                                            chatMenuExpanded = false
+                                            scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (chat.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат",
+                                            style = LocalChatType.bodyMedium,
+                                            color = chatUi.danger
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(19.dp), chatUi.danger) },
+                                    onClick = { chatMenuExpanded = false; deleteTarget = chat }
+                                )
+                                if (chat.avatarUri != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Удалить аватар", style = LocalChatType.bodyMedium, color = chatUi.danger) },
+                                        leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(19.dp), chatUi.danger) },
+                                        onClick = {
+                                            chatMenuExpanded = false
+                                            scope.launch {
+                                                store.setAvatar(chat.id, null)
+                                                platform.deleteLocalChatAvatar(chat.id)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    topAppBarState = topAppBarState,
+                    scrollBehavior = scrollBehavior
+                )
+            },
+
+            /* ── НИЖНЯЯ ПАНЕЛЬ ВВОДА ─────────────────────────────────────────────────────── */
+            bottomBar = {
+                LocalChatPanel(
+                    modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding(),
+                    color = chatUi.panel,
+                    shape = RoundedCornerShape(topStart = LocalChatDimens.composerCorner, topEnd = LocalChatDimens.composerCorner),
+                    elevation = 8.dp
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = LocalChatDimens.composerHPadding,
+                            vertical = LocalChatDimens.composerVPadding
+                        )
+                    ) {
+                        // вложения
+                        if (pendingMedia.isNotEmpty()) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(pendingMedia, key = { it.uri }) { media ->
+                                    Box(Modifier.size(LocalChatDimens.thumbSize).clip(RoundedCornerShape(13.dp))) {
+                                        ChatMediaPreview(media.uri, Modifier.fillMaxSize(), 160, ContentScale.Crop, fixedBounds = true)
+                                        Box(
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp)
+                                                .clip(CircleShape).background(Color.Black.copy(alpha = .72f))
+                                                .clickable { pendingMedia = pendingMedia.filterNot { it.uri == media.uri } },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.Close, "Убрать вложение", Modifier.size(12.dp), Color.White)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // контекст: ответ или редактирование
+                        if (editTarget != null || replyMessage != null) {
+                            LocalChatContextBar(
+                                title = if (editTarget != null) "Редактирование" else "Ответ · ${replyMessage?.senderName ?: "сообщение"}",
+                                snippet = if (editTarget != null) editTarget.text.ifBlank { "📷 Изображение" }
+                                else previewText(replyMessage).ifBlank { "📷 Изображение" },
+                                colors = chatUi,
+                                onCancel = {
+                                    if (editTarget != null) { editing = null; editDraft = "" } else reply = null
+                                },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                leading = {
+                                    Icon(
+                                        if (editTarget != null) Icons.Rounded.Edit else Icons.AutoMirrored.Rounded.Reply,
+                                        null, Modifier.size(19.dp), chatUi.accent
+                                    )
+                                }
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                            // кто пишет
+                            Box(
+                                Modifier.size(42.dp).clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { senderSheet = true; coachSeen = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AlterChatAvatar(sender, Modifier.size(LocalChatDimens.composerAvatar))
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape)
+                                        .border(2.dp, chatUi.panel, CircleShape).background(chatUi.accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Edit, "Кто пишет", Modifier.size(8.dp), chatUi.onAccent)
+                                }
+                            }
+                            IconButton(
+                                onClick = { chatMediaPicker.launch() },
+                                modifier = Modifier.size(LocalChatDimens.composerAttach)
+                            ) { Icon(Icons.Rounded.ImageAttachment, "Прикрепить изображение", Modifier.size(23.dp), chatUi.secondaryText) }
+                            Spacer(Modifier.width(2.dp))
+                            LocalChatTextInput(
+                                value = composerValue,
+                                onValueChange = { if (editTarget != null) editDraft = it else draft = it },
+                                placeholder = "Сообщение",
+                                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                                colors = chatUi,
+                                singleLine = false,
+                                maxLines = LocalChatDimens.inputMaxLines
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            LocalChatSendButton(
+                                enabled = canSend,
+                                colors = chatUi,
+                                onClick = {
+                                    val current = sender
+                                    val target = editing
+                                    if (target != null) {
+                                        if (editDraft.isNotBlank()) {
+                                            scope.launch { store.edit(target.id, editDraft) }
+                                            editing = null
+                                            editDraft = ""
+                                        }
+                                    } else if ((draft.isNotBlank() || pendingMedia.isNotEmpty()) && current != null) {
+                                        scope.launch {
+                                            if (current.id in allowedSenderIds) {
+                                                if (pendingMedia.isNotEmpty()) {
+                                                    store.sendMedia(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia)
+                                                } else {
+                                                    store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                                                }
+                                            } else {
+                                                senderId = allowedSenderIds.firstOrNull() ?: 0
+                                                senderSheet = true
+                                            }
+                                            draft = ""
+                                            reply = null
+                                            pendingMedia = emptyList()
+                                        }
+                                    } else if (current == null) senderSheet = true
+                                }
+                            ) {
+                                Icon(
+                                    if (editTarget != null) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
+                                    "Отправить", Modifier.size(21.dp),
+                                    if (canSend) chatUi.onAccent else chatUi.secondaryText
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+
+            /* ── ЛЕНТА СООБЩЕНИЙ ─────────────────────────────────────────────────────────── */
+            content = { padding, _ ->
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    LocalChatWallpaper(chatUi, Modifier.matchParentSize())
+                    Column(Modifier.fillMaxSize()) {
+                        AnimatedVisibility(
+                            visible = messageSearchVisible,
+                            enter = fadeIn(tween(LocalChatMotion.fast)) + expandVertically(tween(LocalChatMotion.normal)),
+                            exit = fadeOut(tween(LocalChatMotion.fast)) + shrinkVertically(tween(LocalChatMotion.normal))
+                        ) {
+                            LocalChatTextInput(
+                                value = messageSearch,
+                                onValueChange = { messageSearch = it },
+                                placeholder = "Поиск сообщений",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                colors = chatUi,
+                                trailing = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (messageSearch.isNotBlank()) {
+                                            Text("${visibleMessages.size}", style = LocalChatType.labelMedium, color = chatUi.accent)
+                                        }
+                                        IconButton(
+                                            onClick = { messageSearchVisible = false; messageSearch = "" },
+                                            modifier = Modifier.size(30.dp)
+                                        ) { Icon(Icons.Rounded.Close, "Закрыть поиск", Modifier.size(16.dp), chatUi.secondaryText) }
+                                    }
+                                }
+                            )
+                        }
+
+                        if (visibleMessages.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                LocalChatEmptyState(
+                                    title = if (messageSearch.isBlank()) "Пока нет сообщений" else "Ничего не найдено",
+                                    text = if (messageSearch.isBlank()) "Напишите первым — это ваше общее пространство."
+                                    else "По запросу «$messageSearch» сообщений нет.",
+                                    colors = chatUi,
+                                    icon = { Icon(Icons.Rounded.Group, null, Modifier.size(42.dp), chatUi.accent) },
+                                    action = {
+                                        Row(
+                                            Modifier.clip(CircleShape).background(chatUi.chip).padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Lock, null, Modifier.size(13.dp), chatUi.secondaryText)
+                                            Text("хранится только на устройстве", style = LocalChatType.labelSmall, color = chatUi.secondaryText)
+                                        }
+                                    }
+                                )
+                            }
+                        } else Box(Modifier.weight(1f).fillMaxWidth()) {
+                            LazyColumn(
+                                state = feedState,
+                                modifier = Modifier.fillMaxSize().graphicsLayer {
+                                    alpha = enter.value
+                                    translationX = (1f - enter.value) * 60f
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            ) {
+                                item(key = "service") {
+                                    LocalChatServiceChip(
+                                        "Сообщения хранятся только на этом устройстве",
+                                        chatUi,
+                                        leading = { Icon(Icons.Rounded.Lock, null, Modifier.size(12.dp), chatUi.secondaryText) }
+                                    )
+                                }
+                                sections.forEach { section ->
+                                    stickyHeader(key = section.key) { LocalChatDateDivider(section.label, chatUi) }
+                                    items(section.rows, key = { it.key }) { row ->
+                                        if (row.unread) {
+                                            LocalChatUnreadDivider(chatUi)
+                                        } else {
+                                            val group = row.group ?: return@items
+                                            val message = group.messages.first()
+                                            val own = message.senderAlterId == validSenderId
+                                            val mediaMessages = group.messages.filter { it.mediaUri != null }
+                                            val hasMedia = mediaMessages.isNotEmpty()
+                                            val lastMessage = group.messages.last()
+                                            val edited = group.messages.any { it.editedAt != null }
+                                            val time = clock(lastMessage.createdAt)
+                                            val caption = group.messages.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
+                                            val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
+                                            val showAvatarColumn = !own && chat.type != ChatType.DIRECT
+                                            val bubbleModifier = if (hasMedia)
+                                                Modifier.fillMaxWidth(LocalChatDimens.bubbleMediaFraction).widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                            else Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(
+                                                    top = if (row.firstInRun) LocalChatDimens.bubbleRunGap else LocalChatDimens.bubbleGroupGap
+                                                ),
+                                                horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
+                                                verticalAlignment = Alignment.Bottom
+                                            ) {
+                                                if (showAvatarColumn) {
+                                                    Box(Modifier.width(LocalChatDimens.messageAvatar), contentAlignment = Alignment.BottomCenter) {
+                                                        if (row.lastInRun) AlterChatAvatar(senderAlter, Modifier.size(LocalChatDimens.messageAvatar))
+                                                    }
+                                                    Spacer(Modifier.width(LocalChatDimens.messageAvatarGap))
+                                                }
+                                                Column(
+                                                    bubbleModifier.combinedClickable(
+                                                        onClick = { reply = message.id; editing = null },
+                                                        onLongClick = { messageAction = message }
+                                                    )
+                                                ) {
+                                                    LocalChatBubble(
+                                                        outgoing = own,
+                                                        colors = chatUi,
+                                                        modifier = if (hasMedia) Modifier.fillMaxWidth() else Modifier,
+                                                        grouped = group.messages.size > 1,
+                                                        firstInGroup = row.firstInRun,
+                                                        lastInGroup = row.lastInRun,
+                                                        hasMedia = hasMedia,
+                                                        highlighted = highlighted == message.id
+                                                    ) {
+                                                        Column(if (hasMedia) Modifier.fillMaxWidth() else Modifier) {
+                                                            if (!own && chat.type != ChatType.DIRECT && row.firstInRun) {
+                                                                Text(
+                                                                    message.senderName,
+                                                                    style = LocalChatType.senderName,
+                                                                    color = localChatAlterColor(chatUi, message.senderAlterId),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier.padding(
+                                                                        start = if (hasMedia) 8.dp else 0.dp,
+                                                                        end = 4.dp, top = 2.dp, bottom = 2.dp
+                                                                    )
+                                                                )
+                                                            }
+                                                            message.replyToId?.let { id ->
+                                                                val parent = messages.firstOrNull { it.id == id }
+                                                                LocalChatReplyQuote(
+                                                                    name = parent?.senderName ?: "Ответ",
+                                                                    text = previewText(parent).ifBlank { "сообщение удалено" },
+                                                                    colors = chatUi,
+                                                                    modifier = Modifier.padding(
+                                                                        start = if (hasMedia) 5.dp else 0.dp,
+                                                                        end = if (hasMedia) 5.dp else 0.dp,
+                                                                        top = 2.dp, bottom = 5.dp
+                                                                    ).widthIn(max = 240.dp),
+                                                                    onClick = {
+                                                                        val index = indexOfMessage(id)
+                                                                        if (index >= 0) {
+                                                                            highlighted = id
+                                                                            scope.launch { feedState.animateScrollToItem(index) }
+                                                                        }
+                                                                    }
+                                                                )
+                                                            }
+
+                                                            if (mediaMessages.size == 1) {
+                                                                val media = mediaMessages.first()
+                                                                Box {
+                                                                    ChatMediaPreview(
+                                                                        media.mediaUri!!,
+                                                                        Modifier.fillMaxWidth()
+                                                                            .heightIn(max = LocalChatDimens.mediaMaxHeight)
+                                                                            .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
+                                                                            .clickable { viewingMedia = media.mediaUri },
+                                                                        1280
+                                                                    )
+                                                                    if (caption.isBlank()) {
+                                                                        MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                                                                    }
+                                                                }
+                                                            } else if (mediaMessages.size > 1) {
+                                                                Box {
+                                                                    Column(
+                                                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalChatDimens.mediaCorner)),
+                                                                        verticalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)
+                                                                    ) {
+                                                                        mediaMessages.chunked(2).forEach { pair ->
+                                                                            if (pair.size == 2) {
+                                                                                Row(horizontalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)) {
+                                                                                    pair.forEach { media ->
+                                                                                        Box(
+                                                                                            Modifier.weight(1f).aspectRatio(1f)
+                                                                                                .clip(RoundedCornerShape(4.dp))
+                                                                                                .clickable { viewingMedia = media.mediaUri }
+                                                                                        ) {
+                                                                                            ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            } else {
+                                                                                val media = pair.first()
+                                                                                Box(
+                                                                                    Modifier.fillMaxWidth().aspectRatio(2f)
+                                                                                        .clip(RoundedCornerShape(4.dp))
+                                                                                        .clickable { viewingMedia = media.mediaUri }
+                                                                                ) {
+                                                                                    ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                    if (caption.isBlank()) {
+                                                                        MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            if (caption.isNotBlank()) {
+                                                                TextWithTime(
+                                                                    text = caption,
+                                                                    time = time,
+                                                                    own = own,
+                                                                    edited = edited,
+                                                                    modifier = Modifier.padding(
+                                                                        start = if (hasMedia) 8.dp else 0.dp,
+                                                                        end = if (hasMedia) 8.dp else 0.dp,
+                                                                        top = if (hasMedia) 4.dp else 1.dp,
+                                                                        bottom = 1.dp
+                                                                    )
+                                                                )
+                                                            } else if (!hasMedia) {
+                                                                TextWithTime("", time, own, edited)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            LocalChatScrollDownButton(
+                                visible = feedState.canScrollForward,
+                                onClick = { scope.launch { feedState.animateScrollToItem(flatCount - 1, 100_000) } },
+                                colors = chatUi,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, "Вниз", Modifier.size(22.dp), chatUi.secondaryText)
+                            }
+
+                            if (!coachSeen) {
+                                LocalChatCoach(
+                                    "Это ты сейчас пишешь ✍️ Нажми на аватар, чтобы сменить альтера",
+                                    chatUi,
+                                    onDismiss = { coachSeen = true },
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        )
+
+        /* ══════════════════════════════════════════════════════════════════════════════════
+         * ОВЕРЛЕИ
+         * ══════════════════════════════════════════════════════════════════════════════════ */
+
+        // — кто пишет
+        if (senderSheet) {
+            ModalBottomSheet(onDismissRequest = { senderSheet = false; senderSearch = "" }) {
+                LocalChatSheetHeader("Кто пишет?", "смена отправителя", chatUi, trailing = {
+                    IconButton(onClick = { senderSheet = false; senderSearch = "" }) {
+                        Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(19.dp), chatUi.secondaryText)
+                    }
+                })
+                LocalChatTextInput(senderSearch, { senderSearch = it }, "Поиск по имени и местоимениям", Modifier.fillMaxWidth(), chatUi)
+                val senders = alters.filter {
+                    it.id in allowedSenderIds &&
+                        ((it.name ?: "").contains(debouncedSenderSearch, true) ||
+                            (it.pronouns ?: "").contains(debouncedSenderSearch, true))
+                }
+                if (senders.isEmpty()) {
+                    Text("Никого не нашли", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                } else LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 420.dp)) {
+                    items(senders, key = { it.id }) { alter ->
+                        ListItem(
+                            headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = { Text(alter.pronouns.orEmpty(), style = LocalChatType.bodySmall, color = chatUi.secondaryText) },
+                            leadingContent = { AlterChatAvatar(alter, Modifier.size(LocalChatDimens.rowAvatar)) },
+                            trailingContent = {
+                                if (alter.id == validSenderId) Icon(Icons.Rounded.Check, "Выбран", Modifier.size(20.dp), chatUi.accent)
+                            },
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                senderId = alter.id
+                                senderSheet = false
+                                senderSearch = ""
+                                coachSeen = true
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // — просмотр фото (с листанием альбома)
+        viewingMedia?.let { uri ->
+            val current = messages.firstOrNull { it.mediaUri == uri }
+            val album = current?.groupId?.let { gid -> messages.filter { it.groupId == gid && it.mediaUri != null } }
+                ?: listOfNotNull(current)
+            val index = album.indexOfFirst { it.mediaUri == uri }.coerceAtLeast(0)
+            val author = current?.senderAlterId?.let { id -> alters.firstOrNull { it.id == id } }
+            Dialog(
+                onDismissRequest = { viewingMedia = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    ChatMediaPreview(
+                        uri,
+                        Modifier.align(Alignment.Center).fillMaxWidth().fillMaxHeight(.86f).padding(12.dp),
+                        2048, ContentScale.Fit, fixedBounds = true
+                    )
+                    Row(
+                        Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AlterChatAvatar(author, Modifier.size(38.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(current?.senderName ?: "Изображение", style = LocalChatType.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (current != null) "${dayLabel(current.createdAt / 86_400_000L)} · ${clock(current.createdAt)}" else "",
+                                style = LocalChatType.labelSmall, color = Color.White.copy(alpha = .7f)
+                            )
+                        }
+                        IconButton(onClick = { viewingMedia = null }) {
+                            Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(22.dp), Color.White)
+                        }
+                    }
+                    if (album.size > 1) {
+                        Text(
+                            "${index + 1} / ${album.size}",
+                            style = LocalChatType.labelMedium,
+                            color = Color.White.copy(alpha = .8f),
+                            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 62.dp)
+                                .clip(CircleShape).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                        Box(
+                            Modifier.align(Alignment.CenterStart).padding(8.dp).size(40.dp).clip(CircleShape)
+                                .background(Color.White.copy(alpha = .14f))
+                                .clickable { viewingMedia = album[(index - 1 + album.size) % album.size].mediaUri },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Rounded.KeyboardArrowLeft, "Предыдущее", Modifier.size(24.dp), Color.White) }
+                        Box(
+                            Modifier.align(Alignment.CenterEnd).padding(8.dp).size(40.dp).clip(CircleShape)
+                                .background(Color.White.copy(alpha = .14f))
+                                .clickable { viewingMedia = album[(index + 1) % album.size].mediaUri },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Rounded.KeyboardArrowRight, "Следующее", Modifier.size(24.dp), Color.White) }
+                    }
+                    if (current != null && current.text.isNotBlank()) {
+                        Text(
+                            current.text,
+                            style = LocalChatType.bodyMedium,
+                            color = Color.White.copy(alpha = .9f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // — новый чат: сегменты «Личный / Группа»
+        if (createDialog) {
+            val isDirect = createMode == 0
+            val searchValue = if (isDirect) directSearch else groupSearch
+            val filtered = alters.filter {
+                (it.name ?: "").contains(if (isDirect) debouncedDirectSearch else debouncedGroupSearch, true) ||
+                    (it.pronouns ?: "").contains(if (isDirect) debouncedDirectSearch else debouncedGroupSearch, true)
+            }
+            val ready = if (isDirect) directFirst >= 0 && directSecond >= 0 else groupMembers.isNotEmpty() && !groupCreating
+            ModalBottomSheet(onDismissRequest = { createDialog = false }) {
+                LocalChatSheetHeader("Новый чат", if (isDirect) "два участника" else "группа", chatUi, trailing = {
+                    IconButton(onClick = { createDialog = false }) {
+                        Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(19.dp), chatUi.secondaryText)
+                    }
+                })
+                LocalChatSegmented(
+                    options = listOf("Личный", "Группа"),
+                    selected = createMode,
+                    onSelect = { createMode = it; groupError = null },
+                    colors = chatUi
+                )
+                if (!isDirect) {
+                    LocalChatTextInput(
+                        groupName, { groupName = it }, "Название группы", Modifier.fillMaxWidth(), chatUi,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                    )
+                }
+                LocalChatTextInput(
+                    searchValue,
+                    { if (isDirect) directSearch = it else groupSearch = it },
+                    "Поиск по имени и местоимениям",
+                    Modifier.fillMaxWidth(), chatUi
+                )
+                Text(
+                    if (isDirect) "Выбрано ${listOf(directFirst, directSecond).count { it >= 0 }} из 2"
+                    else "Выбрано участников: ${groupMembers.size}",
+                    style = LocalChatType.labelMedium,
+                    color = chatUi.secondaryText
+                )
+                groupError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
+                    items(filtered, key = { it.id }) { alter ->
+                        val chosen = if (isDirect) alter.id == directFirst || alter.id == directSecond else alter.id in groupMembers
+                        ListItem(
+                            headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = { Text(alter.pronouns.orEmpty(), style = LocalChatType.bodySmall, color = chatUi.secondaryText) },
+                            leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
+                            trailingContent = {
+                                if (isDirect) {
+                                    Box(
+                                        Modifier.size(22.dp).clip(CircleShape)
+                                            .background(if (chosen) chatUi.accent else Color.Transparent)
+                                            .border(2.dp, if (chosen) chatUi.accent else chatUi.secondaryText, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(13.dp), chatUi.onAccent)
+                                    }
+                                } else {
+                                    Checkbox(chosen, { checked ->
+                                        groupMembers = if (checked) groupMembers + alter.id else groupMembers - alter.id
+                                        groupError = null
+                                    })
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                if (isDirect) {
+                                    when {
+                                        alter.id == directFirst -> { directFirst = directSecond; directSecond = -1 }
+                                        alter.id == directSecond -> directSecond = -1
+                                        directFirst < 0 -> directFirst = alter.id
+                                        directSecond < 0 -> directSecond = alter.id
+                                        else -> directSecond = alter.id
+                                    }
+                                } else {
+                                    groupMembers = if (alter.id in groupMembers) groupMembers - alter.id else groupMembers + alter.id
+                                    groupError = null
+                                }
+                            }
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { createDialog = false }) {
+                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.accent)
+                    }
+                    Button(enabled = ready, onClick = {
+                        if (isDirect) {
+                            scope.launch {
+                                val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
+                                active = created
+                                onChatOpenChanged(true)
+                                senderId = directFirst
+                                store.markOpened(created.id)
+                            }
+                            createDialog = false
+                            directFirst = -1
+                            directSecond = -1
+                            directSearch = ""
+                        } else {
+                            val available = alters.asSequence().map { it.id }.toSet()
+                            val participantIds = groupMembers.filter { it in available }.distinct()
+                            if (participantIds.isEmpty()) {
+                                groupError = "Выберите хотя бы одного доступного участника."
+                            } else {
+                                groupCreating = true
+                                groupError = null
+                                scope.launch {
+                                    runCatching { store.createGroup(groupName, participantIds) }
+                                        .onSuccess { created ->
+                                            active = chats.firstOrNull { it.id == created.id } ?: created
+                                            onChatOpenChanged(true)
+                                            senderId = participantIds.first()
+                                            runCatching { store.markOpened(created.id) }
+                                            createDialog = false
+                                            groupName = ""
+                                            groupMembers = emptySet()
+                                            groupSearch = ""
+                                        }
+                                        .onFailure { error ->
+                                            groupError = error.message?.takeIf { it.isNotBlank() }
+                                                ?: "Не удалось сохранить группу. Попробуйте ещё раз."
+                                        }
+                                    groupCreating = false
+                                }
+                            }
+                        }
+                    }) {
+                        Text(
+                            when {
+                                groupCreating && !isDirect -> "Создание…"
+                                isDirect -> "Создать / открыть"
+                                else -> "Создать группу"
+                            },
+                            style = LocalChatType.bodyMedium,
+                            color = chatUi.onAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        // — переименовать
+        renameTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { renameTarget = null },
+                title = { Text("Переименовать чат", style = LocalChatType.titleLarge, color = chatUi.primaryText) },
+                text = {
+                    LocalChatTextInput(renameDraft, { renameDraft = it }, "Название", Modifier.fillMaxWidth(), chatUi)
+                },
+                confirmButton = {
+                    TextButton(enabled = renameDraft.isNotBlank(), onClick = {
+                        scope.launch {
+                            runCatching { store.renameChat(target.id, renameDraft) }
+                                .onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") }
+                        }
+                        renameTarget = null
+                    }) { Text("Сохранить", style = LocalChatType.bodyMedium, color = chatUi.accent, fontWeight = FontWeight.SemiBold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameTarget = null }) {
+                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                    }
+                }
+            )
+        }
+
+        // — удалить / очистить
+        deleteTarget?.let { target ->
+            val clearOnly = target.type == ChatType.GENERAL
+            AlertDialog(
+                onDismissRequest = { deleteTarget = null },
+                title = {
+                    Text(if (clearOnly) "Очистить историю?" else "Удалить чат?", style = LocalChatType.titleLarge, color = chatUi.primaryText)
+                },
+                text = {
+                    Text(
+                        if (clearOnly) "Все сообщения и вложения общего чата будут удалены. Сам чат и его аватар останутся."
+                        else "«${chatTitle(target)}», сообщения, аватар и локальные вложения будут удалены без возможности восстановления.",
+                        style = LocalChatType.bodyMedium,
+                        color = chatUi.secondaryText
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching { store.deleteChat(target.id, clearOnly) }
+                                .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат") }
+                            if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
+                        }
+                        deleteTarget = null
+                    }) {
+                        Text(if (clearOnly) "Очистить" else "Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteTarget = null }) {
+                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                    }
+                }
+            )
+        }
+
+        // — действия по чату (долгий тап в списке)
+        actionChat?.let { target ->
+            val unread = messages.count { it.chatId == target.id && it.createdAt > target.lastOpenedAt }
+            ModalBottomSheet(onDismissRequest = { actionChat = null }) {
+                LocalChatSheetHeader(chatTitle(target), chatStatus(target), chatUi)
+                LocalChatAction("Переименовать", { actionChat = null; renameTarget = target; renameDraft = target.title },
+                    colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                if (unread > 0) {
+                    LocalChatAction("Отметить прочитанным", {
+                        actionChat = null
+                        scope.launch { store.markOpened(target.id) }
+                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                        leading = { Icon(Icons.Rounded.DoneAll, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                }
+                if (target.type != ChatType.GENERAL) {
+                    LocalChatAction(if (target.userPinned) "Открепить" else "Закрепить", {
+                        actionChat = null
+                        scope.launch { store.setUserPinned(target.id, !target.userPinned) }
+                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                        leading = { Icon(Icons.Rounded.PushPin, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                }
+                LocalChatAction(
+                    if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат",
+                    { actionChat = null; deleteTarget = target },
+                    colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) }
+                )
+            }
+        }
+
+        // — участники группы
+        participantsTarget?.let { target ->
+            val filtered = alters.filter {
+                (it.name ?: "").contains(debouncedParticipantSearch, true) ||
+                    (it.pronouns ?: "").contains(debouncedParticipantSearch, true)
+            }
+            ModalBottomSheet(onDismissRequest = { participantsTarget = null }) {
+                LocalChatSheetHeader("Участники группы", "Выбрано: ${editParticipantIds.size} · минимум 2", chatUi, trailing = {
+                    IconButton(onClick = { participantsTarget = null }) {
+                        Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(19.dp), chatUi.secondaryText)
+                    }
+                })
+                LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск по 3200+ альтерам", Modifier.fillMaxWidth(), chatUi)
+                participantError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 420.dp)) {
+                    items(filtered, key = { it.id }) { alter ->
+                        ListItem(
+                            headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = { Text(alter.pronouns.orEmpty(), style = LocalChatType.bodySmall, color = chatUi.secondaryText) },
+                            leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
+                            trailingContent = {
+                                Checkbox(alter.id in editParticipantIds, { checked ->
+                                    editParticipantIds = if (checked) editParticipantIds + alter.id else editParticipantIds - alter.id
+                                    participantError = null
+                                })
+                            },
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                editParticipantIds = if (alter.id in editParticipantIds) editParticipantIds - alter.id else editParticipantIds + alter.id
+                                participantError = null
+                            }
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { participantsTarget = null }) {
+                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                    }
+                    Button(enabled = editParticipantIds.size >= 2, onClick = {
+                        val validIds = alters.map { it.id }.toSet()
+                        val ids = editParticipantIds.filter { it in validIds }.distinct()
+                        if (ids.size < 2) {
+                            participantError = "В группе должно остаться минимум два доступных участника."
+                        } else scope.launch {
+                            runCatching { store.updateGroupParticipants(target.id, ids) }
+                                .onSuccess {
+                                    if (senderId !in ids) senderId = ids.first()
+                                    participantsTarget = null
+                                }
+                                .onFailure { participantError = it.message ?: "Не удалось сохранить участников." }
+                        }
+                    }) {
+                        Text("Сохранить", style = LocalChatType.bodyMedium, color = chatUi.onAccent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        // — действия по сообщению
+        messageAction?.let { message ->
+            ModalBottomSheet(onDismissRequest = { messageAction = null }) {
+                LocalChatSheetHeader("Сообщение", "${message.senderName} · ${clock(message.createdAt)}", chatUi)
+                LocalChatAction("Ответить", {
+                    reply = message.id
+                    editing = null
+                    messageAction = null
+                }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                if (message.senderAlterId == validSenderId) {
+                    LocalChatAction("Изменить", {
+                        editing = message
+                        editDraft = message.text
+                        reply = null
+                        messageAction = null
+                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                        leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                }
+                LocalChatAction("Копировать текст", {
+                    clipboard.setText(AnnotatedString(message.text))
+                    messageAction = null
+                }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(20.dp), chatUi.secondaryText) })
+            }
+        }
+    }
 }
 
+/* ============================================================================================
+ * АВАТАРЫ
+ * ============================================================================================ */
 @Composable
 private fun ChatAvatar(
-  chat: ChatEntity,
-  title: String,
-  alters: List<Alter>,
-  fallbackAlterId: Int?,
-  modifier: Modifier = Modifier
+    chat: ChatEntity,
+    title: String,
+    alters: List<Alter>,
+    fallbackAlterId: Int?,
+    modifier: Modifier = Modifier
 ) {
-  val chatUi = rememberLocalChatColors()
-  if (chat.type == ChatType.DIRECT && chat.avatarUri == null) {
-    AlterChatAvatar(alters.firstOrNull { it.id == fallbackAlterId }, modifier)
-    return
-  }
-  val avatarUri = chat.avatarUri
-  val bitmap by produceState<ImageBitmap?>(initialValue = null, chat.id, avatarUri) {
-    value = avatarUri?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
-  }
-  LocalChatPanel(modifier, color = chatUi.elevated, shape = RoundedCornerShape(17.dp)) {
-    Box(contentAlignment = Alignment.Center) {
-      if (bitmap != null) {
-        Image(bitmap = bitmap!!, contentDescription = "$title avatar", contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize())
-      } else {
-        Text(title.firstOrNull()?.uppercase() ?: "Ч", style = LocalChatType.titleMedium,
-          color = chatUi.primaryText)
-      }
+    val chatUi = rememberLocalChatColors()
+    if (chat.type == ChatType.DIRECT && chat.avatarUri == null) {
+        AlterChatAvatar(alters.firstOrNull { it.id == fallbackAlterId }, modifier)
+        return
     }
-  }
+    val avatarUri = chat.avatarUri
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, chat.id, avatarUri) {
+        value = avatarUri?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
+    }
+    val loaded = bitmap
+    if (loaded != null) {
+        Box(modifier.clip(CircleShape)) {
+            Image(bitmap = loaded, contentDescription = "$title avatar", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    } else if (chat.type == ChatType.GENERAL) {
+        Box(
+            modifier.clip(CircleShape).background(Brush.linearGradient(listOf(chatUi.accent, chatUi.accentDeep))),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Rounded.Group, null, Modifier.size(24.dp), chatUi.onAccent) }
+    } else {
+        LocalChatGradientAvatar(chat.id.hashCode(), title, modifier)
+    }
 }
 
 @Composable
 private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
-  val chatUi = rememberLocalChatColors()
-  if (alter == null) {
-    LocalChatPanel(modifier, color = chatUi.elevated, shape = RoundedCornerShape(17.dp)) {
-      Box(contentAlignment = Alignment.Center) {
-        Text("?", style = LocalChatType.titleMedium,
-          color = chatUi.primaryText)
-      }
+    val chatUi = rememberLocalChatColors()
+    if (alter == null) {
+        Box(modifier.clip(CircleShape).background(chatUi.elevated), contentAlignment = Alignment.Center) {
+            Text("?", style = LocalChatType.titleMedium, color = chatUi.secondaryText)
+        }
+        return
     }
-    return
-  }
-
-  val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
-  val bitmap by produceState<ImageBitmap?>(initialValue = null, alter.id, localAvatarUrl) {
-    value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
-  }
-
-  Box(modifier.clip(MaterialTheme.shapes.medium)) {
-    if (bitmap != null) {
-      Image(
-        bitmap = bitmap!!,
-        contentDescription = "${alter.name ?: "Альтер"} avatar",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize()
-      )
+    val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, alter.id, localAvatarUrl) {
+        value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
+    }
+    val loaded = bitmap
+    if (loaded != null) {
+        Box(modifier.clip(CircleShape)) {
+            Image(
+                bitmap = loaded,
+                contentDescription = "${alter.name ?: "Альтер"} avatar",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     } else {
-      AlterCardPlaceholderImage(alter, Modifier.fillMaxSize())
+        LocalChatGradientAvatar(alter.id, alter.name ?: "?", modifier, textStyle = LocalChatType.bodyLarge)
     }
-  }
 }
 
+/* ============================================================================================
+ * ВРЕМЯ. clock() сохранён из исходного файла (UTC-арифметика, без новых зависимостей).
+ * Если в проекте подключён kotlinx-datetime — замени тела clock()/dayLabel() на локальную зону.
+ * ============================================================================================ */
 private fun clock(ms: Long): String {
-  val minute = (ms / 60000L) % 1440L
-  return "${(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}"
+    val minute = (ms / 60000L) % 1440L
+    return "${(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}"
 }
 
+private val monthGenitive = listOf(
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря"
+)
+private val monthShort = listOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+
+/** Гражданская дата из номера дня от эпохи (алгоритм civil_from_days, без зависимостей). */
+private fun civilFromDays(days: Long): Triple<Int, Int, Int> {
+    val z = days + 719468
+    val era = (if (z >= 0) z else z - 146096) / 146097
+    val doe = z - era * 146097
+    val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    val y = yoe + era * 400
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = doy - (153 * mp + 2) / 5 + 1
+    val m = if (mp < 10) mp + 3 else mp - 9
+    return Triple((if (m <= 2) y + 1 else y).toInt(), m.toInt(), d.toInt())
+}
+
+private fun dayLabel(day: Long): String {
+    val now = kotlin.time.Clock.System.now().toEpochMilliseconds() / 86_400_000L
+    return when (now - day) {
+        0L -> "Сегодня"
+        1L -> "Вчера"
+        else -> {
+            val (y, m, d) = civilFromDays(day)
+            val (ny, _, _) = civilFromDays(now)
+            "$d ${monthGenitive[(m - 1).coerceIn(0, 11)]}" + if (y != ny) " $y" else ""
+        }
+    }
+}
+
+private fun listClock(ms: Long): String {
+    val day = ms / 86_400_000L
+    val now = kotlin.time.Clock.System.now().toEpochMilliseconds() / 86_400_000L
+    return when (now - day) {
+        0L -> clock(ms)
+        1L -> "Вчера"
+        else -> {
+            val (y, m, d) = civilFromDays(day)
+            val (ny, _, _) = civilFromDays(now)
+            if (y == ny) "$d ${monthShort[(m - 1).coerceIn(0, 11)]}"
+            else "${d.toString().padStart(2, '0')}.${m.toString().padStart(2, '0')}.${(y % 100).toString().padStart(2, '0')}"
+        }
+    }
+}
+
+/* ============================================================================================
+ * ТЕКСТ + ВРЕМЯ ВНУТРИ ПУЗЫРЯ (время и галочки встроены в поток текста и не налезают на него)
+ * ============================================================================================ */
+@Composable
+private fun TextWithTime(
+    text: String,
+    time: String,
+    own: Boolean = false,
+    edited: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val chatUi = rememberLocalChatColors()
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val label = if (edited) "изменено · $time" else time
+    val metaColor = if (own) chatUi.tick else chatUi.secondaryText
+    val measured = remember(label) { measurer.measure(AnnotatedString(label), style = LocalChatType.meta) }
+    val metaWidth = with(density) { measured.size.width.toDp() } + (if (own) 17.dp else 0.dp) + 8.dp
+    val inline = mapOf(
+        "meta" to InlineTextContent(Placeholder(metaWidth, 16.dp, PlaceholderVerticalAlign.TextBottom)) {
+            Row(
+                Modifier.padding(start = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(label, style = LocalChatType.meta, color = metaColor, maxLines = 1)
+                if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(14.dp), metaColor)
+            }
+        }
+    )
+    val annotated = buildAnnotatedString {
+        append(text)
+        appendInlineContent("meta", " ")
+    }
+    BasicText(
+        text = annotated,
+        modifier = modifier,
+        style = LocalChatType.bubble.merge(androidx.compose.ui.text.TextStyle(color = chatUi.primaryText)),
+        inlineContent = inline
+    )
+}
 
 @Composable
-private fun TextWithTime(text: String, time: String, modifier: Modifier = Modifier) {
-  val chatUi = rememberLocalChatColors()
-  Box(modifier) {
-    Text(
-      buildAnnotatedString {
-        append(text)
-        withStyle(SpanStyle(color = Color.Transparent)) { append("  $time") }
-      },
-      style = LocalChatType.bodyLarge
-    )
-    Text(
-      time,
-      modifier = Modifier.align(Alignment.BottomEnd),
-      style = LocalChatType.labelSmall,
-      color = chatUi.secondaryText
-    )
-  }
+private fun MediaTimeChip(
+    time: String,
+    edited: Boolean,
+    own: Boolean,
+    chatUi: LocalChatColors,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier.clip(CircleShape).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(if (edited) "изм. · $time" else time, style = LocalChatType.meta, color = Color.White)
+        if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(13.dp), Color(0xFF9BE29B))
+    }
 }
 
+/* ============================================================================================
+ * ГРУППИРОВКА: альбомы (groupId) + дни + «серии» одного отправителя + метка непрочитанных
+ * ============================================================================================ */
 private data class LocalChatMessageGroup(val messages: List<MessageEntity>)
 
 private fun groupLocalChatMessages(messages: List<MessageEntity>): List<LocalChatMessageGroup> {
-  val groups = mutableListOf<LocalChatMessageGroup>()
-  var index = 0
-  while (index < messages.size) {
-    val first = messages[index]
-    val groupId = first.groupId
-    val grouped = mutableListOf(first)
-    var next = index + 1
-    if (groupId != null) {
-      while (next < messages.size && messages[next].groupId == groupId) {
-        grouped += messages[next]
-        next++
-      }
+    val groups = mutableListOf<LocalChatMessageGroup>()
+    var index = 0
+    while (index < messages.size) {
+        val first = messages[index]
+        val groupId = first.groupId
+        val grouped = mutableListOf(first)
+        var next = index + 1
+        if (groupId != null) {
+            while (next < messages.size && messages[next].groupId == groupId) {
+                grouped += messages[next]
+                next++
+            }
+        }
+        index = next
+        groups += LocalChatMessageGroup(grouped)
     }
-    index = next
-    groups += LocalChatMessageGroup(grouped)
-  }
-  return groups
+    return groups
 }
 
+private data class LocalChatRenderRow(
+    val key: String,
+    val group: LocalChatMessageGroup? = null,
+    val unread: Boolean = false,
+    val firstInRun: Boolean = true,
+    val lastInRun: Boolean = true
+)
+
+private data class LocalChatDaySection(
+    val key: String,
+    val label: String,
+    val rows: List<LocalChatRenderRow>
+)
+
+private fun buildLocalChatSections(
+    groups: List<LocalChatMessageGroup>,
+    firstUnreadId: String?
+): List<LocalChatDaySection> {
+    if (groups.isEmpty()) return emptyList()
+    val flags = groups.mapIndexed { i, g ->
+        val prev = groups.getOrNull(i - 1)
+        val next = groups.getOrNull(i + 1)
+        val start = g.messages.first()
+        val end = g.messages.last()
+        val samePrev = prev != null &&
+            prev.messages.first().senderAlterId == start.senderAlterId &&
+            start.createdAt - prev.messages.last().createdAt < 300_000L &&
+            prev.messages.last().createdAt / 86_400_000L == start.createdAt / 86_400_000L
+        val sameNext = next != null &&
+            next.messages.first().senderAlterId == start.senderAlterId &&
+            next.messages.first().createdAt - end.createdAt < 300_000L &&
+            next.messages.first().createdAt / 86_400_000L == end.createdAt / 86_400_000L
+        !samePrev to !sameNext
+    }.toMutableList()
+
+    val unreadIndex = if (firstUnreadId == null) -1
+    else groups.indexOfFirst { g -> g.messages.any { it.id == firstUnreadId } }
+    if (unreadIndex >= 0) {
+        flags[unreadIndex] = true to flags[unreadIndex].second
+        if (unreadIndex > 0) flags[unreadIndex - 1] = flags[unreadIndex - 1].first to true
+    }
+
+    val byDay = LinkedHashMap<Long, MutableList<LocalChatRenderRow>>()
+    groups.forEachIndexed { i, g ->
+        val day = g.messages.last().createdAt / 86_400_000L
+        val bucket = byDay.getOrPut(day) { mutableListOf() }
+        if (i == unreadIndex) bucket += LocalChatRenderRow(key = "unread-$firstUnreadId", unread = true)
+        bucket += LocalChatRenderRow(
+            key = g.messages.first().id,
+            group = g,
+            firstInRun = flags[i].first,
+            lastInRun = flags[i].second
+        )
+    }
+    return byDay.map { (day, rows) -> LocalChatDaySection("day-$day", dayLabel(day), rows) }
+}
+
+/* ============================================================================================
+ * ПРЕВЬЮ МЕДИА (сигнатура сохранена)
+ * ============================================================================================ */
 @Composable
 private fun ChatMediaPreview(
-  uri: String,
-  modifier: Modifier = Modifier,
-  maxSide: Int = 480,
-  contentScale: ContentScale = ContentScale.Fit,
-  fixedBounds: Boolean = false
+    uri: String,
+    modifier: Modifier = Modifier,
+    maxSide: Int = 480,
+    contentScale: ContentScale = ContentScale.Fit,
+    fixedBounds: Boolean = false
 ) {
-  val chatUi = rememberLocalChatColors()
-  val animated = uri.endsWith(".gif", true) || uri.endsWith(".webp", true)
-  if (animated) {
-    LocalChatAnimatedMedia(uri, modifier, contentScale)
-  } else {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
-      value = loadLocalChatMediaImage(uri, maxSide)
-    }
-    if (bitmap != null) {
-      val ratio = bitmap!!.width.toFloat() / bitmap!!.height.toFloat()
-      Image(bitmap!!, contentDescription = "Изображение в сообщении",
-        modifier = if (fixedBounds) modifier else modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = 460.dp),
-        contentScale = contentScale)
+    val chatUi = rememberLocalChatColors()
+    val animated = uri.endsWith(".gif", true) || uri.endsWith(".webp", true)
+    if (animated) {
+        LocalChatAnimatedMedia(uri, modifier, contentScale)
     } else {
-      Box(modifier.background(chatUi.elevated), contentAlignment = Alignment.Center) {
-        Text("Изображение недоступно", style = LocalChatType.labelSmall, color = chatUi.secondaryText)
-      }
+        val bitmap by produceState<ImageBitmap?>(initialValue = null, uri, maxSide) {
+            value = loadLocalChatMediaImage(uri, maxSide)
+        }
+        val loaded = bitmap
+        if (loaded != null) {
+            val ratio = loaded.width.toFloat() / loaded.height.toFloat()
+            Image(
+                loaded,
+                contentDescription = "Изображение в сообщении",
+                modifier = if (fixedBounds) modifier
+                else modifier.aspectRatio(ratio.coerceIn(.35f, 3f)).heightIn(max = LocalChatDimens.mediaMaxHeight),
+                contentScale = contentScale
+            )
+        } else {
+            Box(modifier.background(chatUi.elevated), contentAlignment = Alignment.Center) {
+                Text("Изображение недоступно", style = LocalChatType.labelSmall, color = chatUi.secondaryText)
+            }
+        }
     }
-  }
 }
