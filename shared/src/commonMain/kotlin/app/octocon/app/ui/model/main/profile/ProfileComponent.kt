@@ -28,7 +28,7 @@ interface ProfileComponent {
   fun updateDescription(description: String?)
   fun updateLocalSystemId(id: String)
   fun updateUsername(username: String)
-  fun setSystemAvatar(bytes: ByteArray, fileName: String)
+  fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
   fun removeSystemAvatar()
 }
 
@@ -49,6 +49,6 @@ class ProfileComponentImpl(
   override fun updateLocalSystemId(id: String) = api.updateLocalSystemId(id)
   override fun updateUsername(username: String) = api.updateUsername(username)
   override fun updateDescription(description: String?) = api.updateDescription(description)
-  override fun setSystemAvatar(bytes: ByteArray, fileName: String) = api.setSystemAvatar(bytes, fileName)
+  override fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit) = api.setSystemAvatar(bytes, fileName, onComplete)
   override fun removeSystemAvatar() = api.removeSystemAvatar()
 }
