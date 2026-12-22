@@ -124,6 +124,11 @@ interface CommonPlatformUtilities {
   fun openJsonDocument(onDocumentContent: (String) -> Unit) = Unit
   fun readLocalData(fileName: String): String? = null
   fun writeLocalData(fileName: String, contents: String) = Unit
+  fun localBackupInfo(): String? = null
+  fun createLocalBackup(): Boolean = false
+  fun restoreLocalBackup(): Boolean = false
+  fun deleteLocalBackup() = Unit
+  fun shareJsonFile(fileName: String, contents: String): Boolean = false
   fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String? = null
   fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? = null
   fun storeLocalChatAvatar(chatId: String, bytes: ByteArray): String? = null
