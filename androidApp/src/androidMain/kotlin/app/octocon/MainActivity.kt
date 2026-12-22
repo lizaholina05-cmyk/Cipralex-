@@ -512,7 +512,7 @@ class MainActivity : AppCompatActivity() {
         listOf("avatars", "chat_media").forEach { folder ->
           val root = context.filesDir.resolve(folder)
           root.walkTopDown().filter { it.isFile }.forEach { file ->
-            addFile(file, folder + "/" + file.relativeTo(root).invariantSeparatorsPath)
+            addFile(file, folder + "/" + file.relativeTo(root).path.replace(java.io.File.separatorChar, '/'))
           }
         }
       }
@@ -534,7 +534,7 @@ class MainActivity : AppCompatActivity() {
         while (true) {
           val entry = zip.nextEntry ?: break
           val relative = java.io.File(entry.name)
-          check(!relative.isAbsolute && relative.normalize().path.split('/').none { it == ".." })
+          check(!relative.isAbsolute && entry.name.split('/').none { it == ".." || it.isBlank() })
           val target = stage.resolve(relative.path).canonicalFile
           check(target.path.startsWith(stage.canonicalPath + java.io.File.separator))
           if (entry.isDirectory) target.mkdirs() else {
