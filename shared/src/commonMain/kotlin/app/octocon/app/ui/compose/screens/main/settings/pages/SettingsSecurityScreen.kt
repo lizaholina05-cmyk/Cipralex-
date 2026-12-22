@@ -350,6 +350,9 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
   var confirmRestore by remember { mutableStateOf(false) }
   var confirmReplace by remember { mutableStateOf(false) }
   var confirmDelete by remember { mutableStateOf(false) }
+  var confirmExport by remember { mutableStateOf(false) }
+  var exportJson by remember { mutableStateOf<String?>(null) }
+  var exportWarning by remember { mutableStateOf("") }
   var mathAnswer by remember { mutableStateOf("") }
   var mathA by remember { mutableStateOf(17) }
   var mathB by remember { mutableStateOf(26) }
@@ -442,10 +445,11 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
                   put("version", 2)
                   put("members", membersJson)
                 }.toString()
-                val warning = if (longNames.isEmpty()) "" else
-                  "Будут обрезаны поля у: " + longNames.joinToString { it.name ?: "Альтер #${it.id}" } + ". "
-                val shared = platform.shareJsonFile("pluralkit-members.json", json)
-                message = warning + if (shared) "JSON сохранён в Загрузки и открыт системный экран «Поделиться»." else "Не удалось экспортировать JSON."
+                exportJson = json
+                exportWarning = if (longNames.isEmpty()) "Длины всех полей соответствуют лимитам PluralKit." else
+                  "Внимание: некоторые поля будут обрезаны. Альтеры: " +
+                    longNames.joinToString { it.name ?: "Альтер #${it.id}" } + "."
+                confirmExport = true
               }
             )
           }
@@ -481,6 +485,19 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
       message = if (ok) "Данные восстановлены." else "Не удалось восстановить копию. Текущие данные сохранены."
     }) { Text("Восстановить") } },
     dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Отмена") } }
+  )
+  if (confirmExport) AlertDialog(
+    onDismissRequest = { confirmExport = false; exportJson = null },
+    title = { Text("Экспорт для PluralKit") },
+    text = { Text(exportWarning + "\\n\\nБудут экспортированы только ID, имя, местоимения, описание и цвет. Локальные аватарки не включаются.") },
+    confirmButton = { TextButton(onClick = {
+      val json = exportJson
+      confirmExport = false
+      exportJson = null
+      val shared = json?.let { platform.shareJsonFile("pluralkit-members.json", it) } == true
+      message = if (shared) "JSON сохранён в Загрузки и открыт системный экран «Поделиться»." else "Не удалось экспортировать JSON."
+    }) { Text("Продолжить") } },
+    dismissButton = { TextButton(onClick = { confirmExport = false; exportJson = null }) { Text("Отмена") } }
   )
   if (confirmDelete) AlertDialog(
     onDismissRequest = { confirmDelete = false },
