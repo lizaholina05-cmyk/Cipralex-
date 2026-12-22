@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -880,6 +881,8 @@ fun LocalChatsScreen(
                                             val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
                                             val showAvatarColumn = true
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                            var mediaWidthPx by remember(message.id) { mutableIntStateOf(0) }
+                                            val density = LocalDensity.current
 
                                             Row(
                                                 Modifier.fillMaxWidth().padding(
@@ -951,6 +954,7 @@ fun LocalChatsScreen(
                                                                         media.mediaUri!!,
                                                                         Modifier.widthIn(min = 120.dp, max = LocalChatDimens.bubbleMaxWidth)
                                                                             .heightIn(max = LocalChatDimens.mediaMaxHeight)
+                                                                            .onSizeChanged { mediaWidthPx = it.width }
                                                                             .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
                                                                             .clickable { viewingMedia = media.mediaUri },
                                                                         1280,
@@ -962,7 +966,7 @@ fun LocalChatsScreen(
                                                                         own = own
                                                                     )
                                                                 } else if (mediaMessages.size > 1) {
-                                                                    Box {
+                                                                    Box(Modifier.onSizeChanged { mediaWidthPx = it.width }) {
                                                                         Column(
                                                                             Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalChatDimens.mediaCorner)),
                                                                             verticalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)
@@ -1004,12 +1008,14 @@ fun LocalChatsScreen(
                                                                         time = time,
                                                                         own = own,
                                                                         edited = edited,
-                                                                        modifier = Modifier.padding(
-                                                                                start = if (hasMedia) 8.dp else 0.dp,
-                                                                                end = if (hasMedia) 8.dp else 0.dp,
-                                                                                top = if (hasMedia) 6.dp else 1.dp,
-                                                                                bottom = 1.dp
-                                                                            )
+                                                                        modifier = (if (hasMedia && own && mediaWidthPx > 0) {
+                                                                            Modifier.width(with(density) { mediaWidthPx.toDp() })
+                                                                        } else Modifier).padding(
+                                                                            start = if (hasMedia) 8.dp else 0.dp,
+                                                                            end = if (hasMedia) 8.dp else 0.dp,
+                                                                            top = if (hasMedia) 6.dp else 1.dp,
+                                                                            bottom = 1.dp
+                                                                        )
                                                                     )
                                                                 } else if (!hasMedia) {
                                                                     TextWithTime("", time, own, edited)
