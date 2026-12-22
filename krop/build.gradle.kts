@@ -5,6 +5,13 @@ plugins {
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
+compose {
+  resources {
+    packageOfResClass = "octoconapp.krop.generated.resources"
+    generateResClass = always
+  }
+}
+
 kotlin {
   androidTarget()
 
