@@ -877,8 +877,8 @@ fun LocalChatsScreen(
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 12.dp else 12.dp,
-                                                                        end = if (hasMedia) 12.dp else 12.dp,
+                                                                        start = if (hasMedia) 10.dp else 12.dp,
+                                                                        end = if (hasMedia) 10.dp else 12.dp,
                                                                         top = 2.dp, bottom = 2.dp
                                                                     )
                                                                 )
