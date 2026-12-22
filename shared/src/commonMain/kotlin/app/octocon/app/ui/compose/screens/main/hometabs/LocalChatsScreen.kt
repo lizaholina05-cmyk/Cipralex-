@@ -511,7 +511,7 @@ fun LocalChatsScreen(
                     titleTextState = TitleTextState(chatTitle(chat)),
                     titleContent = {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                            modifier = Modifier.padding(start = 4.dp).widthIn(max = 300.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ChatAvatar(
@@ -838,9 +838,7 @@ fun LocalChatsScreen(
                                             val caption = group.messages.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
                                             val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
                                             val showAvatarColumn = !own && chat.type != ChatType.DIRECT
-                                            val bubbleModifier = if (hasMedia)
-                                                Modifier.fillMaxWidth(LocalChatDimens.bubbleMediaFraction).widthIn(max = LocalChatDimens.bubbleMaxWidth)
-                                            else Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                            val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
 
                                             Row(
                                                 Modifier.fillMaxWidth().padding(
@@ -864,14 +862,14 @@ fun LocalChatsScreen(
                                                     LocalChatBubble(
                                                         outgoing = own,
                                                         colors = chatUi,
-                                                        modifier = if (hasMedia) Modifier.fillMaxWidth() else Modifier,
+                                                        modifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
                                                         grouped = group.messages.size > 1,
                                                         firstInGroup = row.firstInRun,
                                                         lastInGroup = row.lastInRun,
                                                         hasMedia = hasMedia,
                                                         highlighted = highlighted == message.id
                                                     ) {
-                                                        Column(if (hasMedia) Modifier.fillMaxWidth() else Modifier) {
+                                                        Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
                                                             if (!own && chat.type != ChatType.DIRECT && row.firstInRun) {
                                                                 Text(
                                                                     message.senderName,
@@ -909,7 +907,7 @@ fun LocalChatsScreen(
 
                                                             if (mediaMessages.size == 1) {
                                                                 val media = mediaMessages.first()
-                                                                Box {
+                                                                Box(Modifier.fillMaxWidth()) {
                                                                     ChatMediaPreview(
                                                                         media.mediaUri!!,
                                                                         Modifier.fillMaxWidth()
@@ -1585,25 +1583,14 @@ private fun TextWithTime(
     val chatUi = rememberLocalChatColors()
     val label = if (edited) "изменено · $time" else time
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
-    Box(
-        modifier = modifier.then(
-            if (modifier == Modifier) Modifier.widthIn(min = 104.dp).width(IntrinsicSize.Max)
-            else Modifier.fillMaxWidth()
-        )
+    Column(
+        modifier = modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
+        horizontalAlignment = Alignment.End
     ) {
         if (text.isNotBlank()) {
-            Text(
-                text = text,
-                style = LocalChatType.bubble,
-                color = chatUi.primaryText,
-                modifier = Modifier.fillMaxWidth().padding(end = 54.dp)
-            )
+            Text(text = text, style = LocalChatType.bubble, color = chatUi.primaryText)
         }
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = LocalChatType.meta, color = metaColor, maxLines = 1)
             if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(14.dp), metaColor)
         }
