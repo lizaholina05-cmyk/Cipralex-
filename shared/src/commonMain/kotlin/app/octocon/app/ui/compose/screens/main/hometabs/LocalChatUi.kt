@@ -364,9 +364,6 @@ internal fun LocalChatSwipeRow(
                         var current = offset.value
                         var didPin = false
 
-                        // Stop a settling animation once, before tracking this gesture.
-                        offset.stop()
-
                         while (!finished) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -380,6 +377,9 @@ internal fun LocalChatSwipeRow(
                                     // Rightward and vertical gestures remain unconsumed for the list.
                                     if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
                                         draggingLeft = true
+                                        // Interrupt settling only after this gesture is confirmed as a left swipe.
+                                        offset.stop()
+                                        current = offset.value
                                         change.consume()
                                         current = (current + total.x).coerceIn(-swipeLimit, 0f)
                                         offset.snapTo(current)
