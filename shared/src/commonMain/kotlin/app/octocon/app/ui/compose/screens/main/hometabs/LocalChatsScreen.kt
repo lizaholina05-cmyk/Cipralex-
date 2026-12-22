@@ -510,6 +510,7 @@ fun LocalChatsScreen(
 
         OctoScaffold(
             topBar = { topAppBarState, scrollBehavior, _ ->
+                SideEffect { topAppBarState.heightOffsetLimit = 0f }
                 TopAppBar(
                     title = {
                         Row(
@@ -838,7 +839,7 @@ fun LocalChatsScreen(
                                             val time = clock(lastMessage.createdAt)
                                             val caption = group.messages.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
                                             val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
-                                            val showAvatarColumn = chat.type != ChatType.DIRECT
+                                            val showAvatarColumn = true
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
 
                                             Row(
@@ -871,7 +872,7 @@ fun LocalChatsScreen(
                                                         highlighted = highlighted == message.id
                                                     ) {
                                                         Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
-                                                            if (chat.type != ChatType.DIRECT && row.firstInRun) {
+                                                            if (row.firstInRun) {
                                                                 Text(
                                                                     message.senderName,
                                                                     style = LocalChatType.senderName,
@@ -1568,7 +1569,7 @@ private fun dayLabel(day: Long): String {
 
 private fun listClock(ms: Long): String {
     val date = localDateTime(ms).date
-    val today = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val today = Instant.fromEpochMilliseconds(kotlin.time.Clock.System.now().toEpochMilliseconds()).toLocalDateTime(TimeZone.currentSystemDefault()).date
     return when (today.toEpochDays() - date.toEpochDays()) {
         0 -> clock(ms)
         1 -> "Вчера"
