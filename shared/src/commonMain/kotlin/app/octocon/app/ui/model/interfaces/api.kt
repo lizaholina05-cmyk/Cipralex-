@@ -237,6 +237,9 @@ internal class ApiInterfaceImpl(
   var socketSession: PhoenixSocketSession? = null
 
   private val localWriteMutex = Mutex()
+  private val avatarWriteMutex = Mutex()
+  private var systemAvatarRequestId = 0L
+  private val alterAvatarRequestIds = mutableMapOf<Int, Long>()
   private var localFrontSequence = 0L
   private var localAltersPersistJob: Job? = null
 
@@ -1395,18 +1398,29 @@ internal class ApiInterfaceImpl(
   }
 
 
-  override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String) =
-    coroutineScope.launch(Dispatchers.IO) {
-      val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@launch
-      val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@launch
-      updateLocalAlter(alter.copy(avatarUrl = localPath))
+  override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any {
+    val requestId = (alterAvatarRequestIds[alterID] ?: 0L) + 1L
+    alterAvatarRequestIds[alterID] = requestId
+    return coroutineScope.launch(Dispatchers.IO) {
+      avatarWriteMutex.withLock {
+        if (alterAvatarRequestIds[alterID] != requestId) return@withLock
+        val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock
+        if (alterAvatarRequestIds[alterID] != requestId) return@withLock
+        val versionedPath = localPath.substringBefore('?') + "?v=$requestId"
+        val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
+        updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+      }
     }
+  }
 
   override fun removeAlterAvatar(alterID: Int) {
+    alterAvatarRequestIds[alterID] = (alterAvatarRequestIds[alterID] ?: 0L) + 1L
     coroutineScope.launch(Dispatchers.IO) {
-      val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@launch
-      alter.avatarUrl?.let(platformUtilities::deleteLocalAvatar)
-      updateLocalAlter(alter.copy(avatarUrl = null))
+      avatarWriteMutex.withLock {
+        val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
+        alter.avatarUrl?.let(platformUtilities::deleteLocalAvatar)
+        updateLocalAlter(alter.copy(avatarUrl = null))
+      }
     }
   }
 
@@ -1984,16 +1998,32 @@ internal class ApiInterfaceImpl(
     updateLocalSystem { it.copy(description = description?.takeIf(String::isNotBlank)) }
   }
 
-  override fun setSystemAvatar(bytes: ByteArray, fileName: String) {
+  override fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit) {
+    val requestId = ++systemAvatarRequestId
     coroutineScope.launch(Dispatchers.IO) {
-      val path = platformUtilities.storeLocalSystemAvatar(bytes, fileName)
-      if (path != null) withContext(Dispatchers.Main) {
-        updateLocalSystem { it.copy(avatarUrl = path) }
+      val savedPath = avatarWriteMutex.withLock {
+        if (requestId != systemAvatarRequestId) return@withLock null
+        val uniqueName = "avatar-$requestId-${kotlin.time.Clock.System.now().toEpochMilliseconds()}.${fileName.substringAfterLast('.', "webp")}"
+        val path = platformUtilities.storeLocalSystemAvatar(bytes, uniqueName) ?: return@withLock null
+        if (requestId != systemAvatarRequestId) {
+          platformUtilities.deleteLocalAvatar(path)
+          return@withLock null
+        }
+        path.substringBefore('?') + "?v=$requestId"
+      }
+      withContext(Dispatchers.Main) {
+        if (requestId == systemAvatarRequestId && savedPath != null) {
+          updateLocalSystem { it.copy(avatarUrl = savedPath) }
+          onComplete(true)
+        } else if (requestId == systemAvatarRequestId) {
+          onComplete(false)
+        }
       }
     }
   }
 
   override fun removeSystemAvatar() {
+    ++systemAvatarRequestId
     updateLocalSystem { it.copy(avatarUrl = null) }
   }
 
