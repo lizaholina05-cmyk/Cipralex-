@@ -352,8 +352,7 @@ internal fun LocalChatSwipeRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(0.dp))
             .background(colors.elevated)
-            .pointerInput(enabled, pinned) {
-                val pointerScope = animationScope
+            .pointerInput(enabled) {
                 if (enabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -363,8 +362,10 @@ internal fun LocalChatSwipeRow(
                         var draggingLeft = false
                         var finished = false
                         var current = offset.value
-                        val stopAnimation = pointerScope.launch { offset.stop() }
-                        var updateJob: kotlinx.coroutines.Job? = null
+                        var didPin = false
+
+                        // Stop a settling animation once, before tracking this gesture.
+                        offset.stop()
 
                         while (!finished) {
                             val event = awaitPointerEvent()
@@ -376,16 +377,12 @@ internal fun LocalChatSwipeRow(
                                 val total = change.position - down.position
                                 if (abs(total.x) > touchSlop || abs(total.y) > touchSlop) {
                                     // Only a deliberate leftward horizontal drag belongs to pinning.
-                                    // Rightward and vertical gestures remain unconsumed for the drawer/list.
+                                    // Rightward and vertical gestures remain unconsumed for the list.
                                     if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
                                         draggingLeft = true
                                         change.consume()
                                         current = (current + total.x).coerceIn(-swipeLimit, 0f)
-                                        val target = current
-                                        updateJob = pointerScope.launch {
-                                            stopAnimation.join()
-                                            offset.snapTo(target)
-                                        }
+                                        offset.snapTo(current)
                                     } else {
                                         break
                                     }
@@ -393,21 +390,20 @@ internal fun LocalChatSwipeRow(
                             } else {
                                 change.consume()
                                 current = (current + delta.x).coerceIn(-swipeLimit, 0f)
-                                val target = current
-                                updateJob?.cancel()
-                                updateJob = pointerScope.launch {
-                                    stopAnimation.join()
-                                    offset.snapTo(target)
-                                }
+                                // snapTo runs in the pointer coroutine: no per-event jobs or joins.
+                                offset.snapTo(current)
+                            }
+
+                            if (draggingLeft && !didPin && current <= -swipeThreshold) {
+                                didPin = true
+                                latestOnSwipe()
                             }
 
                             if (!change.pressed) finished = true
                         }
 
                         if (draggingLeft) {
-                            val shouldPin = current <= -swipeThreshold
-                            pointerScope.launch {
-                                updateJob?.join()
+                            animationScope.launch {
                                 offset.animateTo(
                                     targetValue = 0f,
                                     animationSpec = spring(
@@ -415,40 +411,14 @@ internal fun LocalChatSwipeRow(
                                         stiffness = Spring.StiffnessMediumLow
                                     )
                                 )
-                                if (shouldPin) latestOnSwipe()
                             }
                         }
                     }
                 } else {
-                    pointerScope.launch { offset.snapTo(0f) }
+                    offset.snapTo(0f)
                 }
             }
     ) {
-        Row(
-            modifier = Modifier
-                .matchParentSize()
-                .background(if (pinned) colors.elevated else colors.accent)
-                .padding(horizontal = 22.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("★", color = colors.onAccent, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (pinned) "Открепить" else "Закрепить",
-                style = LocalChatType.bodyMedium,
-                color = colors.onAccent,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { translationX = offset.value },
-            content = content
-        )
-    }
-}
 
 @Composable
 internal fun LocalChatAction(
