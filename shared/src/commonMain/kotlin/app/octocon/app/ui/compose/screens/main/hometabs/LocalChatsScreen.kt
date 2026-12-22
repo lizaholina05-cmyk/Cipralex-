@@ -1434,7 +1434,7 @@ fun LocalChatsScreen(
                             else -> "Создать группу"
                         },
                         style = LocalChatType.bodyMedium,
-                        color = chatUi.onAccent,
+                        color = if (ready) chatUi.onAccent else chatUi.primaryText,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
