@@ -474,7 +474,11 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     confirmButton = { TextButton(onClick = {
       confirmRestore = false
       val ok = platform.restoreLocalBackup()
-      message = if (ok) "Данные восстановлены. Перезапусти разделы приложения, чтобы перечитать локальные данные." else "Не удалось восстановить копию. Текущие данные сохранены."
+      if (ok) {
+        api.logOut()
+        api.loadClient("", component.settings)
+      }
+      message = if (ok) "Данные восстановлены." else "Не удалось восстановить копию. Текущие данные сохранены."
     }) { Text("Восстановить") } },
     dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Отмена") } }
   )
