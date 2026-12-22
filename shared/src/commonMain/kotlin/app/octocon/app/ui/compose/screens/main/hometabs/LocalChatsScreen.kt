@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -1379,12 +1378,6 @@ fun LocalChatsScreen(
                 }
                 Button(
                     enabled = ready,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = chatUi.accent,
-                        contentColor = chatUi.onAccent,
-                        disabledContainerColor = chatUi.elevated,
-                        disabledContentColor = chatUi.primaryText
-                    ),
                     onClick = {
                     if (isDirect) {
                         scope.launch {
