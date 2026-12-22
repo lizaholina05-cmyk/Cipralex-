@@ -1,5 +1,6 @@
 package app.octocon.app.ui.compose.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +37,7 @@ import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryTimeType
 import app.octocon.app.ui.compose.theme.ThemeFromColor
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.effectsSpec
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.timeFormat
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -65,6 +69,13 @@ fun FrontHistoryItemCard(
     } else {
       time.timeFormat()
     }
+  val localAvatar by produceState<ImageBitmap?>(null, alter.avatarUrl) {
+    value = if (alter.avatarUrl?.startsWith("file://") == true) {
+      loadLocalAvatarImage(alter.avatarUrl)
+    } else {
+      null
+    }
+  }
   val startText = formatTime(frontHistoryItem.timeStarted)
   val endText = formatTime(frontHistoryItem.timeEnded)
   val timeText = if (frontHistoryItem.isActive) {
@@ -127,22 +138,34 @@ fun FrontHistoryItemCard(
                 .clip(MaterialTheme.shapes.medium),
               contentScale = ContentScale.Crop
             )*/
-            KamelImage(
-              {
-                asyncPainterResource(alter.avatarUrl) {
-                  coroutineContext = imageContext
-                  requestBuilder {
-                    cacheControl("max-age=31536000, immutable")
+            if (alter.avatarUrl.startsWith("file://")) {
+              if (localAvatar != null) {
+                Image(
+                  bitmap = localAvatar!!,
+                  contentDescription = "${alter.name} avatar",
+                  modifier = Modifier.size(frontHistoryItemCardHeight)
+                    .clip(MaterialTheme.shapes.medium)
+                )
+              } else {
+                FrontHistoryCardPlaceholderImage(placeholderPainter)
+              }
+            } else {
+              KamelImage(
+                {
+                  asyncPainterResource(alter.avatarUrl) {
+                    coroutineContext = imageContext
+                    requestBuilder {
+                      cacheControl("max-age=31536000, immutable")
+                    }
                   }
-                }
-              },
-              // onLoading = { PlaceholderImage(placeholderPainter) },
-              onFailure = { FrontHistoryCardPlaceholderImage(placeholderPainter) },
-              contentDescription = "${alter.name} avatar",
-              modifier = Modifier.size(frontHistoryItemCardHeight)
-                .clip(MaterialTheme.shapes.medium),
-              animationSpec = effectsSpec()
-            )
+                },
+                onFailure = { FrontHistoryCardPlaceholderImage(placeholderPainter) },
+                contentDescription = "${alter.name} avatar",
+                modifier = Modifier.size(frontHistoryItemCardHeight)
+                  .clip(MaterialTheme.shapes.medium),
+                animationSpec = effectsSpec()
+              )
+            }
           }
 
           Column(
