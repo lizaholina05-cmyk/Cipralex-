@@ -114,6 +114,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 
 /* ============================================================================================
  * 1. ЦВЕТА. Новые поля имеют значения по умолчанию — старые вызовы конструктора не ломаются.
@@ -363,55 +364,59 @@ internal fun LocalChatSwipeRow(
                         var finished = false
                         var current = offset.value
                         var didPin = false
+                        var updateChannel: Channel<Float>? = null
 
-                        while (!finished) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                            val delta = change.position - lastPosition
-                            lastPosition = change.position
+                        try {
+                            while (!finished) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                val delta = change.position - lastPosition
+                                lastPosition = change.position
 
-                            if (!draggingLeft) {
-                                val total = change.position - down.position
-                                if (abs(total.x) > touchSlop || abs(total.y) > touchSlop) {
-                                    // Only a deliberate leftward horizontal drag belongs to pinning.
-                                    // Rightward and vertical gestures remain unconsumed for the list.
-                                    if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
-                                        draggingLeft = true
-                                        // Interrupt settling only after this gesture is confirmed as a left swipe.
-                                        offset.stop()
-                                        current = offset.value
-                                        change.consume()
-                                        current = (current + total.x).coerceIn(-swipeLimit, 0f)
-                                        offset.snapTo(current)
-                                    } else {
-                                        break
+                                if (!draggingLeft) {
+                                    val total = change.position - down.position
+                                    if (abs(total.x) > touchSlop || abs(total.y) > touchSlop) {
+                                        // Only a deliberate leftward horizontal drag belongs to pinning.
+                                        // Rightward and vertical gestures remain unconsumed for the list.
+                                        if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
+                                            draggingLeft = true
+                                            val channel = Channel<Float>(Channel.CONFLATED)
+                                            updateChannel = channel
+                                            // One worker per gesture; pointer events only replace the pending value.
+                                            animationScope.launch {
+                                                offset.stop()
+                                                for (target in channel) offset.snapTo(target)
+                                                offset.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                            }
+                                            current = (current + total.x).coerceIn(-swipeLimit, 0f)
+                                            change.consume()
+                                            channel.trySend(current)
+                                        } else {
+                                            break
+                                        }
                                     }
+                                } else {
+                                    change.consume()
+                                    current = (current + delta.x).coerceIn(-swipeLimit, 0f)
+                                    // Conflated channel avoids spawning a coroutine for every pointer event.
+                                    updateChannel?.trySend(current)
                                 }
-                            } else {
-                                change.consume()
-                                current = (current + delta.x).coerceIn(-swipeLimit, 0f)
-                                // snapTo runs in the pointer coroutine: no per-event jobs or joins.
-                                offset.snapTo(current)
-                            }
 
-                            if (draggingLeft && !didPin && current <= -swipeThreshold) {
-                                didPin = true
-                                latestOnSwipe()
-                            }
+                                if (draggingLeft && !didPin && current <= -swipeThreshold) {
+                                    didPin = true
+                                    latestOnSwipe()
+                                }
 
-                            if (!change.pressed) finished = true
-                        }
-
-                        if (draggingLeft) {
-                            animationScope.launch {
-                                offset.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                )
+                                if (!change.pressed) finished = true
                             }
+                        } finally {
+                            updateChannel?.close()
                         }
                     }
                 } else {
