@@ -214,6 +214,7 @@ interface ApiInterface {
   fun updateUsername(username: String)
   fun updateDescription(description: String?)
   fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
+  fun cancelPendingSystemAvatarUpdate()
   fun removeSystemAvatar()
 
   fun importPluralKitJson(json: String)
@@ -2020,6 +2021,10 @@ internal class ApiInterfaceImpl(
         }
       }
     }
+  }
+
+  override fun cancelPendingSystemAvatarUpdate() {
+    ++systemAvatarRequestId
   }
 
   override fun removeSystemAvatar() {
