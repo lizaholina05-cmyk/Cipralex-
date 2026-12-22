@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +71,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -879,11 +882,12 @@ fun LocalChatsScreen(
                                                                     color = localChatAlterColor(chatUi, message.senderAlterId),
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier.padding(
-                                                                        start = 0.dp,
-                                                                        end = 8.dp,
-                                                                        top = 2.dp, bottom = 2.dp
-                                                                    )
+                                                                    modifier = Modifier.align(if (own) Alignment.End else Alignment.Start)
+                                                                         .padding(
+                                                                             start = if (own) 8.dp else 0.dp,
+                                                                             end = if (own) 0.dp else 8.dp,
+                                                                             top = 2.dp, bottom = 2.dp
+                                                                         )
                                                                 )
                                                             }
                                                             message.replyToId?.let { id ->
@@ -955,7 +959,7 @@ fun LocalChatsScreen(
                                                                         }
                                                                     }
                                                                     if (caption.isBlank()) {
-                                                                        MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                                                                        MediaTimeChip(time, edited, own, chatUi, Modifier.align(if (own) Alignment.BottomEnd else Alignment.BottomStart).padding(6.dp))
                                                                     }
                                                                 }
                                                             }
@@ -1756,7 +1760,7 @@ private fun ChatMediaPreview(
             }
         }
         if (showTime) {
-            MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            MediaTimeChip(time, edited, own, chatUi, Modifier.align(if (own) Alignment.BottomEnd else Alignment.BottomStart).padding(6.dp))
         }
     }
 }
