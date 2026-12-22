@@ -877,8 +877,8 @@ fun LocalChatsScreen(
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 10.dp else 12.dp,
-                                                                        end = if (hasMedia) 10.dp else 12.dp,
+                                                                        start = if (hasMedia) 8.dp else 8.dp,
+                                                                        end = if (hasMedia) 8.dp else 8.dp,
                                                                         top = 2.dp, bottom = 2.dp
                                                                     )
                                                                 )
@@ -1380,17 +1380,27 @@ fun LocalChatsScreen(
                     enabled = ready,
                     onClick = {
                     if (isDirect) {
+                        groupCreating = true
+                        groupError = null
                         scope.launch {
-                            val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
-                            active = created
-                            onChatOpenChanged(true)
-                            senderId = directFirst
-                            store.markOpened(created.id)
+                            runCatching {
+                                val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
+                                runCatching { store.markOpened(created.id) }
+                                created
+                            }.onSuccess { created ->
+                                active = created
+                                onChatOpenChanged(true)
+                                senderId = directFirst
+                                createDialog = false
+                                directFirst = -1
+                                directSecond = -1
+                                directSearch = ""
+                            }.onFailure { error ->
+                                groupError = error.message?.takeIf { it.isNotBlank() }
+                                    ?: "Не удалось создать личный чат. Проверьте выбранных участников и попробуйте ещё раз."
+                            }
+                            groupCreating = false
                         }
-                        createDialog = false
-                        directFirst = -1
-                        directSecond = -1
-                        directSearch = ""
                     } else {
                         val available = alters.asSequence().map { it.id }.toSet()
                         val participantIds = groupMembers.filter { it in available }.distinct()
@@ -1571,16 +1581,17 @@ private fun TextWithTime(
     val chatUi = rememberLocalChatColors()
     val label = if (edited) "изменено · $time" else time
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
-    Column(modifier = modifier) {
+    Box(modifier = modifier.width(IntrinsicSize.Max)) {
         if (text.isNotBlank()) {
             Text(
                 text = text,
                 style = LocalChatType.bubble,
-                color = chatUi.primaryText
+                color = chatUi.primaryText,
+                modifier = Modifier.padding(end = 54.dp)
             )
         }
         Row(
-            modifier = Modifier.align(Alignment.End).padding(top = if (text.isNotBlank()) 2.dp else 0.dp),
+            modifier = Modifier.align(Alignment.BottomEnd),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
