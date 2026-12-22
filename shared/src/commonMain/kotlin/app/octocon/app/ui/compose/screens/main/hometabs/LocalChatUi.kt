@@ -419,6 +419,31 @@ internal fun LocalChatSwipeRow(
                 }
             }
     ) {
+        Row(
+            modifier = Modifier
+                .matchParentSize()
+                .background(if (pinned) colors.elevated else colors.accent)
+                .padding(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("★", color = colors.onAccent, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (pinned) "Открепить" else "Закрепить",
+                style = LocalChatType.bodyMedium,
+                color = colors.onAccent,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offset.value },
+            content = content
+        )
+    }
+}
 
 @Composable
 internal fun LocalChatAction(
