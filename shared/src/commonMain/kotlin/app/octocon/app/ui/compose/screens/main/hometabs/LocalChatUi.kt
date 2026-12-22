@@ -420,7 +420,7 @@ internal fun LocalChatSwipeRow(
                     } else {
                         offset.snapTo(0f)
                     }
-                }
+                },
             content = content
         )
     }
