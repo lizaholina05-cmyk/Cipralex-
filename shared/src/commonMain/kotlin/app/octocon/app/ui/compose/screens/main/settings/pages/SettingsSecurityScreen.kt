@@ -429,10 +429,10 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
                 val longNames = alters.filter {
                   (it.name?.length ?: 0) > 100 ||
                     (it.pronouns?.length ?: 0) > 100 ||
-                    ((it as? app.octocon.app.api.model.MyAlter)?.description?.length ?: 0) > 1000
+                    (it.description?.length ?: 0) > 1000
                 }
                 val json = buildPluralKitExport(
-                  alters.filterIsInstance<app.octocon.app.api.model.MyAlter>()
+                  alters
                 )
                 exportJson = json
                 exportWarning = if (longNames.isEmpty()) "Длины всех полей соответствуют лимитам PluralKit." else
