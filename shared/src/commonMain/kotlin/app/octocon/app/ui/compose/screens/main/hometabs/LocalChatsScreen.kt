@@ -96,9 +96,10 @@ import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.ui.compose.LocalNavigationType
 import app.octocon.app.ui.compose.NavigationType
 import app.octocon.app.ui.compose.components.shared.OctoScaffold
-import app.octocon.app.ui.compose.components.shared.OctoTopBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import app.octocon.app.ui.compose.components.shared.OpenDrawerNavigationButton
-import app.octocon.app.ui.compose.components.shared.TitleTextState
 import app.octocon.app.ui.compose.screens.GLOBAL_PADDING
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
@@ -117,7 +118,7 @@ import kotlinx.coroutines.launch
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.chats
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun LocalChatsScreen(
     api: ApiInterface,
@@ -273,10 +274,9 @@ fun LocalChatsScreen(
         OctoScaffold(
             hasHoistedBottomBar = true,
             topBar = { topAppBarState, scrollBehavior, _ ->
-                OctoTopBar(
-                    titleTextState = TitleTextState(Res.string.chats.compose),
-                    titleContent = {
-                        Column(Modifier.widthIn(max = 220.dp)) {
+                TopAppBar(
+                    title = {
+                        Column {
                             Text(Res.string.chats.compose, style = LocalChatType.titleMedium, color = chatUi.primaryText)
                             Text(
                                 "${alters.size} альтеров · на устройстве",
@@ -285,13 +285,11 @@ fun LocalChatsScreen(
                             )
                         }
                     },
-                    navigation = {
+                    navigationIcon = {
                         val navigationType = LocalNavigationType.current
                         if (navigationType == NavigationType.BOTTOM_BAR) OpenDrawerNavigationButton()
                     },
-                    actions = {},
-                    topAppBarState = topAppBarState,
-                    scrollBehavior = scrollBehavior
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = chatUi.panel)
                 )
             },
             floatingActionButton = {
@@ -507,11 +505,10 @@ fun LocalChatsScreen(
 
         OctoScaffold(
             topBar = { topAppBarState, scrollBehavior, _ ->
-                OctoTopBar(
-                    titleTextState = TitleTextState(chatTitle(chat)),
-                    titleContent = {
+                TopAppBar(
+                    title = {
                         Row(
-                            modifier = Modifier.padding(start = 4.dp).widthIn(max = 220.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ChatAvatar(
@@ -539,7 +536,7 @@ fun LocalChatsScreen(
                             }
                         }
                     },
-                    navigation = {
+                    navigationIcon = {
                         IconButton(onClick = {
                             active = null
                             onChatOpenChanged(false)
@@ -621,8 +618,7 @@ fun LocalChatsScreen(
                             }
                         }
                     },
-                    topAppBarState = topAppBarState,
-                    scrollBehavior = scrollBehavior
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = chatUi.panel)
                 )
             },
 
@@ -877,7 +873,7 @@ fun LocalChatsScreen(
                                                                     color = localChatAlterColor(chatUi, message.senderAlterId),
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier.offset(x = (-4).dp).padding(
+                                                                    modifier = Modifier.padding(
                                                                         start = 0.dp,
                                                                         end = 8.dp,
                                                                         top = 2.dp, bottom = 2.dp
@@ -907,14 +903,19 @@ fun LocalChatsScreen(
 
                                                             if (mediaMessages.size == 1) {
                                                                 val media = mediaMessages.first()
-                                                                Box(Modifier.fillMaxWidth()) {
+                                                                Box(
+                                                                    Modifier.fillMaxWidth()
+                                                                        .widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                                        .aspectRatio(1.35f)
+                                                                        .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
+                                                                ) {
                                                                     ChatMediaPreview(
                                                                         media.mediaUri!!,
-                                                                        Modifier.fillMaxWidth()
-                                                                            .heightIn(max = LocalChatDimens.mediaMaxHeight)
-                                                                            .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
+                                                                        Modifier.fillMaxSize()
                                                                             .clickable { viewingMedia = media.mediaUri },
-                                                                        1280
+                                                                        1280,
+                                                                        ContentScale.Crop,
+                                                                        fixedBounds = true
                                                                     )
                                                                     if (caption.isBlank()) {
                                                                         MediaTimeChip(time, edited, own, chatUi, Modifier.align(Alignment.BottomEnd).padding(6.dp))
