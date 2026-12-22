@@ -69,6 +69,11 @@
     <string name="accessibility">Специальные возможности</string>
     <string name="security">Безопасность</string>
     <string name="custom_fields">Дополнительные поля</string>
+    <string name="basic_info">Основная информация</string>
+    <string name="fields">Поля</string>
+    <string name="no_custom_fields_card_title">Пока здесь ничего нет!</string>
+    <string name="no_custom_fields_card_body">Вы ещё не настроили дополнительные поля для своего аккаунта. Перейдите в настройки, чтобы добавить их:</string>
+    <string name="no_custom_fields_card_button">Перейти в настройки</string>
     <string name="singlet_mode">Режим одиночки</string>
     <string name="open_source_licenses">Лицензии открытого ПО</string>
     <string name="theme_color">Цвет оформления</string>
