@@ -883,7 +883,7 @@ fun LocalChatsScreen(
 
                                             Row(
                                                 Modifier.fillMaxWidth().padding(
-                                                    top = if (row.firstInRun) LocalChatDimens.bubbleRunGap + 16.dp else LocalChatDimens.bubbleGroupGap
+                                                    top = if (row.firstInRun) LocalChatDimens.bubbleRunGap else LocalChatDimens.bubbleGroupGap
                                                 ),
                                                 horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
                                                 verticalAlignment = Alignment.Bottom
@@ -894,128 +894,129 @@ fun LocalChatsScreen(
                                                     }
                                                     Spacer(Modifier.width(LocalChatDimens.messageAvatarGap))
                                                 }
-                                                Box(
-                                                    bubbleModifier.combinedClickable(
-                                                        onClick = { reply = message.id; editing = null },
-                                                        onLongClick = { messageAction = message }
-                                                    )
+                                                Column(
+                                                    modifier = bubbleModifier,
+                                                    horizontalAlignment = if (own) Alignment.End else Alignment.Start
                                                 ) {
-                                                    LocalChatBubble(
-                                                        outgoing = own,
-                                                        colors = chatUi,
-                                                        modifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
-                                                        grouped = group.messages.size > 1,
-                                                        firstInGroup = row.firstInRun,
-                                                        lastInGroup = row.lastInRun,
-                                                        hasMedia = hasMedia,
-                                                        highlighted = highlighted == message.id
+                                                    if (row.firstInRun) {
+                                                        Text(
+                                                            message.senderName,
+                                                            style = LocalChatType.senderName,
+                                                            color = localChatAlterColor(chatUi, message.senderAlterId),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                                .padding(bottom = 3.dp)
+                                                        )
+                                                    }
+                                                    Box(
+                                                        Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth).combinedClickable(
+                                                            onClick = { reply = message.id; editing = null },
+                                                            onLongClick = { messageAction = message }
+                                                        )
                                                     ) {
-                                                        Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
-                                                            message.replyToId?.let { id ->
-                                                                val parent = messages.firstOrNull { it.id == id }
-                                                                LocalChatReplyQuote(
-                                                                    name = parent?.senderName ?: "Ответ",
-                                                                    text = previewText(parent).ifBlank { "сообщение удалено" },
-                                                                    colors = chatUi,
-                                                                    modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 5.dp else 0.dp,
-                                                                        end = if (hasMedia) 5.dp else 0.dp,
-                                                                        top = 2.dp, bottom = 5.dp
-                                                                    ).widthIn(max = 240.dp),
-                                                                    onClick = {
-                                                                        val index = indexOfMessage(id)
-                                                                        if (index >= 0) {
-                                                                            highlighted = id
-                                                                            scope.launch { feedState.animateScrollToItem(index) }
+                                                        LocalChatBubble(
+                                                            outgoing = own,
+                                                            colors = chatUi,
+                                                            modifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
+                                                            grouped = group.messages.size > 1,
+                                                            firstInGroup = row.firstInRun,
+                                                            lastInGroup = row.lastInRun,
+                                                            hasMedia = hasMedia,
+                                                            highlighted = highlighted == message.id
+                                                        ) {
+                                                            Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
+                                                                message.replyToId?.let { id ->
+                                                                    val parent = messages.firstOrNull { it.id == id }
+                                                                    LocalChatReplyQuote(
+                                                                        name = parent?.senderName ?: "Ответ",
+                                                                        text = previewText(parent).ifBlank { "сообщение удалено" },
+                                                                        colors = chatUi,
+                                                                        modifier = Modifier.padding(
+                                                                            start = if (hasMedia) 5.dp else 0.dp,
+                                                                            end = if (hasMedia) 5.dp else 0.dp,
+                                                                            top = 2.dp, bottom = 5.dp
+                                                                        ).widthIn(max = 240.dp),
+                                                                        onClick = {
+                                                                            val index = indexOfMessage(id)
+                                                                            if (index >= 0) {
+                                                                                highlighted = id
+                                                                                scope.launch { feedState.animateScrollToItem(index) }
+                                                                            }
                                                                         }
-                                                                    }
-                                                                )
-                                                            }
+                                                                    )
+                                                                }
 
-                                                            if (mediaMessages.size == 1) {
-                                                                val media = mediaMessages.first()
-                                                                ChatMediaPreview(
-                                                                    media.mediaUri!!,
-                                                                    Modifier.widthIn(min = 120.dp, max = LocalChatDimens.bubbleMaxWidth)
-                                                                        .heightIn(max = LocalChatDimens.mediaMaxHeight)
-                                                                        .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
-                                                                        .clickable { viewingMedia = media.mediaUri },
-                                                                    1280,
-                                                                    ContentScale.Crop,
-                                                                    fixedBounds = false,
-                                                                    showTime = caption.isBlank(),
-                                                                    time = time,
-                                                                    edited = edited,
-                                                                    own = own
-                                                                )
-                                                            } else if (mediaMessages.size > 1) {
-                                                                Box {
-                                                                    Column(
-                                                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalChatDimens.mediaCorner)),
-                                                                        verticalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)
-                                                                    ) {
-                                                                        mediaMessages.chunked(2).forEach { pair ->
-                                                                            if (pair.size == 2) {
-                                                                                Row(horizontalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)) {
-                                                                                    pair.forEach { media ->
-                                                                                        Box(
-                                                                                            Modifier.weight(1f).aspectRatio(1f)
-                                                                                                .clip(RoundedCornerShape(4.dp))
-                                                                                                .clickable { viewingMedia = media.mediaUri }
-                                                                                        ) {
-                                                                                            ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
+                                                                if (mediaMessages.size == 1) {
+                                                                    val media = mediaMessages.first()
+                                                                    ChatMediaPreview(
+                                                                        media.mediaUri!!,
+                                                                        Modifier.widthIn(min = 120.dp, max = LocalChatDimens.bubbleMaxWidth)
+                                                                            .heightIn(max = LocalChatDimens.mediaMaxHeight)
+                                                                            .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
+                                                                            .clickable { viewingMedia = media.mediaUri },
+                                                                        1280,
+                                                                        ContentScale.Crop,
+                                                                        fixedBounds = false,
+                                                                        showTime = caption.isBlank(),
+                                                                        time = time,
+                                                                        edited = edited,
+                                                                        own = own
+                                                                    )
+                                                                } else if (mediaMessages.size > 1) {
+                                                                    Box {
+                                                                        Column(
+                                                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalChatDimens.mediaCorner)),
+                                                                            verticalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)
+                                                                        ) {
+                                                                            mediaMessages.chunked(2).forEach { pair ->
+                                                                                if (pair.size == 2) {
+                                                                                    Row(horizontalArrangement = Arrangement.spacedBy(LocalChatDimens.mediaGap)) {
+                                                                                        pair.forEach { media ->
+                                                                                            Box(
+                                                                                                Modifier.weight(1f).aspectRatio(1f)
+                                                                                                    .clip(RoundedCornerShape(4.dp))
+                                                                                                    .clickable { viewingMedia = media.mediaUri }
+                                                                                            ) {
+                                                                                                ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
+                                                                                            }
                                                                                         }
                                                                                     }
-                                                                                }
-                                                                            } else {
-                                                                                val media = pair.first()
-                                                                                Box(
-                                                                                    Modifier.fillMaxWidth().aspectRatio(2f)
-                                                                                        .clip(RoundedCornerShape(4.dp))
-                                                                                        .clickable { viewingMedia = media.mediaUri }
-                                                                                ) {
-                                                                                    ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
+                                                                                } else {
+                                                                                    val media = pair.first()
+                                                                                    Box(
+                                                                                        Modifier.fillMaxWidth().aspectRatio(2f)
+                                                                                            .clip(RoundedCornerShape(4.dp))
+                                                                                            .clickable { viewingMedia = media.mediaUri }
+                                                                                    ) {
+                                                                                        ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
+                                                                                    }
                                                                                 }
                                                                             }
                                                                         }
-                                                                    }
-                                                                    if (caption.isBlank()) {
-                                                                        MediaTimeChip(time, edited, own, chatUi, Modifier.align(if (own) Alignment.BottomEnd else Alignment.BottomStart).padding(6.dp))
+                                                                        if (caption.isBlank()) {
+                                                                            MediaTimeChip(time, edited, own, chatUi, Modifier.align(if (own) Alignment.BottomEnd else Alignment.BottomStart).padding(6.dp))
+                                                                        }
                                                                     }
                                                                 }
-                                                            }
 
-                                                            if (caption.isNotBlank()) {
-                                                                TextWithTime(
-                                                                    text = caption,
-                                                                    time = time,
-                                                                    own = own,
-                                                                    edited = edited,
-                                                                    modifier = Modifier.padding(
-                                                                            start = if (hasMedia) 8.dp else 0.dp,
-                                                                            end = if (hasMedia) 8.dp else 0.dp,
-                                                                            top = if (hasMedia) 6.dp else 1.dp,
-                                                                            bottom = 1.dp
-                                                                        )
-                                                                )
-                                                            } else if (!hasMedia) {
-                                                                TextWithTime("", time, own, edited)
+                                                                if (caption.isNotBlank()) {
+                                                                    TextWithTime(
+                                                                        text = caption,
+                                                                        time = time,
+                                                                        own = own,
+                                                                        edited = edited,
+                                                                        modifier = Modifier.padding(
+                                                                                start = if (hasMedia) 8.dp else 0.dp,
+                                                                                end = if (hasMedia) 8.dp else 0.dp,
+                                                                                top = if (hasMedia) 6.dp else 1.dp,
+                                                                                bottom = 1.dp
+                                                                            )
+                                                                    )
+                                                                } else if (!hasMedia) {
+                                                                    TextWithTime("", time, own, edited)
+                                                                }
                                                             }
-                                                        }
-                                                    }
-                                                    if (row.firstInRun) {
-                                                        Box(Modifier.matchParentSize()) {
-                                                            Text(
-                                                                message.senderName,
-                                                                style = LocalChatType.senderName,
-                                                                color = localChatAlterColor(chatUi, message.senderAlterId),
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier
-                                                                    .align(if (own) Alignment.TopEnd else Alignment.TopStart)
-                                                                    .offset(y = (-18).dp)
-                                                                    .widthIn(max = LocalChatDimens.bubbleMaxWidth)
-                                                            )
                                                         }
                                                     }
                                                 }
