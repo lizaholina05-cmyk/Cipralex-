@@ -709,7 +709,7 @@ internal fun LocalChatReplyQuote(
     ) {
         Box(Modifier.width(2.5.dp).height(30.dp).clip(CircleShape).background(colors.accent))
         Column(Modifier.weight(1f, fill = false)) {
-            Text(name, style = LocalChatType.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
+            Text(name, style = LocalChatType.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
             Text(
                 text,
                 style = LocalChatType.bodySmall,
