@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
@@ -1585,7 +1586,7 @@ private fun TextWithTime(
     val measured = remember(label) { measurer.measure(AnnotatedString(label), style = LocalChatType.meta) }
     val metaWidth = with(density) { measured.size.width.toDp() } + (if (own) 17.dp else 0.dp) + 8.dp
     val inline = mapOf(
-        "meta" to InlineTextContent(Placeholder(metaWidth, 16.sp, PlaceholderVerticalAlign.TextBottom)) {
+        "meta" to InlineTextContent(Placeholder(with(density) { metaWidth.toSp() }, 16.sp, PlaceholderVerticalAlign.TextBottom)) {
             Row(
                 Modifier.padding(start = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
