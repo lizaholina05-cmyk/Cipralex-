@@ -19,8 +19,6 @@ package app.octocon.app.ui.compose.screens.main.hometabs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -1637,13 +1635,18 @@ private fun TextWithTime(
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
     Column(
         modifier = modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth),
-        horizontalAlignment = Alignment.Start
+        horizontalAlignment = if (own) Alignment.End else Alignment.Start
     ) {
         if (text.isNotBlank()) {
-            Text(text = text, style = LocalChatType.bubble, color = chatUi.primaryText)
+            Text(
+                text = text,
+                style = LocalChatType.bubble,
+                color = chatUi.primaryText,
+                textAlign = if (own) TextAlign.End else TextAlign.Start
+            )
         }
         Row(
-            modifier = Modifier.align(Alignment.End),
+            modifier = Modifier.align(if (own) Alignment.End else Alignment.Start),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
