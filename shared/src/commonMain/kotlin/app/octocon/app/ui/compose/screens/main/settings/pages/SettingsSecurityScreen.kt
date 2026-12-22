@@ -5,9 +5,7 @@ import androidx.compose.runtime.setValue
 import app.octocon.app.api.APIState
 import app.octocon.app.ui.model.main.settings.SettingsBackupComponent
 import app.octocon.app.utils.PlatformUtilities
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import app.octocon.app.utils.buildPluralKitExport
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -428,26 +426,14 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
               spotlightDescription = "Создать JSON-файл участников для импорта в PluralKit",
               cardGroupPosition = it,
               onClick = {
-                val longNames = alters.filter { (it.name?.length ?: 0) > 100 || (it.pronouns?.length ?: 0) > 100 || (it.description?.length ?: 0) > 1000 }
-                val membersJson = buildJsonArray {
-                  alters.forEach { alter ->
-                    add(buildJsonObject {
-                      put("id", alter.id.toString())
-                      put("name", alter.name.orEmpty().take(100))
-                      put("pronouns", alter.pronouns.orEmpty().take(100))
-                      put("description", alter.description.orEmpty().take(1000))
-                      put("color", alter.color.orEmpty().filter { it.isLetterOrDigit() }.takeLast(6).padStart(6, '0'))
-                    })
-                  }
+                val longNames = alters.filter {
+                  (it.name?.length ?: 0) > 100 ||
+                    (it.pronouns?.length ?: 0) > 100 ||
+                    ((it as? app.octocon.app.api.model.MyAlter)?.description?.length ?: 0) > 1000
                 }
-                val json = buildJsonObject {
-                  put("version", 2)
-                  put("members", membersJson)
-                  // PluralKit identifies its own portable export format by the
-                  // presence of the switches array, even when there are no switches.
-                  put("groups", buildJsonArray { })
-                  put("switches", buildJsonArray { })
-                }.toString()
+                val json = buildPluralKitExport(
+                  alters.filterIsInstance<app.octocon.app.api.model.MyAlter>()
+                )
                 exportJson = json
                 exportWarning = if (longNames.isEmpty()) "Длины всех полей соответствуют лимитам PluralKit." else
                   "Внимание: некоторые поля будут обрезаны. Альтеры: " +
