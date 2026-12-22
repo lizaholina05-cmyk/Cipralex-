@@ -904,8 +904,8 @@ fun LocalChatsScreen(
                                                             if (mediaMessages.size == 1) {
                                                                 val media = mediaMessages.first()
                                                                 Box(
-                                                                    Modifier.fillMaxWidth()
-                                                                        .widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                                    Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                                        .fillMaxWidth()
                                                                         .aspectRatio(1.35f)
                                                                         .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
                                                                 ) {
@@ -914,7 +914,7 @@ fun LocalChatsScreen(
                                                                         Modifier.fillMaxSize()
                                                                             .clickable { viewingMedia = media.mediaUri },
                                                                         1280,
-                                                                        ContentScale.Crop,
+                                                                        ContentScale.Fit,
                                                                         fixedBounds = true
                                                                     )
                                                                     if (caption.isBlank()) {
