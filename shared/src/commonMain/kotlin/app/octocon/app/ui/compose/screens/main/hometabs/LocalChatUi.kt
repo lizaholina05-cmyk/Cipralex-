@@ -33,7 +33,10 @@ package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -336,7 +339,7 @@ internal fun LocalChatSwipeRow(
     val density = LocalDensity.current
     val swipeLimit = with(density) { 104.dp.toPx() }
     val swipeThreshold = with(density) { 72.dp.toPx() }
-    var offset by remember(enabled, pinned) { mutableStateOf(0f) }
+    val offset = remember { Animatable(0f) }
 
     Box(
         modifier = Modifier
@@ -364,7 +367,7 @@ internal fun LocalChatSwipeRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = offset }
+                .graphicsLayer { translationX = offset.value }
                 .pointerInput(enabled, pinned) {
                     if (enabled) {
                         awaitEachGesture {
@@ -389,27 +392,35 @@ internal fun LocalChatSwipeRow(
                                         if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
                                             draggingLeft = true
                                             change.consume()
-                                            offset = total.x.coerceIn(-swipeLimit, 0f)
+                                            offset.snapTo(total.x.coerceIn(-swipeLimit, 0f))
                                         } else {
                                             break
                                         }
                                     }
                                 } else {
                                     change.consume()
-                                    offset = (offset + delta.x).coerceIn(-swipeLimit, 0f)
-                                    if (!change.pressed) finished = true
+                                    offset.snapTo((offset.value + delta.x).coerceIn(-swipeLimit, 0f))
                                 }
 
                                 if (!change.pressed) finished = true
                             }
 
-                            if (draggingLeft && offset <= -swipeThreshold) onSwipe()
-                            offset = 0f
+                            val shouldPin = draggingLeft && offset.value <= -swipeThreshold
+                            if (draggingLeft) {
+                                offset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                                if (shouldPin) onSwipe()
+                            }
                         }
                     } else {
-                        offset = 0f
+                        offset.snapTo(0f)
                     }
-                },
+                }
             content = content
         )
     }
