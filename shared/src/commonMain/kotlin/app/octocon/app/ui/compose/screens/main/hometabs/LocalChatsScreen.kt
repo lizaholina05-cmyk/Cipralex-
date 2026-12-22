@@ -390,6 +390,7 @@ fun LocalChatsScreen(
                                 enabled = chat.type != ChatType.GENERAL,
                                 pinned = chat.userPinned,
                                 colors = chatUi,
+                                modifier = Modifier.animateItem(),
                                 onSwipe = {
                                     scope.launch { store.setUserPinned(chat.id, !chat.userPinned) }
                                 }
