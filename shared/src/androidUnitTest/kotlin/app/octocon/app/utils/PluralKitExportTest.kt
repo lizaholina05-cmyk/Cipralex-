@@ -7,8 +7,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 
@@ -35,7 +33,7 @@ class PluralKitExportTest {
       .jsonObject.getValue("members").jsonArray.single().jsonObject
 
     assertEquals("Alter ${member.getValue("id").jsonPrimitive.content}", member.getValue("name").jsonPrimitive.content)
-    assertNull(member.getValue("pronouns").let { if (it.toString() == "null") null else it.jsonPrimitive.contentOrNull })
+    assertEquals("null", member.getValue("pronouns").toString())
     assertEquals("null", member.getValue("description").toString())
     assertEquals("null", member.getValue("display_name").toString())
     assertTrue(member.containsKey("privacy"))
