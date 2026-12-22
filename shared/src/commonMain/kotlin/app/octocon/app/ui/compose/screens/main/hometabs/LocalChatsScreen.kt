@@ -276,34 +276,20 @@ fun LocalChatsScreen(
                 OctoTopBar(
                     titleTextState = TitleTextState(Res.string.chats.compose),
                     titleContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(Brush.linearGradient(listOf(chatUi.accent, chatUi.accentDeep))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Group, null, Modifier.size(20.dp), chatUi.onAccent)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(Res.string.chats.compose, style = LocalChatType.titleMedium, color = chatUi.primaryText)
-                                Text(
-                                    "${alters.size} альтеров · на устройстве",
-                                    style = LocalChatType.labelSmall,
-                                    color = chatUi.secondaryText
-                                )
-                            }
+                        Column {
+                            Text(Res.string.chats.compose, style = LocalChatType.titleMedium, color = chatUi.primaryText)
+                            Text(
+                                "${alters.size} альтеров · на устройстве",
+                                style = LocalChatType.labelSmall,
+                                color = chatUi.secondaryText
+                            )
                         }
                     },
                     navigation = {
                         val navigationType = LocalNavigationType.current
                         if (navigationType == NavigationType.BOTTOM_BAR) OpenDrawerNavigationButton()
                     },
-                    actions = {
-                        IconButton(onClick = { createDialog = true }) {
-                            Icon(Icons.Rounded.Add, "Создать чат", Modifier.size(22.dp), chatUi.secondaryText)
-                        }
-                    },
+                    actions = {},
                     topAppBarState = topAppBarState,
                     scrollBehavior = scrollBehavior
                 )
@@ -768,7 +754,7 @@ fun LocalChatsScreen(
 
             /* ── ЛЕНТА СООБЩЕНИЙ ─────────────────────────────────────────────────────────── */
             content = { padding, _ ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
+                Box(Modifier.fillMaxSize().background(chatUi.background)) {
                     LocalChatWallpaper(chatUi, Modifier.matchParentSize())
                     Column(Modifier.fillMaxSize()) {
                         AnimatedVisibility(
@@ -891,8 +877,9 @@ fun LocalChatsScreen(
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 8.dp else 0.dp,
-                                                                        end = 4.dp, top = 2.dp, bottom = 2.dp
+                                                                        start = if (hasMedia) 10.dp else 8.dp,
+                                                                        end = if (hasMedia) 10.dp else 8.dp,
+                                                                        top = 2.dp, bottom = 2.dp
                                                                     )
                                                                 )
                                                             }
