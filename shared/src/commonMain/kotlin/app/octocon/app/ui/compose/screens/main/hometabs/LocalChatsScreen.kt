@@ -1558,8 +1558,8 @@ private fun dayLabel(day: Long): String {
     val date = LocalDate.fromEpochDays(day.toInt())
     val today = Instant.fromEpochMilliseconds(kotlin.time.Clock.System.now().toEpochMilliseconds()).toLocalDateTime(TimeZone.currentSystemDefault()).date
     return when (today.toEpochDays() - date.toEpochDays()) {
-        0 -> "Сегодня"
-        1 -> "Вчера"
+        0L -> "Сегодня"
+        1L -> "Вчера"
         else -> {
             val (y, m, d) = Triple(date.year, date.monthNumber, date.dayOfMonth)
             "$d ${monthGenitive[(m - 1).coerceIn(0, 11)]}" + if (y != today.year) " $y" else ""
@@ -1571,8 +1571,8 @@ private fun listClock(ms: Long): String {
     val date = localDateTime(ms).date
     val today = Instant.fromEpochMilliseconds(kotlin.time.Clock.System.now().toEpochMilliseconds()).toLocalDateTime(TimeZone.currentSystemDefault()).date
     return when (today.toEpochDays() - date.toEpochDays()) {
-        0 -> clock(ms)
-        1 -> "Вчера"
+        0L -> clock(ms)
+        1L -> "Вчера"
         else -> {
             val (y, m, d) = Triple(date.year, date.monthNumber, date.dayOfMonth)
             if (y == today.year) "$d ${monthShort[(m - 1).coerceIn(0, 11)]}"
