@@ -23,6 +23,7 @@ interface SettingsComponent : CommonInterface, BackHandlerOwner {
 
   fun navigateToAppearance()
   fun navigateToAccessibility()
+  fun navigateToBackup()
   fun navigateToSecurity()
   fun navigateToCustomFields()
   fun navigateToOpenSourceLicenses()
@@ -38,6 +39,7 @@ interface SettingsComponent : CommonInterface, BackHandlerOwner {
     class SettingsAppearanceChild(val component: SettingsAppearanceComponent) : DetailsChild
     class SettingsAccessibilityChild(val component: SettingsAccessibilityComponent) : DetailsChild
     class SettingsSecurityChild(val component: SettingsSecurityComponent) : DetailsChild
+    class SettingsBackupChild(val component: SettingsBackupComponent) : DetailsChild
     class SettingsCustomFieldsChild(val component: SettingsCustomFieldsComponent) : DetailsChild
     class SettingsOpenSourceLicensesChild(val component: SettingsOpenSourceLicensesComponent) : DetailsChild
     class SettingsDebugChild(val component: SettingsDebugComponent) : DetailsChild
@@ -64,6 +66,7 @@ class SettingsComponentImpl(
           navigateToAppearanceFun = ::navigateToAppearance,
           navigateToAccessibilityFun = ::navigateToAccessibility,
           navigateToSecurityFun = ::navigateToSecurity,
+          navigateToBackupFun = ::navigateToBackup,
           navigateToCustomFieldsFun = ::navigateToCustomFields,
           navigateToOpenSourceLicensesFun = ::navigateToOpenSourceLicenses,
           navigateToDebugFun = ::navigateToDebug,
@@ -78,6 +81,7 @@ class SettingsComponentImpl(
   override fun navigateToAppearance() = navigator.activateDetails(DetailsConfig.Appearance)
   override fun navigateToAccessibility() = navigator.activateDetails(DetailsConfig.Accessibility)
   override fun navigateToSecurity() = navigator.activateDetails(DetailsConfig.Security)
+  override fun navigateToBackup() = navigator.activateDetails(DetailsConfig.Backup)
   override fun navigateToCustomFields() = navigator.activateDetails(DetailsConfig.CustomFields)
   override fun navigateToOpenSourceLicenses() = navigator.activateDetails(DetailsConfig.OpenSourceLicenses)
   override fun navigateToDebug() = navigator.activateDetails(DetailsConfig.Debug)
@@ -105,6 +109,8 @@ class SettingsComponentImpl(
             popSelf = navigator::pop
           )
         )
+
+      is DetailsConfig.Backup -> DetailsChild.SettingsBackupChild(SettingsBackupComponentImpl(componentContext, navigator::pop))
 
       is DetailsConfig.Security ->
         DetailsChild.SettingsSecurityChild(
@@ -143,6 +149,9 @@ class SettingsComponentImpl(
 
     @Serializable
     data object Accessibility : DetailsConfig
+
+    @Serializable
+    data object Backup : DetailsConfig
 
     @Serializable
     data object Security : DetailsConfig
