@@ -93,6 +93,7 @@ fun OctoconModalNavigationDrawer(
   drawerState: DrawerState,
   toggleDrawer: (Boolean) -> Unit,
   component: MainAppComponent,
+  gesturesEnabled: Boolean = true,
   content: @Composable () -> Unit
 ) {
   val stack by component.stack.subscribeAsState()
@@ -114,6 +115,7 @@ fun OctoconModalNavigationDrawer(
       }
     },
     drawerState = drawerState,
+    gesturesEnabled = gesturesEnabled,
     content = content
   )
 }
