@@ -626,7 +626,7 @@ fun LocalChatsScreen(
             /* ── НИЖНЯЯ ПАНЕЛЬ ВВОДА ─────────────────────────────────────────────────────── */
             bottomBar = {
                 LocalChatPanel(
-                    modifier = Modifier.fillMaxWidth().imePadding(),
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
                     color = chatUi.panel,
                     shape = RoundedCornerShape(topStart = LocalChatDimens.composerCorner, topEnd = LocalChatDimens.composerCorner),
                     elevation = 8.dp
@@ -754,7 +754,7 @@ fun LocalChatsScreen(
 
             /* ── ЛЕНТА СООБЩЕНИЙ ─────────────────────────────────────────────────────────── */
             content = { padding, _ ->
-                Box(Modifier.fillMaxSize().padding(padding).background(chatUi.background)) {
+                Box(Modifier.fillMaxSize().background(chatUi.background)) {
                     LocalChatWallpaper(chatUi, Modifier.matchParentSize())
                     Column(Modifier.fillMaxSize()) {
                         AnimatedVisibility(
@@ -1376,7 +1376,15 @@ fun LocalChatsScreen(
                 TextButton(onClick = { createDialog = false }) {
                     Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.accent)
                 }
-                Button(enabled = ready, onClick = {
+                Button(
+                    enabled = ready,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = chatUi.accent,
+                        contentColor = chatUi.onAccent,
+                        disabledContainerColor = chatUi.elevated,
+                        disabledContentColor = chatUi.primaryText
+                    ),
+                    onClick = {
                     if (isDirect) {
                         scope.launch {
                             val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
@@ -1567,34 +1575,25 @@ private fun TextWithTime(
     modifier: Modifier = Modifier
 ) {
     val chatUi = rememberLocalChatColors()
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
     val label = if (edited) "изменено · $time" else time
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
-    val measured = remember(label) { measurer.measure(AnnotatedString(label), style = LocalChatType.meta) }
-    val metaWidth = with(density) { measured.size.width.toDp() } + (if (own) 17.dp else 0.dp) + 8.dp
-    val inline = mapOf(
-        "meta" to InlineTextContent(Placeholder(with(density) { metaWidth.toSp() }, 16.sp, PlaceholderVerticalAlign.TextBottom)) {
-            Row(
-                Modifier.padding(start = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(label, style = LocalChatType.meta, color = metaColor, maxLines = 1)
-                if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(14.dp), metaColor)
-            }
+    Column(modifier = modifier) {
+        if (text.isNotBlank()) {
+            Text(
+                text = text,
+                style = LocalChatType.bubble,
+                color = chatUi.primaryText
+            )
         }
-    )
-    val annotated = buildAnnotatedString {
-        append(text)
-        appendInlineContent("meta", " ")
+        Row(
+            modifier = Modifier.align(Alignment.End).padding(top = if (text.isNotBlank()) 2.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(label, style = LocalChatType.meta, color = metaColor, maxLines = 1)
+            if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(14.dp), metaColor)
+        }
     }
-    BasicText(
-        text = annotated,
-        modifier = modifier,
-        style = LocalChatType.bubble.merge(androidx.compose.ui.text.TextStyle(color = chatUi.primaryText)),
-        inlineContent = inline
-    )
 }
 
 @Composable
