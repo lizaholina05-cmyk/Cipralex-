@@ -241,18 +241,20 @@ internal object LocalChatMotion {
  * 3. ТИПОГРАФИКА
  * ============================================================================================ */
 internal object LocalChatType {
-    val titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-    val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-    val bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
-    val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp)
-    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
-    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
-    // ↓ новые стили чата
-    val bubble = TextStyle(fontSize = 15.sp, lineHeight = 20.sp)
-    val senderName = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-    val rowTitle = TextStyle(fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-    val meta = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
+    val titleLarge @Composable get() = MaterialTheme.typography.headlineSmall
+    val titleMedium @Composable get() = MaterialTheme.typography.titleMedium
+    val bodyLarge @Composable get() = MaterialTheme.typography.bodyLarge
+    val bodyMedium @Composable get() = MaterialTheme.typography.bodyMedium
+    val bodySmall @Composable get() = MaterialTheme.typography.bodySmall
+    val labelMedium @Composable get() = MaterialTheme.typography.labelMedium
+    val labelSmall @Composable get() = MaterialTheme.typography.labelSmall
+    // Стили чата наследуют системную гарнитуру и масштаб доступности приложения.
+    val bubble @Composable get() = MaterialTheme.typography.bodyMedium.copy(
+        lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+    )
+    val senderName @Composable get() = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    val rowTitle @Composable get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+    val meta @Composable get() = MaterialTheme.typography.labelSmall
 }
 
 /* ============================================================================================
@@ -363,16 +365,26 @@ internal fun LocalChatSwipeRow(
                 .graphicsLayer { translationX = offset }
                 .pointerInput(enabled, pinned) {
                     if (enabled) {
+                        var startedInDrawerEdge = false
                         detectHorizontalDragGestures(
+                            onDragStart = { position ->
+                                startedInDrawerEdge = position.x <= 32.dp.toPx()
+                            },
                             onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                offset = (offset + dragAmount).coerceIn(-swipeLimit, 0f)
+                                if (!startedInDrawerEdge) {
+                                    change.consume()
+                                    offset = (offset + dragAmount).coerceIn(-swipeLimit, 0f)
+                                }
                             },
                             onDragEnd = {
-                                if (offset <= -swipeThreshold) onSwipe()
+                                if (!startedInDrawerEdge && offset <= -swipeThreshold) onSwipe()
                                 offset = 0f
+                                startedInDrawerEdge = false
                             },
-                            onDragCancel = { offset = 0f }
+                            onDragCancel = {
+                                offset = 0f
+                                startedInDrawerEdge = false
+                            }
                         )
                     }
                 },
