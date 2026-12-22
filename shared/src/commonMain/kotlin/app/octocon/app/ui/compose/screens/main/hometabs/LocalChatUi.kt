@@ -76,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -336,6 +337,7 @@ internal fun LocalChatSwipeRow(
     pinned: Boolean,
     colors: LocalChatColors,
     onSwipe: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -343,12 +345,84 @@ internal fun LocalChatSwipeRow(
     val swipeThreshold = with(density) { 72.dp.toPx() }
     val offset = remember { Animatable(0f) }
     val animationScope = rememberCoroutineScope()
+    val latestOnSwipe by rememberUpdatedState(onSwipe)
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(0.dp))
             .background(colors.elevated)
+            .pointerInput(enabled, pinned) {
+                val pointerScope = this
+                if (enabled) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val pointerId = down.id
+                        val touchSlop = viewConfiguration.touchSlop
+                        var lastPosition = down.position
+                        var draggingLeft = false
+                        var finished = false
+                        var current = offset.value
+                        val stopAnimation = pointerScope.launch { offset.stop() }
+                        var updateJob: kotlinx.coroutines.Job? = null
+
+                        while (!finished) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            val delta = change.position - lastPosition
+                            lastPosition = change.position
+
+                            if (!draggingLeft) {
+                                val total = change.position - down.position
+                                if (abs(total.x) > touchSlop || abs(total.y) > touchSlop) {
+                                    // Only a deliberate leftward horizontal drag belongs to pinning.
+                                    // Rightward and vertical gestures remain unconsumed for the drawer/list.
+                                    if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
+                                        draggingLeft = true
+                                        change.consume()
+                                        current = (current + total.x).coerceIn(-swipeLimit, 0f)
+                                        val target = current
+                                        updateJob = pointerScope.launch {
+                                            stopAnimation.join()
+                                            offset.snapTo(target)
+                                        }
+                                    } else {
+                                        break
+                                    }
+                                }
+                            } else {
+                                change.consume()
+                                current = (current + delta.x).coerceIn(-swipeLimit, 0f)
+                                val target = current
+                                updateJob?.cancel()
+                                updateJob = pointerScope.launch {
+                                    stopAnimation.join()
+                                    offset.snapTo(target)
+                                }
+                            }
+
+                            if (!change.pressed) finished = true
+                        }
+
+                        if (draggingLeft) {
+                            val shouldPin = current <= -swipeThreshold
+                            pointerScope.launch {
+                                updateJob?.join()
+                                offset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                                if (shouldPin) latestOnSwipe()
+                            }
+                        }
+                    }
+                } else {
+                    pointerScope.launch { offset.snapTo(0f) }
+                }
+            }
     ) {
         Row(
             modifier = Modifier
@@ -370,63 +444,7 @@ internal fun LocalChatSwipeRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = offset.value }
-                .pointerInput(enabled, pinned) {
-                    if (enabled) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val pointerId = down.id
-                            val touchSlop = viewConfiguration.touchSlop
-                            var lastPosition = down.position
-                            var draggingLeft = false
-                            var finished = false
-
-                            while (!finished) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                val delta = change.position - lastPosition
-                                lastPosition = change.position
-
-                                if (!draggingLeft) {
-                                    val total = change.position - down.position
-                                    if (abs(total.x) > touchSlop || abs(total.y) > touchSlop) {
-                                        // Only a deliberate leftward horizontal drag belongs to pinning.
-                                        // Rightward and vertical gestures remain unconsumed for the drawer/list.
-                                        if (total.x < -touchSlop && abs(total.x) > abs(total.y)) {
-                                            draggingLeft = true
-                                            change.consume()
-                                            animationScope.launch { offset.snapTo(total.x.coerceIn(-swipeLimit, 0f)) }
-                                        } else {
-                                            break
-                                        }
-                                    }
-                                } else {
-                                    change.consume()
-                                    val nextOffset = (offset.value + delta.x).coerceIn(-swipeLimit, 0f)
-                                    animationScope.launch { offset.snapTo(nextOffset) }
-                                }
-
-                                if (!change.pressed) finished = true
-                            }
-
-                            val shouldPin = draggingLeft && offset.value <= -swipeThreshold
-                            if (draggingLeft) {
-                                animationScope.launch {
-                                    offset.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
-                                    )
-                                }
-                                if (shouldPin) onSwipe()
-                            }
-                        }
-                    } else {
-                        animationScope.launch { offset.snapTo(0f) }
-                    }
-                },
+                .graphicsLayer { translationX = offset.value },
             content = content
         )
     }
