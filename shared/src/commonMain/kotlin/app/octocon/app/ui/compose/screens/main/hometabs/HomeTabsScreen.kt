@@ -72,7 +72,8 @@ import octoconapp.shared.generated.resources.menu
 @OptIn(ExperimentalDecomposeApi::class)
 @Composable
 fun HomeTabsScreen(
-  component: HomeTabsComponent
+  component: HomeTabsComponent,
+  onLocalChatOpenChanged: (Boolean) -> Unit = {}
 ) {
   /*val topAppBarState = rememberTopAppBarState()
   val scrollBehavior =
@@ -121,6 +122,7 @@ fun HomeTabsScreen(
   LaunchedEffect(currentScreen) {
     if (currentScreen !is HomeTabsComponent.Child.ChatsChild) {
       localChatIsOpen = false
+      onLocalChatOpenChanged(false)
       bottomBarIsCollapsed = false
     }
   }
@@ -192,6 +194,7 @@ fun HomeTabsScreen(
             is HomeTabsComponent.Child.JournalChild -> JournalScreen(child.component)
             is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(child.api, child.platformUtilities) { isOpen ->
               localChatIsOpen = isOpen
+              onLocalChatOpenChanged(isOpen)
               if (isOpen) bottomBarIsCollapsed = true else bottomBarIsCollapsed = false
             }
           }
