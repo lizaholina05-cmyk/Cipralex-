@@ -510,7 +510,10 @@ fun LocalChatsScreen(
                 OctoTopBar(
                     titleTextState = TitleTextState(chatTitle(chat)),
                     titleContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             ChatAvatar(
                                 chat, chatTitle(chat), alters,
                                 chat.participantIds.firstOrNull { it != validSenderId },
@@ -877,8 +880,8 @@ fun LocalChatsScreen(
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 8.dp else 8.dp,
-                                                                        end = if (hasMedia) 8.dp else 8.dp,
+                                                                        start = 0.dp,
+                                                                        end = 8.dp,
                                                                         top = 2.dp, bottom = 2.dp
                                                                     )
                                                                 )
@@ -962,12 +965,13 @@ fun LocalChatsScreen(
                                                                     time = time,
                                                                     own = own,
                                                                     edited = edited,
-                                                                    modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 8.dp else 0.dp,
-                                                                        end = if (hasMedia) 8.dp else 0.dp,
-                                                                        top = if (hasMedia) 4.dp else 1.dp,
-                                                                        bottom = 1.dp
-                                                                    )
+                                                                    modifier = (if (hasMedia) Modifier.fillMaxWidth() else Modifier)
+                                                                        .padding(
+                                                                            start = if (hasMedia) 8.dp else 0.dp,
+                                                                            end = if (hasMedia) 8.dp else 0.dp,
+                                                                            top = if (hasMedia) 6.dp else 1.dp,
+                                                                            bottom = 1.dp
+                                                                        )
                                                                 )
                                                             } else if (!hasMedia) {
                                                                 TextWithTime("", time, own, edited)
@@ -1581,13 +1585,18 @@ private fun TextWithTime(
     val chatUi = rememberLocalChatColors()
     val label = if (edited) "изменено · $time" else time
     val metaColor = if (own) chatUi.tick else chatUi.secondaryText
-    Box(modifier = modifier.width(IntrinsicSize.Max)) {
+    Box(
+        modifier = modifier.then(
+            if (modifier == Modifier) Modifier.widthIn(min = 104.dp).width(IntrinsicSize.Max)
+            else Modifier.fillMaxWidth()
+        )
+    ) {
         if (text.isNotBlank()) {
             Text(
                 text = text,
                 style = LocalChatType.bubble,
                 color = chatUi.primaryText,
-                modifier = Modifier.padding(end = 54.dp)
+                modifier = Modifier.fillMaxWidth().padding(end = 54.dp)
             )
         }
         Row(
