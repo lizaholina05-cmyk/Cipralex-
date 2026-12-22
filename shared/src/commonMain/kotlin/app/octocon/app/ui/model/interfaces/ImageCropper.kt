@@ -31,6 +31,7 @@ class ImageCropper(
   val imageCropper: ImageCropper = imageCropper(cropStateGenerator)
 
   private val _selectedImage = MutableStateFlow<ImageBitmap?>(null)
+  private var selectionRequestId = 0L
   val selectedImage: StateFlow<ImageBitmap?> = _selectedImage
 
   private val _cropError = MutableStateFlow<CropError?>(null)
@@ -41,11 +42,12 @@ class ImageCropper(
   }
 
   fun setSelectedImage(imageSrc: ImageSrc) {
+    val requestId = ++selectionRequestId
     coroutineScope.launch {
       when (val result = imageCropper.cropSrc(imageSrc)) {
         CropResult.Cancelled -> {}
-        is CropError -> _cropError.value = result
-        is CropResult.Success -> {
+        is CropError -> if (requestId == selectionRequestId) _cropError.value = result
+        is CropResult.Success -> if (requestId == selectionRequestId) {
           _selectedImage.value = result.bitmap
         }
       }
@@ -53,13 +55,16 @@ class ImageCropper(
   }
 
   fun setSelectedImageDirect(image: ImageBitmap) {
+    ++selectionRequestId
     _selectedImage.value = image
   }
 
   suspend fun getCompressedImage(): ByteArray {
+    val requestId = selectionRequestId
+    val image = selectedImage.value ?: error("No image selected")
     return withContext(coroutineScope.coroutineContext + Dispatchers.Default) {
-      val compressed = selectedImage.value!!.compress()
-      _selectedImage.tryEmit(null)
+      val compressed = image.compress()
+      if (requestId == selectionRequestId) _selectedImage.tryEmit(null)
       compressed
     }
   }
