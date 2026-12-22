@@ -1,5 +1,18 @@
 package app.octocon.app.ui.compose.screens.main.settings.pages
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.octocon.app.api.APIState
+import app.octocon.app.ui.model.main.settings.SettingsBackupComponent
+import app.octocon.app.utils.PlatformUtilities
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.add
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -323,4 +336,174 @@ private fun CreatePINDialog(
       }
     }
   )
+}
+
+@OptIn(ExperimentalDecomposeApi::class)
+@Composable
+fun SettingsBackupScreen(component: SettingsBackupComponent) {
+  val platform: PlatformUtilities = component.platformUtilities
+  val api: ApiInterface = component.api
+  val altersState by api.alters.collectAsState()
+  val alters = (altersState as? APIState.Success)?.data.orEmpty()
+  var backupInfo by remember { mutableStateOf(platform.localBackupInfo()) }
+  var message by remember { mutableStateOf<String?>(null) }
+  var confirmRestore by remember { mutableStateOf(false) }
+  var confirmReplace by remember { mutableStateOf(false) }
+  var confirmDelete by remember { mutableStateOf(false) }
+  var mathAnswer by remember { mutableStateOf("") }
+  var mathA by remember { mutableStateOf(17) }
+  var mathB by remember { mutableStateOf(26) }
+  var mathMultiply by remember { mutableStateOf(false) }
+  val prompt = if (mathMultiply) "$mathA × $mathB" else "$mathA + $mathB"
+  val expected = if (mathMultiply) mathA * mathB else mathA + mathB
+
+  OctoScaffold(
+    topBar = { topAppBarState, scrollBehavior, _ ->
+      OctoTopBar(
+        navigation = {
+          if (LocalChildPanelsMode.current == ChildPanelsMode.SINGLE) BackNavigationButton(component::navigateBack)
+        },
+        titleTextState = TitleTextState("Резервное копирование"),
+        topAppBarState = topAppBarState,
+        scrollBehavior = scrollBehavior
+      )
+    },
+    content = { _, _ ->
+      LazyColumn(modifier = Modifier.fillMaxHeight().padding(horizontal = GLOBAL_PADDING)) {
+        item {
+          Spacer(Modifier.height(GLOBAL_PADDING))
+          Text(backupInfo ?: "Копии пока нет", modifier = Modifier.padding(bottom = 8.dp))
+        }
+        SettingsSection(
+          null,
+          component.settings.value,
+          {
+            SettingsButtonItem(
+              text = "Создать резервную копию",
+              buttonText = "Создать",
+              spotlightDescription = "Сохранить локальные данные, чаты и вложения",
+              cardGroupPosition = it,
+              onClick = {
+                if (backupInfo != null) confirmReplace = true
+                else {
+                  val ok = platform.createLocalBackup()
+                  backupInfo = platform.localBackupInfo()
+                  message = if (ok) "Резервная копия создана." else "Не удалось создать резервную копию."
+                }
+              }
+            )
+          },
+          {
+            SettingsButtonItem(
+              text = "Восстановить из копии",
+              buttonText = "Восстановить",
+              spotlightDescription = "Заменить текущие локальные данные данными из копии",
+              enabled = backupInfo != null,
+              cardGroupPosition = it,
+              onClick = { confirmRestore = true }
+            )
+          },
+          {
+            SettingsButtonItem(
+              text = "Удалить копию",
+              buttonText = "Удалить",
+              spotlightDescription = "Удалить только сохранённую резервную копию",
+              enabled = backupInfo != null,
+              cardGroupPosition = it,
+              onClick = {
+                mathA = (10..29).random()
+                mathB = (10..29).random()
+                mathMultiply = kotlin.random.Random.nextBoolean()
+                mathAnswer = ""
+                confirmDelete = true
+              }
+            )
+          },
+          {
+            SettingsButtonItem(
+              text = "Экспорт для PluralKit",
+              buttonText = "Экспорт",
+              spotlightDescription = "Создать JSON-файл участников для импорта в PluralKit",
+              cardGroupPosition = it,
+              onClick = {
+                val longNames = alters.filter { (it.name?.length ?: 0) > 100 || (it.pronouns?.length ?: 0) > 100 || (it.description?.length ?: 0) > 1000 }
+                val membersJson = buildJsonArray {
+                  alters.forEach { alter ->
+                    add(buildJsonObject {
+                      put("id", alter.id.toString())
+                      put("name", alter.name.orEmpty().take(100))
+                      put("pronouns", alter.pronouns.orEmpty().take(100))
+                      put("description", alter.description.orEmpty().take(1000))
+                      put("color", alter.color.orEmpty().filter { it.isLetterOrDigit() }.takeLast(6).padStart(6, '0'))
+                    })
+                  }
+                }
+                val json = buildJsonObject {
+                  put("version", 2)
+                  put("members", membersJson)
+                }.toString()
+                val warning = if (longNames.isEmpty()) "" else
+                  "Будут обрезаны поля у: " + longNames.joinToString { it.name ?: "Альтер #${it.id}" } + ". "
+                val shared = platform.shareJsonFile("pluralkit-members.json", json)
+                message = warning + if (shared) "JSON сохранён в Загрузки и открыт системный экран «Поделиться»." else "Не удалось экспортировать JSON."
+              }
+            )
+          }
+        )
+        item { Spacer(Modifier.height(GLOBAL_PADDING)) }
+      }
+    }
+  )
+
+  if (confirmReplace) AlertDialog(
+    onDismissRequest = { confirmReplace = false },
+    title = { Text("Заменить резервную копию?") },
+    text = { Text("Существующая копия будет заменена новой только после успешного создания.") },
+    confirmButton = { TextButton(onClick = {
+      confirmReplace = false
+      val ok = platform.createLocalBackup()
+      backupInfo = platform.localBackupInfo()
+      message = if (ok) "Резервная копия обновлена." else "Не удалось создать новую копию. Старая копия сохранена."
+    }) { Text("Заменить") } },
+    dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Отмена") } }
+  )
+  if (confirmRestore) AlertDialog(
+    onDismissRequest = { confirmRestore = false },
+    title = { Text("Восстановить данные?") },
+    text = { Text("Текущие чаты, сообщения, профили альтеров, система, теги и журналы будут заменены данными из резервной копии.") },
+    confirmButton = { TextButton(onClick = {
+      confirmRestore = false
+      val ok = platform.restoreLocalBackup()
+      message = if (ok) "Данные восстановлены. Перезапусти разделы приложения, чтобы перечитать локальные данные." else "Не удалось восстановить копию. Текущие данные сохранены."
+    }) { Text("Восстановить") } },
+    dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Отмена") } }
+  )
+  if (confirmDelete) AlertDialog(
+    onDismissRequest = { confirmDelete = false },
+    title = { Text("Подтверди удаление копии") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Реши пример: $prompt")
+        OutlinedTextField(value = mathAnswer, onValueChange = { mathAnswer = it.filter(Char::isDigit).take(4) }, label = { Text("Ответ") })
+      }
+    },
+    confirmButton = { TextButton(onClick = {
+      if (mathAnswer.toIntOrNull() == expected) {
+        platform.deleteLocalBackup()
+        backupInfo = null
+        confirmDelete = false
+        message = "Резервная копия удалена."
+      } else {
+        mathA = (10..29).random()
+        mathB = (10..29).random()
+        mathMultiply = kotlin.random.Random.nextBoolean()
+        mathAnswer = ""
+      }
+    }) { Text("Удалить") } },
+    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } }
+  )
+  message?.let { text ->
+    AlertDialog(onDismissRequest = { message = null }, title = { Text("Резервное копирование") },
+      text = { Text(text) }, confirmButton = { TextButton(onClick = { message = null }) { Text("ОК") } })
+  }
 }
