@@ -1,5 +1,6 @@
 package app.octocon.app.ui.compose.screens.main
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -160,6 +161,7 @@ private fun ProfileRoot(
   val cropState = imageCropper?.imageCropper?.cropState
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by state(AvatarState.Loaded)
+  var avatarPreview by state(selectedImage?.value)
 
   var avatarSheetOpen by state(false)
 
@@ -183,16 +185,22 @@ private fun ProfileRoot(
   }
 
   LaunchedEffect(selectedImage?.value) {
-    if (selectedImage?.value != null) {
-      avatarState = AvatarState.Preparing
-      val bytes = imageCropper.getCompressedImage()
-      avatarState = AvatarState.Loading
-      component.setSystemAvatar(bytes, "avatar.webp")
+    val image = selectedImage?.value ?: return@LaunchedEffect
+    avatarPreview = image
+    avatarState = AvatarState.Preparing
+    val bytes = imageCropper.getCompressedImage()
+    avatarState = AvatarState.Loading
+    component.setSystemAvatar(bytes, "avatar.webp") { saved -> if (!saved) avatarState = AvatarState.Loaded } { saved ->
+      if (!saved) {
+        avatarPreview = null
+        avatarState = AvatarState.Loaded
+      }
     }
   }
 
   LaunchedEffect(systemData.avatarUrl) {
     if (avatarState == AvatarState.Loading && !systemData.avatarUrl.isNullOrBlank()) {
+      avatarPreview = null
       avatarState = AvatarState.Loaded
     }
   }
@@ -270,6 +278,14 @@ private fun ProfileRoot(
               contentAlignment = Alignment.Center
             ) {
               when {
+                avatarState != AvatarState.Loaded && avatarPreview != null -> {
+                  Image(
+                    bitmap = avatarPreview!!,
+                    contentDescription = Res.string.name_avatar.compose,
+                    modifier = Modifier.fillMaxSize()
+                  )
+                }
+
                 avatarState != AvatarState.Loaded -> {
                   Box(
                     modifier = Modifier.fillMaxSize().background(
