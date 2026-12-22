@@ -17,7 +17,13 @@
 package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -274,10 +280,32 @@ fun LocalChatsScreen(
         return if (message.mediaUri != null) "📷 Изображение" else ""
     }
 
+    fun closeChat() {
+        active = null
+        onChatOpenChanged(false)
+        messageSearch = ""
+        messageSearchVisible = false
+        reply = null
+        editing = null
+    }
+
     /* ══════════════════════════════════════════════════════════════════════════════════════
      * СПИСОК ЧАТОВ
      * ══════════════════════════════════════════════════════════════════════════════════════ */
-    if (active == null) {
+    AnimatedContent(
+        targetState = active,
+        transitionSpec = {
+            if (targetState == null) {
+                (slideInHorizontally(initialOffsetX = { -it }) + fadeIn()) togetherWith
+                    (slideOutHorizontally(targetOffsetX = { it }) + fadeOut())
+            } else {
+                (slideInHorizontally(initialOffsetX = { it }) + fadeIn()) togetherWith
+                    (slideOutHorizontally(targetOffsetX = { -it }) + fadeOut())
+            }
+        },
+        label = "local-chat-navigation"
+    ) { displayedChat ->
+    if (displayedChat == null) {
         OctoScaffold(
             hasHoistedBottomBar = true,
             topBar = { topAppBarState, scrollBehavior, _ ->
@@ -469,7 +497,7 @@ fun LocalChatsScreen(
         /* ══════════════════════════════════════════════════════════════════════════════════
          * ЧАТ
          * ══════════════════════════════════════════════════════════════════════════════════ */
-        val chat = chats.firstOrNull { it.id == active!!.id } ?: active!!
+        val chat = chats.firstOrNull { it.id == displayedChat.id } ?: displayedChat
         val allowedSenderIds = when (chat.type) {
             ChatType.GENERAL -> alters.map { it.id }
             ChatType.GROUP, ChatType.DIRECT -> chat.participantIds.distinct()
@@ -546,14 +574,9 @@ fun LocalChatsScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = {
-                            active = null
-                            onChatOpenChanged(false)
-                            messageSearch = ""
-                            messageSearchVisible = false
-                            reply = null
-                            editing = null
-                        }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(22.dp), chatUi.primaryText) }
+                        IconButton(onClick = { closeChat() }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(22.dp), chatUi.primaryText)
+                        }
                     },
                     actions = {
                         IconButton(onClick = {
@@ -816,6 +839,19 @@ fun LocalChatsScreen(
                                 modifier = Modifier.fillMaxSize().graphicsLayer {
                                     alpha = enter.value
                                     translationX = (1f - enter.value) * 60f
+                                }.pointerInput(chat.id) {
+                                    var horizontalDistance = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            horizontalDistance += dragAmount
+                                            if (horizontalDistance > 8.dp.toPx()) change.consume()
+                                        },
+                                        onDragEnd = {
+                                            if (horizontalDistance >= 64.dp.toPx()) closeChat()
+                                            horizontalDistance = 0f
+                                        },
+                                        onDragCancel = { horizontalDistance = 0f }
+                                    )
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                             ) {
@@ -847,7 +883,7 @@ fun LocalChatsScreen(
 
                                             Row(
                                                 Modifier.fillMaxWidth().padding(
-                                                    top = if (row.firstInRun) LocalChatDimens.bubbleRunGap else LocalChatDimens.bubbleGroupGap
+                                                    top = if (row.firstInRun) LocalChatDimens.bubbleRunGap + 16.dp else LocalChatDimens.bubbleGroupGap
                                                 ),
                                                 horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
                                                 verticalAlignment = Alignment.Bottom
@@ -858,7 +894,7 @@ fun LocalChatsScreen(
                                                     }
                                                     Spacer(Modifier.width(LocalChatDimens.messageAvatarGap))
                                                 }
-                                                Column(
+                                                Box(
                                                     bubbleModifier.combinedClickable(
                                                         onClick = { reply = message.id; editing = null },
                                                         onLongClick = { messageAction = message }
@@ -875,21 +911,6 @@ fun LocalChatsScreen(
                                                         highlighted = highlighted == message.id
                                                     ) {
                                                         Column(Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)) {
-                                                            if (row.firstInRun) {
-                                                                Text(
-                                                                    message.senderName,
-                                                                    style = LocalChatType.senderName,
-                                                                    color = localChatAlterColor(chatUi, message.senderAlterId),
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier.align(if (own) Alignment.End else Alignment.Start)
-                                                                         .padding(
-                                                                             start = if (own) 8.dp else 0.dp,
-                                                                             end = if (own) 0.dp else 8.dp,
-                                                                             top = 2.dp, bottom = 2.dp
-                                                                         )
-                                                                )
-                                                            }
                                                             message.replyToId?.let { id ->
                                                                 val parent = messages.firstOrNull { it.id == id }
                                                                 LocalChatReplyQuote(
@@ -980,6 +1001,21 @@ fun LocalChatsScreen(
                                                             } else if (!hasMedia) {
                                                                 TextWithTime("", time, own, edited)
                                                             }
+                                                        }
+                                                    }
+                                                    if (row.firstInRun) {
+                                                        Box(Modifier.matchParentSize()) {
+                                                            Text(
+                                                                message.senderName,
+                                                                style = LocalChatType.senderName,
+                                                                color = localChatAlterColor(chatUi, message.senderAlterId),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier
+                                                                    .align(if (own) Alignment.TopEnd else Alignment.TopStart)
+                                                                    .offset(y = (-18).dp)
+                                                                    .widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -1458,7 +1494,7 @@ fun LocalChatsScreen(
             }
         }
     }
-
+    }
 }
 
 /* ============================================================================================
