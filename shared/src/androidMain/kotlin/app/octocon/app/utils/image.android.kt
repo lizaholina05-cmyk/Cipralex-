@@ -84,7 +84,7 @@ fun Bitmap.compressAsWebP(): ByteArray {
 }
 
 private object LocalAvatarBitmapCache {
-  private const val MAX_DECODED_SIDE = 256
+  private const val MAX_DECODED_SIDE = 1024
   private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
   }
@@ -97,7 +97,7 @@ private object LocalAvatarBitmapCache {
     val context = BuildConfig.applicationContext
     if (context != null) {
       val cacheKey = MessageDigest.getInstance("SHA-256").digest(canonicalPath.toByteArray()).joinToString("") { "%02x".format(it) }
-      runCatching { File(File(context.cacheDir, "avatars_small"), "$cacheKey.webp").delete() }
+      runCatching { File(File(context.cacheDir, "avatars_small"), "$cacheKey.png").delete() }
     }
     synchronized(memory) {
       memory.snapshot().keys.filter { it.startsWith("${canonicalPath}:") }.forEach { memory.remove(it) }
@@ -114,8 +114,8 @@ private object LocalAvatarBitmapCache {
     val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
     val canonicalPath = runCatching { source.canonicalPath }.getOrDefault(source.absolutePath)
     val cacheMaterial = if (source.name.startsWith("chat_") && source.parentFile?.name == "avatars") canonicalPath else key
-    val cacheKey = MessageDigest.getInstance("SHA-256").digest(cacheMaterial.toByteArray()).joinToString("") { "%02x".format(it) }
-    val cached = File(cacheDir, "$cacheKey.webp")
+    val cacheKey = MessageDigest.getInstance("SHA-256").digest("$cacheMaterial:avatar-v2:$MAX_DECODED_SIDE".toByteArray()).joinToString("") { "%02x".format(it) }
+    val cached = File(cacheDir, "$cacheKey.png")
     synchronized(diskFilesBySource) {
       diskFilesBySource.getOrPut(canonicalPath) { mutableSetOf() }.add(cached.absolutePath)
     }
@@ -130,9 +130,9 @@ private object LocalAvatarBitmapCache {
         while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) sample *= 2
         BitmapFactory.decodeFile(source.absolutePath, BitmapFactory.Options().apply {
           inSampleSize = sample
-          inPreferredConfig = Bitmap.Config.RGB_565
+          inPreferredConfig = Bitmap.Config.ARGB_8888
         })?.also { small ->
-          runCatching { cached.outputStream().use { output -> small.compress(Bitmap.CompressFormat.WEBP, 82, output) } }
+          runCatching { cached.outputStream().use { output -> small.compress(Bitmap.CompressFormat.PNG, 100, output) } }
         }
       } ?: return@withContext null
       synchronized(memory) { memory.put(key, decoded) }
