@@ -93,6 +93,8 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,7 +188,7 @@ internal object LocalChatDimens {
     val bubbleCorner = 18f          // dp, основной радиус
     val bubbleGroupedCorner = 6.dp  // радиус «внутри группы»
     val bubbleTail = 8f             // dp, длина хвостика (0 = без хвостика)
-    val bubblePaddingH = 16.dp
+    val bubblePaddingH = 10.dp
     val bubblePaddingV = 7.dp
     val bubbleMediaPadding = 4.dp
     val bubbleRunGap = 10.dp        // отступ между разными отправителями
@@ -435,6 +437,10 @@ internal fun LocalChatTextInput(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
+    var fieldValue by remember { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+    androidx.compose.runtime.LaunchedEffect(value) {
+        if (value != fieldValue.text) fieldValue = TextFieldValue(value, selection = TextRange(value.length))
+    }
     val focused by interaction.collectIsFocusedAsState()
     val borderColor by animateColorAsState(
         if (focused) colors.accent.copy(alpha = .55f) else colors.divider,
@@ -455,8 +461,11 @@ internal fun LocalChatTextInput(
                 Text(placeholder, style = LocalChatType.bodyMedium, color = colors.secondaryText)
             }
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = fieldValue,
+                onValueChange = {
+                    fieldValue = it
+                    onValueChange(it.text)
+                },
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp),
                 textStyle = textStyle,
                 singleLine = singleLine,
