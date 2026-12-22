@@ -381,12 +381,7 @@ internal fun LocalChatSwipeRow(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = androidx.compose.material.icons.Icons.Rounded.Star,
-                contentDescription = null,
-                tint = colors.onAccent,
-                modifier = Modifier.size(19.dp)
-            )
+            Text("★", color = colors.onAccent, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 if (pinned) "Открепить" else "Закрепить",
