@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DrawerState
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,8 @@ import octoconapp.shared.generated.resources.cipracon_name
 import octoconapp.shared.generated.resources.home
 import octoconapp.shared.generated.resources.profile
 import octoconapp.shared.generated.resources.settings
+import octoconapp.shared.generated.resources.cipracon_drawer_logo
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun NavigationItem(
@@ -151,6 +155,11 @@ fun CommonNavigationDrawer(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+      Image(
+        painter = painterResource(Res.drawable.cipracon_drawer_logo),
+        contentDescription = null,
+        modifier = Modifier.size(36.dp)
+      )
       Text(Res.string.cipracon_name.compose, style = MaterialTheme.typography.titleLarge)
       if (toggleDrawer != null) {
         Spacer(Modifier.weight(1f))
