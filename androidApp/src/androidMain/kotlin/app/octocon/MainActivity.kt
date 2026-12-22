@@ -489,6 +489,116 @@ class MainActivity : AppCompatActivity() {
       context.filesDir.resolve(fileName).apply { parentFile?.mkdirs() }.writeText(contents)
     }
 
+    private val fullBackupFile get() = context.filesDir.resolve("octocon-full-backup.zip")
+
+    override fun localBackupInfo(): String? = fullBackupFile.takeIf { it.isFile }?.let {
+      "Создана: " + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it.lastModified())) +
+        "\\nРазмер: " + android.text.format.Formatter.formatShortFileSize(context, it.length())
+    }
+
+    override fun createLocalBackup(): Boolean = runCatching {
+      val temp = context.filesDir.resolve("octocon-full-backup.zip.tmp")
+      java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(temp.outputStream())).use { zip ->
+        fun addFile(file: java.io.File, entry: String) {
+          if (!file.isFile) return
+          zip.putNextEntry(java.util.zip.ZipEntry(entry))
+          file.inputStream().use { it.copyTo(zip) }
+          zip.closeEntry()
+        }
+        context.filesDir.listFiles().orEmpty().forEach { file ->
+          if (file.isFile && (file.name.startsWith("octocon-local-") && file.name.endsWith(".json") ||
+              file.name == "chats.json" || file.name == "chat_messages.json")) addFile(file, file.name)
+        }
+        listOf("avatars", "chat_media").forEach { folder ->
+          val root = context.filesDir.resolve(folder)
+          root.walkTopDown().filter { it.isFile }.forEach { file ->
+            addFile(file, folder + "/" + file.relativeTo(root).invariantSeparatorsPath)
+          }
+        }
+      }
+      check(temp.length() > 0L)
+      val old = context.filesDir.resolve("octocon-full-backup.zip.old")
+      if (fullBackupFile.exists()) check(fullBackupFile.renameTo(old))
+      if (!temp.renameTo(fullBackupFile)) {
+        old.takeIf { it.exists() }?.renameTo(fullBackupFile)
+        error("Не удалось заменить резервную копию")
+      }
+      old.delete()
+      true
+    }.getOrDefault(false)
+
+    override fun restoreLocalBackup(): Boolean = runCatching {
+      check(fullBackupFile.isFile)
+      val stage = context.filesDir.resolve("backup-restore-stage").apply { deleteRecursively(); mkdirs() }
+      java.util.zip.ZipInputStream(fullBackupFile.inputStream().buffered()).use { zip ->
+        while (true) {
+          val entry = zip.nextEntry ?: break
+          val relative = java.io.File(entry.name)
+          check(!relative.isAbsolute && relative.normalize().path.split('/').none { it == ".." })
+          val target = stage.resolve(relative.path).canonicalFile
+          check(target.path.startsWith(stage.canonicalPath + java.io.File.separator))
+          if (entry.isDirectory) target.mkdirs() else {
+            target.parentFile?.mkdirs()
+            target.outputStream().use { zip.copyTo(it) }
+          }
+          zip.closeEntry()
+        }
+      }
+      check(stage.listFiles().orEmpty().isNotEmpty())
+      val targets = stage.walkTopDown().filter { it.isFile }.toList()
+      check(targets.any { it.name == "octocon-local-alters.json" })
+      val rollback = context.filesDir.resolve("backup-restore-rollback").apply { deleteRecursively(); mkdirs() }
+      val touched = linkedSetOf<String>()
+      targets.forEach { staged ->
+        val relative = staged.relativeTo(stage).path
+        val destination = context.filesDir.resolve(relative)
+        if (touched.add(relative) && destination.isFile) {
+          val old = rollback.resolve(relative); old.parentFile?.mkdirs(); destination.copyTo(old, overwrite = true)
+        }
+      }
+      try {
+        targets.forEach { staged ->
+          val destination = context.filesDir.resolve(staged.relativeTo(stage).path)
+          destination.parentFile?.mkdirs()
+          val replacement = destination.resolveSibling(destination.name + ".restore-tmp")
+          staged.copyTo(replacement, overwrite = true)
+          check(replacement.renameTo(destination))
+        }
+      } catch (error: Throwable) {
+        touched.forEach { relative ->
+          val old = rollback.resolve(relative); val destination = context.filesDir.resolve(relative)
+          if (old.isFile) old.copyTo(destination, overwrite = true) else destination.delete()
+        }
+        throw error
+      } finally { stage.deleteRecursively(); rollback.deleteRecursively() }
+      true
+    }.getOrDefault(false)
+
+    override fun deleteLocalBackup() {
+      fullBackupFile.delete()
+      context.filesDir.resolve("octocon-full-backup.zip.tmp").delete()
+      context.filesDir.resolve("octocon-full-backup.zip.old").delete()
+    }
+
+    override fun shareJsonFile(fileName: String, contents: String): Boolean = runCatching {
+      val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+        if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+      }
+      val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: error("Не удалось создать файл экспорта")
+      contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(contents) }
+        ?: error("Не удалось записать файл экспорта")
+      startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+        type = "application/json"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }, "Экспорт альтеров"))
+      true
+    }.getOrDefault(false)
+
+
     override fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String {
       val directory = context.filesDir.resolve("avatars").apply { mkdirs() }
       val file = directory.resolve("$alterID.webp")
