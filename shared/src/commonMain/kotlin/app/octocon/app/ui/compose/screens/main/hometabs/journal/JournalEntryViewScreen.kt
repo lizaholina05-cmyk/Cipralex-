@@ -195,7 +195,7 @@ fun JournalEntryViewScreen(
             val childPanelsMode = LocalChildPanelsMode.current
 
             if(childPanelsMode == ChildPanelsMode.SINGLE) {
-              BackNavigationButton(component::navigateBack)
+              BackNavigationButton { component.navigateBack(trySave = true) }
             }
           },
           actions = {
@@ -218,7 +218,10 @@ fun JournalEntryViewScreen(
           exit = fadeOut(effectsSpec())
         ) {
           FloatingActionButton(
-            onClick = { isEditing = false },
+            onClick = {
+              component.commit()
+              isEditing = false
+            },
           ) {
             Icon(
               imageVector = Icons.Rounded.Done,
@@ -345,7 +348,11 @@ fun JournalEntryViewScreen(
         if (editTitleDialogOpen) {
           EditJournalTitleDialog(
             initialTitle = title,
-            launchEditJournalTitle = model::updateTitle,
+            launchEditJournalTitle = { newTitle ->
+              val result = model.updateTitle(newTitle)
+              if (result.isSuccess) component.commit()
+              result
+            },
             onDismissRequest = { editTitleDialogOpen = false }
           )
         }
@@ -374,7 +381,10 @@ fun JournalEntryViewScreen(
         if (colorDialogOpen) {
           UpdateColorDialog(
             initialColor = color,
-            updateColor = model::updateColor,
+            updateColor = { newColor ->
+              model.updateColor(newColor)
+              component.commit()
+            },
             onDismissRequest = { colorDialogOpen = false },
             settings = settings
           )
