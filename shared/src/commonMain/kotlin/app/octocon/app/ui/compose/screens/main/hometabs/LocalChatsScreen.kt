@@ -276,7 +276,7 @@ fun LocalChatsScreen(
                 OctoTopBar(
                     titleTextState = TitleTextState(Res.string.chats.compose),
                     titleContent = {
-                        Column {
+                        Column(Modifier.widthIn(max = 220.dp)) {
                             Text(Res.string.chats.compose, style = LocalChatType.titleMedium, color = chatUi.primaryText)
                             Text(
                                 "${alters.size} альтеров · на устройстве",
