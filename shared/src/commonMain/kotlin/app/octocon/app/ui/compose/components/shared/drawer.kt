@@ -210,17 +210,29 @@ fun CommonNavigationDrawer(
     ) {
       Button(
         onClick = { uriHandler.openUri("https://t.me/anonaskbot?start=pjw8xjo") },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(0.84f),
         shape = RoundedCornerShape(50)
       ) {
-        Text("Анонимные доносы")
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.Start,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text("Анонимные доносы")
+        }
       }
       Button(
         onClick = { uriHandler.openUri("https://github.com/CupsOhJoe") },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(0.84f),
         shape = RoundedCornerShape(50)
       ) {
-        Text("Об авторе Octocon")
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.Start,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text("Об авторе Octocon")
+        }
       }
     }
   }
