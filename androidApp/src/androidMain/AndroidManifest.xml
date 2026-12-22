@@ -129,7 +129,7 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:value="@drawable/ic_stat_name" />
+            android:value="@drawable/ic_stat_app" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:value="#4F89FD" /> <!-- Required: set your sentry.io project identifier (DSN) -->
