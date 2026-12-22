@@ -1418,7 +1418,7 @@ internal class ApiInterfaceImpl(
     coroutineScope.launch(Dispatchers.IO) {
       avatarWriteMutex.withLock {
         val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
-        alter.avatarUrl?.let(platformUtilities::deleteLocalAvatar)
+        alter.avatarUrl?.substringBefore('?')?.let(platformUtilities::deleteLocalAvatar)
         updateLocalAlter(alter.copy(avatarUrl = null))
       }
     }
