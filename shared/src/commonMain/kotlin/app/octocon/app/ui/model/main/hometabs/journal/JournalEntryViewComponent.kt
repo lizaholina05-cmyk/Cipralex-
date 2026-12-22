@@ -106,12 +106,12 @@ class JournalEntryViewComponentImpl(
 
   override fun attachAlter(alterID: Int) {
     if (!model.isLoaded.value) return
-    // Alter links are not supported in the offline-only journal yet.
+    api.attachAlterToGlobalJournalEntry(entryID, alterID)
   }
 
   override fun detachAlter(alterID: Int) {
     if (!model.isLoaded.value) return
-    // Alter links are not supported in the offline-only journal yet.
+    api.detachAlterFromGlobalJournalEntry(entryID, alterID)
   }
 
   private var pendingSaveEvent: (() -> Unit)? = null
@@ -148,6 +148,7 @@ class JournalEntryViewComponentImpl(
         title = model.title.value,
         content = content,
         color = model.color.value,
+        alters = model.alters.value,
         updatedAt = kotlin.time.Clock.System.now()
       )
       api.updateLocalGlobalJournalEntry(updated)
