@@ -30,7 +30,7 @@ private fun stableMemberId(alterId: Int, used: MutableSet<String>): String {
 
 private fun stableUuid(alterId: Int): String {
   val prefix = (alterId.toLong() * 2_654_435_761L).toString(16).padStart(16, '0').takeLast(16)
-  val tail = alterId.toUInt().toString(16).padStart(8, '0')
+  val tail = prefix.substring(4, 8) + alterId.toUInt().toString(16).padStart(8, '0')
   return "${prefix.take(8)}-${prefix.substring(8, 12)}-4${prefix.substring(13, 16)}-8${prefix.substring(1, 4)}-$tail"
 }
 
