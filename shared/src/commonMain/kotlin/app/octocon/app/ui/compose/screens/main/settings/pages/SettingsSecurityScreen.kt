@@ -443,6 +443,10 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
                 val json = buildJsonObject {
                   put("version", 2)
                   put("members", membersJson)
+                  // PluralKit identifies its own portable export format by the
+                  // presence of the switches array, even when there are no switches.
+                  put("groups", buildJsonArray { })
+                  put("switches", buildJsonArray { })
                 }.toString()
                 exportJson = json
                 exportWarning = if (longNames.isEmpty()) "Длины всех полей соответствуют лимитам PluralKit." else
