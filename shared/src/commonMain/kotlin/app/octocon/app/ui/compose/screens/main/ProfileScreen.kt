@@ -162,6 +162,7 @@ private fun ProfileRoot(
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by state(AvatarState.Loaded)
   var avatarPreview by state(selectedImage?.value)
+  var avatarSelectionId by state(0L)
 
   var avatarSheetOpen by state(false)
 
@@ -184,7 +185,7 @@ private fun ProfileRoot(
     }
   }
 
-  LaunchedEffect(selectedImage?.value) {
+  LaunchedEffect(selectedImage?.value, avatarSelectionId) {
     val image = selectedImage?.value ?: return@LaunchedEffect
     avatarPreview = image
     avatarState = AvatarState.Preparing
@@ -218,30 +219,39 @@ private fun ProfileRoot(
     mode = FileKitMode.Single,
     onResult = { file ->
       file?.let {
+        avatarSelectionId += 1L
+        val selectionId = avatarSelectionId
+        component.cancelPendingSystemAvatarUpdate()
+        imageCropper?.clearSelectedImage()
+        avatarPreview = null
+        avatarState = AvatarState.Preparing
         if(DevicePlatform.usesNativeImageCropper) {
           coroutineScope.launch {
             cropImageNatively(
               file = file,
               platformUtilities = component.platformUtilities,
               onCompressionStart = {
-                avatarState = AvatarState.Preparing
+                if (selectionId == avatarSelectionId) avatarState = AvatarState.Preparing
               },
               onImageReady = { bytes ->
-                avatarState = AvatarState.Loading
-                component.setSystemAvatar(bytes, "avatar.webp") { saved ->
-                  if (!saved) avatarState = AvatarState.Loaded
+                if (selectionId == avatarSelectionId) {
+                  avatarState = AvatarState.Loading
+                  component.setSystemAvatar(bytes, "avatar.webp") { saved ->
+                    if (!saved && selectionId == avatarSelectionId) avatarState = AvatarState.Loaded
+                  }
                 }
               },
               onCanceled = {
-                avatarState = AvatarState.Loaded
+                if (selectionId == avatarSelectionId) avatarState = AvatarState.Loaded
               },
               coroutineScope = coroutineScope
             )
           }
         } else {
           coroutineScope.launch {
-            platformFileToImageSrc(file, component.platformUtilities)?.let {
-              imageCropper!!.setSelectedImage(it)
+            val imageSrc = platformFileToImageSrc(file, component.platformUtilities)
+            if (selectionId == avatarSelectionId && imageSrc != null) {
+              imageCropper?.setSelectedImage(imageSrc)
             }
           }
         }
