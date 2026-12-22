@@ -190,7 +190,7 @@ private fun ProfileRoot(
     avatarState = AvatarState.Preparing
     val bytes = imageCropper.getCompressedImage()
     avatarState = AvatarState.Loading
-    component.setSystemAvatar(bytes, "avatar.webp") { saved -> if (!saved) avatarState = AvatarState.Loaded } { saved ->
+    component.setSystemAvatar(bytes, "avatar.webp") { saved ->
       if (!saved) {
         avatarPreview = null
         avatarState = AvatarState.Loaded
@@ -224,7 +224,9 @@ private fun ProfileRoot(
               },
               onImageReady = { bytes ->
                 avatarState = AvatarState.Loading
-                component.setSystemAvatar(bytes, "avatar.webp")
+                component.setSystemAvatar(bytes, "avatar.webp") { saved ->
+                  if (!saved) avatarState = AvatarState.Loaded
+                }
               },
               onCanceled = {
                 avatarState = AvatarState.Loaded
@@ -281,7 +283,7 @@ private fun ProfileRoot(
                 avatarState != AvatarState.Loaded && avatarPreview != null -> {
                   Image(
                     bitmap = avatarPreview!!,
-                    contentDescription = Res.string.name_avatar.compose,
+                    contentDescription = null,
                     modifier = Modifier.fillMaxSize()
                   )
                 }
