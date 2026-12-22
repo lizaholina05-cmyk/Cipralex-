@@ -43,7 +43,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -138,68 +138,33 @@ internal data class LocalChatColors(
 
 @Composable
 internal fun rememberLocalChatColors(): LocalChatColors {
-    val dark = isSystemInDarkTheme()
-    return if (dark) {
-        LocalChatColors(
-            background = Color(0xFF17212B),
-            panel = Color(0xFF202B36),
-            elevated = Color(0xFF263442),
-            incomingBubble = Color(0xFF1E2B38),
-            outgoingBubble = Color(0xFF2B5278),
-            primaryText = Color(0xFFF5F7F9),
-            secondaryText = Color(0xFF9EAFBE),
-            accent = Color(0xFF6AB2F2),
-            onAccent = Color(0xFF102536),
-            divider = Color(0x1FFFFFFF),
-            input = Color(0xFF1B2836),
-            danger = Color(0xFFFF6B6B),
-            accentDeep = Color(0xFF4E9BE0),
-            outgoingBubbleDeep = Color(0xFF234A6F),
-            tick = Color(0xFF7CC4F8),
-            success = Color(0xFF4CD97B),
-            warning = Color(0xFFF5A623),
-            scrim = Color(0x8C040A10),
-            chip = Color(0xE6202B36),
-            wallpaperTop = Color(0xFF1C2B3A),
-            wallpaperBottom = Color(0xFF101A24),
-            glowA = Color(0xFF6AB2F2),
-            glowB = Color(0xFF4FD8E8),
-            namePalette = listOf(
-                Color(0xFF6AB2F2), Color(0xFFF5A623), Color(0xFFF27BA8),
-                Color(0xFF5BD68A), Color(0xFFB69CFF), Color(0xFF4FD8E8)
-            )
+    val scheme = MaterialTheme.colorScheme
+    return LocalChatColors(
+        background = scheme.background,
+        panel = scheme.surface,
+        elevated = scheme.surfaceVariant,
+        incomingBubble = scheme.surfaceVariant,
+        outgoingBubble = scheme.primaryContainer,
+        primaryText = scheme.onSurface,
+        secondaryText = scheme.onSurfaceVariant,
+        accent = scheme.primary,
+        onAccent = scheme.onPrimary,
+        divider = scheme.outlineVariant,
+        input = scheme.surfaceVariant,
+        danger = scheme.error,
+        accentDeep = scheme.primary,
+        outgoingBubbleDeep = scheme.primaryContainer,
+        tick = scheme.primary,
+        chip = scheme.surfaceVariant,
+        wallpaperTop = scheme.background,
+        wallpaperBottom = scheme.background,
+        glowA = Color.Transparent,
+        glowB = Color.Transparent,
+        namePalette = listOf(
+            scheme.primary, scheme.tertiary, scheme.secondary,
+            scheme.error, scheme.primary, scheme.tertiary
         )
-    } else {
-        LocalChatColors(
-            background = Color(0xFFE7EBF0),
-            panel = Color(0xFFFFFFFF),
-            elevated = Color(0xFFF1F4F8),
-            incomingBubble = Color(0xFFFFFFFF),
-            outgoingBubble = Color(0xFFEEFFDE),
-            primaryText = Color(0xFF17212B),
-            secondaryText = Color(0xFF71808F),
-            accent = Color(0xFF3390EC),
-            onAccent = Color(0xFFFFFFFF),
-            divider = Color(0x14000000),
-            input = Color(0xFFF1F4F7),
-            danger = Color(0xFFE05252),
-            accentDeep = Color(0xFF2277CC),
-            outgoingBubbleDeep = Color(0xFFDFF3CC),
-            tick = Color(0xFF4FAE4E),
-            success = Color(0xFF2F9E52),
-            warning = Color(0xFFC77F00),
-            scrim = Color(0x6117212B),
-            chip = Color(0xE6FFFFFF),
-            wallpaperTop = Color(0xFFDFE8F0),
-            wallpaperBottom = Color(0xFFE2EBE4),
-            glowA = Color(0xFF3390EC),
-            glowB = Color(0xFF2F9E52),
-            namePalette = listOf(
-                Color(0xFF2E7FD4), Color(0xFFC77F00), Color(0xFFD6437E),
-                Color(0xFF2F9E52), Color(0xFF7A5CD6), Color(0xFF0E93A6)
-            )
-        )
-    }
+    )
 }
 
 /* ============================================================================================
@@ -711,83 +676,7 @@ internal fun LocalChatUnreadDivider(
  * ============================================================================================ */
 @Composable
 internal fun LocalChatWallpaper(colors: LocalChatColors, modifier: Modifier = Modifier) {
-    Box(
-        modifier.background(
-            Brush.verticalGradient(listOf(colors.wallpaperTop, colors.background, colors.wallpaperBottom))
-        )
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val motif = colors.wallpaperMotifColorOrAccent()
-            val step = LocalChatDimens.wallpaperMotifStep.toPx()
-            val stroke = 1.4.dp.toPx()
-            val r = 7.dp.toPx()
-            var row = 0
-            var y = step / 2f
-            while (y < size.height + step) {
-                var col = 0
-                var x = if (row % 2 == 0) step / 2f else step
-                while (x < size.width + step) {
-                    when ((row + col) % 4) {
-                        0 -> { // три кольца — символ системы
-                            drawCircle(motif, r, Offset(x - r * .7f, y - r * .4f), style = Stroke(stroke))
-                            drawCircle(motif, r, Offset(x + r * .7f, y - r * .4f), style = Stroke(stroke))
-                            drawCircle(motif, r, Offset(x, y + r * .7f), style = Stroke(stroke))
-                        }
-                        1 -> { // искра
-                            val k = r * .3f
-                            val p = Path().apply {
-                                moveTo(x, y - r)
-                                quadraticTo(x + k, y - k, x + r, y)
-                                quadraticTo(x + k, y + k, x, y + r)
-                                quadraticTo(x - k, y + k, x - r, y)
-                                quadraticTo(x - k, y - k, x, y - r)
-                                close()
-                            }
-                            drawPath(p, motif, style = Stroke(stroke))
-                        }
-                        2 -> { // месяц
-                            drawArc(
-                                color = motif,
-                                startAngle = 55f,
-                                sweepAngle = 250f,
-                                useCenter = false,
-                                topLeft = Offset(x - r, y - r),
-                                size = Size(r * 2f, r * 2f),
-                                style = Stroke(stroke)
-                            )
-                        }
-                        else -> { // сердце
-                            val p = Path().apply {
-                                moveTo(x, y + r * .8f)
-                                cubicTo(x - r * 1.3f, y - r * .3f, x - r * .3f, y - r * 1.2f, x, y - r * .3f)
-                                cubicTo(x + r * .3f, y - r * 1.2f, x + r * 1.3f, y - r * .3f, x, y + r * .8f)
-                                close()
-                            }
-                            drawPath(p, motif, style = Stroke(stroke))
-                        }
-                    }
-                    x += step
-                    col++
-                }
-                y += step
-                row++
-            }
-            drawRect(
-                brush = Brush.radialGradient(
-                    listOf(colors.glowA.copy(alpha = .12f), Color.Transparent),
-                    center = Offset(size.width * .12f, 0f),
-                    radius = size.width * 1.1f
-                )
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    listOf(colors.glowB.copy(alpha = .10f), Color.Transparent),
-                    center = Offset(size.width, size.height),
-                    radius = size.width * 1.2f
-                )
-            )
-        }
-    }
+    Box(modifier.background(MaterialTheme.colorScheme.background))
 }
 
 private fun LocalChatColors.wallpaperMotifColorOrAccent(): Color =
@@ -820,7 +709,7 @@ internal fun LocalChatReplyQuote(
     ) {
         Box(Modifier.width(2.5.dp).height(30.dp).clip(CircleShape).background(colors.accent))
         Column(Modifier.weight(1f, fill = false)) {
-            Text(name, style = LocalChatType.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(name, style = LocalChatType.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
             Text(
                 text,
                 style = LocalChatType.bodySmall,
