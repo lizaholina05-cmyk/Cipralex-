@@ -626,7 +626,7 @@ fun LocalChatsScreen(
             /* ── НИЖНЯЯ ПАНЕЛЬ ВВОДА ─────────────────────────────────────────────────────── */
             bottomBar = {
                 LocalChatPanel(
-                    modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth().imePadding(),
                     color = chatUi.panel,
                     shape = RoundedCornerShape(topStart = LocalChatDimens.composerCorner, topEnd = LocalChatDimens.composerCorner),
                     elevation = 8.dp
@@ -754,7 +754,7 @@ fun LocalChatsScreen(
 
             /* ── ЛЕНТА СООБЩЕНИЙ ─────────────────────────────────────────────────────────── */
             content = { padding, _ ->
-                Box(Modifier.fillMaxSize().background(chatUi.background)) {
+                Box(Modifier.fillMaxSize().padding(padding).background(chatUi.background)) {
                     LocalChatWallpaper(chatUi, Modifier.matchParentSize())
                     Column(Modifier.fillMaxSize()) {
                         AnimatedVisibility(
@@ -877,8 +877,8 @@ fun LocalChatsScreen(
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.padding(
-                                                                        start = if (hasMedia) 10.dp else 8.dp,
-                                                                        end = if (hasMedia) 10.dp else 8.dp,
+                                                                        start = if (hasMedia) 12.dp else 12.dp,
+                                                                        end = if (hasMedia) 12.dp else 12.dp,
                                                                         top = 2.dp, bottom = 2.dp
                                                                     )
                                                                 )
@@ -1114,148 +1114,6 @@ fun LocalChatsScreen(
             }
         }
 
-        // — новый чат: сегменты «Личный / Группа»
-        if (createDialog) {
-            val isDirect = createMode == 0
-            val searchValue = if (isDirect) directSearch else groupSearch
-            val filtered = alters.filter {
-                (it.name ?: "").contains(if (isDirect) debouncedDirectSearch else debouncedGroupSearch, true) ||
-                    (it.pronouns ?: "").contains(if (isDirect) debouncedDirectSearch else debouncedGroupSearch, true)
-            }
-            val ready = if (isDirect) directFirst >= 0 && directSecond >= 0 else groupMembers.isNotEmpty() && !groupCreating
-            ModalBottomSheet(onDismissRequest = { createDialog = false }) {
-                LocalChatSheetHeader("Новый чат", if (isDirect) "два участника" else "группа", chatUi, trailing = {
-                    IconButton(onClick = { createDialog = false }) {
-                        Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(19.dp), chatUi.secondaryText)
-                    }
-                })
-                LocalChatSegmented(
-                    options = listOf("Личный", "Группа"),
-                    selected = createMode,
-                    onSelect = { createMode = it; groupError = null },
-                    colors = chatUi
-                )
-                if (!isDirect) {
-                    LocalChatTextInput(
-                        groupName, { groupName = it }, "Название группы", Modifier.fillMaxWidth(), chatUi,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
-                    )
-                }
-                LocalChatTextInput(
-                    searchValue,
-                    { if (isDirect) directSearch = it else groupSearch = it },
-                    "Поиск по имени и местоимениям",
-                    Modifier.fillMaxWidth(), chatUi
-                )
-                Text(
-                    if (isDirect) "Выбрано ${listOf(directFirst, directSecond).count { it >= 0 }} из 2"
-                    else "Выбрано участников: ${groupMembers.size}",
-                    style = LocalChatType.labelMedium,
-                    color = chatUi.secondaryText
-                )
-                groupError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
-                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
-                    items(filtered, key = { it.id }) { alter ->
-                        val chosen = if (isDirect) alter.id == directFirst || alter.id == directSecond else alter.id in groupMembers
-                        ListItem(
-                            headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
-                            supportingContent = { Text(alter.pronouns.orEmpty(), style = LocalChatType.bodySmall, color = chatUi.secondaryText) },
-                            leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
-                            trailingContent = {
-                                if (isDirect) {
-                                    Box(
-                                        Modifier.size(22.dp).clip(CircleShape)
-                                            .background(if (chosen) chatUi.accent else Color.Transparent)
-                                            .border(2.dp, if (chosen) chatUi.accent else chatUi.secondaryText, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(13.dp), chatUi.onAccent)
-                                    }
-                                } else {
-                                    Checkbox(chosen, { checked ->
-                                        groupMembers = if (checked) groupMembers + alter.id else groupMembers - alter.id
-                                        groupError = null
-                                    })
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (isDirect) {
-                                    when {
-                                        alter.id == directFirst -> { directFirst = directSecond; directSecond = -1 }
-                                        alter.id == directSecond -> directSecond = -1
-                                        directFirst < 0 -> directFirst = alter.id
-                                        directSecond < 0 -> directSecond = alter.id
-                                        else -> directSecond = alter.id
-                                    }
-                                } else {
-                                    groupMembers = if (alter.id in groupMembers) groupMembers - alter.id else groupMembers + alter.id
-                                    groupError = null
-                                }
-                            }
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { createDialog = false }) {
-                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.accent)
-                    }
-                    Button(enabled = ready, onClick = {
-                        if (isDirect) {
-                            scope.launch {
-                                val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
-                                active = created
-                                onChatOpenChanged(true)
-                                senderId = directFirst
-                                store.markOpened(created.id)
-                            }
-                            createDialog = false
-                            directFirst = -1
-                            directSecond = -1
-                            directSearch = ""
-                        } else {
-                            val available = alters.asSequence().map { it.id }.toSet()
-                            val participantIds = groupMembers.filter { it in available }.distinct()
-                            if (participantIds.isEmpty()) {
-                                groupError = "Выберите хотя бы одного доступного участника."
-                            } else {
-                                groupCreating = true
-                                groupError = null
-                                scope.launch {
-                                    runCatching { store.createGroup(groupName, participantIds) }
-                                        .onSuccess { created ->
-                                            active = chats.firstOrNull { it.id == created.id } ?: created
-                                            onChatOpenChanged(true)
-                                            senderId = participantIds.first()
-                                            runCatching { store.markOpened(created.id) }
-                                            createDialog = false
-                                            groupName = ""
-                                            groupMembers = emptySet()
-                                            groupSearch = ""
-                                        }
-                                        .onFailure { error ->
-                                            groupError = error.message?.takeIf { it.isNotBlank() }
-                                                ?: "Не удалось сохранить группу. Попробуйте ещё раз."
-                                        }
-                                    groupCreating = false
-                                }
-                            }
-                        }
-                    }) {
-                        Text(
-                            when {
-                                groupCreating && !isDirect -> "Создание…"
-                                isDirect -> "Создать / открыть"
-                                else -> "Создать группу"
-                            },
-                            style = LocalChatType.bodyMedium,
-                            color = chatUi.onAccent,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
         // — переименовать
         renameTarget?.let { target ->
             AlertDialog(
@@ -1432,6 +1290,149 @@ fun LocalChatsScreen(
             }
         }
     }
+
+    // — новый чат: сегменты «Личный / Группа»
+    if (createDialog) {
+        val isDirect = createMode == 0
+        val searchValue = if (isDirect) directSearch else groupSearch
+        val filtered = alters.filter {
+            (it.name ?: "").contains(if (isDirect) debouncedDirectSearch else debouncedGroupSearch, true) ||
+                (it.pronouns ?: "").contains(if (isDirect) debouncedDirectSearch else debouncedGroupSearch, true)
+        }
+        val ready = if (isDirect) directFirst >= 0 && directSecond >= 0 else groupMembers.isNotEmpty() && !groupCreating
+        ModalBottomSheet(onDismissRequest = { createDialog = false }) {
+            LocalChatSheetHeader("Новый чат", if (isDirect) "два участника" else "группа", chatUi, trailing = {
+                IconButton(onClick = { createDialog = false }) {
+                    Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(19.dp), chatUi.secondaryText)
+                }
+            })
+            LocalChatSegmented(
+                options = listOf("Личный", "Группа"),
+                selected = createMode,
+                onSelect = { createMode = it; groupError = null },
+                colors = chatUi
+            )
+            if (!isDirect) {
+                LocalChatTextInput(
+                    groupName, { groupName = it }, "Название группы", Modifier.fillMaxWidth(), chatUi,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                )
+            }
+            LocalChatTextInput(
+                searchValue,
+                { if (isDirect) directSearch = it else groupSearch = it },
+                "Поиск по имени и местоимениям",
+                Modifier.fillMaxWidth(), chatUi
+            )
+            Text(
+                if (isDirect) "Выбрано ${listOf(directFirst, directSecond).count { it >= 0 }} из 2"
+                else "Выбрано участников: ${groupMembers.size}",
+                style = LocalChatType.labelMedium,
+                color = chatUi.secondaryText
+            )
+            groupError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
+            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
+                items(filtered, key = { it.id }) { alter ->
+                    val chosen = if (isDirect) alter.id == directFirst || alter.id == directSecond else alter.id in groupMembers
+                    ListItem(
+                        headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text(alter.pronouns.orEmpty(), style = LocalChatType.bodySmall, color = chatUi.secondaryText) },
+                        leadingContent = { AlterChatAvatar(alter, Modifier.size(38.dp)) },
+                        trailingContent = {
+                            if (isDirect) {
+                                Box(
+                                    Modifier.size(22.dp).clip(CircleShape)
+                                        .background(if (chosen) chatUi.accent else Color.Transparent)
+                                        .border(2.dp, if (chosen) chatUi.accent else chatUi.secondaryText, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(13.dp), chatUi.onAccent)
+                                }
+                            } else {
+                                Checkbox(chosen, { checked ->
+                                    groupMembers = if (checked) groupMembers + alter.id else groupMembers - alter.id
+                                    groupError = null
+                                })
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            if (isDirect) {
+                                when {
+                                    alter.id == directFirst -> { directFirst = directSecond; directSecond = -1 }
+                                    alter.id == directSecond -> directSecond = -1
+                                    directFirst < 0 -> directFirst = alter.id
+                                    directSecond < 0 -> directSecond = alter.id
+                                    else -> directSecond = alter.id
+                                }
+                            } else {
+                                groupMembers = if (alter.id in groupMembers) groupMembers - alter.id else groupMembers + alter.id
+                                groupError = null
+                            }
+                        }
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { createDialog = false }) {
+                    Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.accent)
+                }
+                Button(enabled = ready, onClick = {
+                    if (isDirect) {
+                        scope.launch {
+                            val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
+                            active = created
+                            onChatOpenChanged(true)
+                            senderId = directFirst
+                            store.markOpened(created.id)
+                        }
+                        createDialog = false
+                        directFirst = -1
+                        directSecond = -1
+                        directSearch = ""
+                    } else {
+                        val available = alters.asSequence().map { it.id }.toSet()
+                        val participantIds = groupMembers.filter { it in available }.distinct()
+                        if (participantIds.isEmpty()) {
+                            groupError = "Выберите хотя бы одного доступного участника."
+                        } else {
+                            groupCreating = true
+                            groupError = null
+                            scope.launch {
+                                runCatching { store.createGroup(groupName, participantIds) }
+                                    .onSuccess { created ->
+                                        active = chats.firstOrNull { it.id == created.id } ?: created
+                                        onChatOpenChanged(true)
+                                        senderId = participantIds.first()
+                                        runCatching { store.markOpened(created.id) }
+                                        createDialog = false
+                                        groupName = ""
+                                        groupMembers = emptySet()
+                                        groupSearch = ""
+                                    }
+                                    .onFailure { error ->
+                                        groupError = error.message?.takeIf { it.isNotBlank() }
+                                            ?: "Не удалось сохранить группу. Попробуйте ещё раз."
+                                    }
+                                groupCreating = false
+                            }
+                        }
+                    }
+                }) {
+                    Text(
+                        when {
+                            groupCreating && !isDirect -> "Создание…"
+                            isDirect -> "Создать / открыть"
+                            else -> "Создать группу"
+                        },
+                        style = LocalChatType.bodyMedium,
+                        color = chatUi.onAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+
 }
 
 /* ============================================================================================
