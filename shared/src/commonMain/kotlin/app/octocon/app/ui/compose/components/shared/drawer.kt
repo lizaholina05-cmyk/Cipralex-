@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DrawerState
+import androidx.compose.material3.Button
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +31,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -154,47 +157,72 @@ fun CommonNavigationDrawer(
   modifier: Modifier,
   homeContents: @Composable () -> Unit
 ) {
-  Column(modifier = modifier.verticalScroll(rememberScrollState())) {
-    Spacer(Modifier.height(24.dp))
-    Row(
-      modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(24.dp)
+  val uriHandler = LocalUriHandler.current
+  Column(modifier = modifier) {
+    Column(
+      modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
     ) {
-      Image(
-        painter = painterResource(Res.drawable.cipracon_drawer_logo),
-        contentDescription = null,
-        modifier = Modifier.size(80.dp)
-      )
-      Text(Res.string.cipracon_name.compose, style = MaterialTheme.typography.headlineLarge)
-      if (toggleDrawer != null) {
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = { toggleDrawer(false) }) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = Res.string.back.compose)
+      Spacer(Modifier.height(24.dp))
+      Row(
+        modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(24.dp)
+      ) {
+        Image(
+          painter = painterResource(Res.drawable.cipracon_drawer_logo),
+          contentDescription = null,
+          modifier = Modifier.size(80.dp)
+        )
+        Text(Res.string.cipracon_name.compose, style = MaterialTheme.typography.headlineLarge)
+        if (toggleDrawer != null) {
+          Spacer(Modifier.weight(1f))
+          IconButton(onClick = { toggleDrawer(false) }) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = Res.string.back.compose)
+          }
         }
       }
+      Spacer(Modifier.height(24.dp))
+      homeContents()
+      Spacer(Modifier.height(12.dp))
+      androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(horizontal = 32.dp))
+      Spacer(Modifier.height(12.dp))
+      NavigationItem(
+        stack.active.instance is MainAppComponent.Child.ProfileChild,
+        { component.navigateToProfile() },
+        Res.string.profile.compose,
+        Icons.Rounded.Person,
+        toggleDrawer,
+        if (toggleDrawer != null) component::closeDrawerAndNavigate else null
+      )
+      NavigationItem(
+        stack.active.instance is MainAppComponent.Child.SettingsChild,
+        { component.navigateToSettings() },
+        Res.string.settings.compose,
+        Icons.Rounded.Settings,
+        toggleDrawer,
+        if (toggleDrawer != null) component::closeDrawerAndNavigate else null
+      )
+      Spacer(Modifier.height(16.dp))
     }
-    Spacer(Modifier.height(24.dp))
-    homeContents()
-    Spacer(Modifier.height(12.dp))
-    androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(horizontal = 32.dp))
-    Spacer(Modifier.height(12.dp))
-    NavigationItem(
-      stack.active.instance is MainAppComponent.Child.ProfileChild,
-      { component.navigateToProfile() },
-      Res.string.profile.compose,
-      Icons.Rounded.Person,
-      toggleDrawer,
-      if (toggleDrawer != null) component::closeDrawerAndNavigate else null
-    )
-    NavigationItem(
-      stack.active.instance is MainAppComponent.Child.SettingsChild,
-      { component.navigateToSettings() },
-      Res.string.settings.compose,
-      Icons.Rounded.Settings,
-      toggleDrawer,
-      if (toggleDrawer != null) component::closeDrawerAndNavigate else null
-    )
-    Spacer(Modifier.height(24.dp))
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      Button(
+        onClick = { uriHandler.openUri("https://t.me/anonaskbot?start=pjw8xjo") },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(50)
+      ) {
+        Text("Анонимные доносы")
+      }
+      Button(
+        onClick = { uriHandler.openUri("https://github.com/CupsOhJoe") },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(50)
+      ) {
+        Text("Об авторе Octocon")
+      }
+    }
   }
+}
 }
