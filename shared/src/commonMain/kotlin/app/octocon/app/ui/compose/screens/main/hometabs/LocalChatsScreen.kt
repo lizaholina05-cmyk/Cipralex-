@@ -519,6 +519,21 @@ fun LocalChatsScreen(
             if (flatCount > 1) runCatching { feedState.scrollToItem(flatCount - 1, 100_000) }
         }
 
+        fun Modifier.chatBackSwipe(): Modifier = pointerInput(chat.id) {
+            var horizontalDistance = 0f
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { change, dragAmount ->
+                    horizontalDistance += dragAmount
+                    if (horizontalDistance > 8.dp.toPx()) change.consume()
+                },
+                onDragEnd = {
+                    if (horizontalDistance >= 64.dp.toPx()) closeChat()
+                    horizontalDistance = 0f
+                },
+                onDragCancel = { horizontalDistance = 0f }
+            )
+        }
+
         fun indexOfMessage(id: String): Int {
             var index = 1
             sections.forEach { section ->
@@ -812,7 +827,7 @@ fun LocalChatsScreen(
                         }
 
                         if (visibleMessages.isEmpty()) {
-                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).fillMaxWidth().chatBackSwipe(), contentAlignment = Alignment.Center) {
                                 LocalChatEmptyState(
                                     title = if (messageSearch.isBlank()) "Пока нет сообщений" else "Ничего не найдено",
                                     text = if (messageSearch.isBlank()) "Напишите первым — это ваше общее пространство."
@@ -831,25 +846,12 @@ fun LocalChatsScreen(
                                     }
                                 )
                             }
-                        } else Box(Modifier.weight(1f).fillMaxWidth()) {
+                        } else Box(Modifier.weight(1f).fillMaxWidth().chatBackSwipe()) {
                             LazyColumn(
                                 state = feedState,
                                 modifier = Modifier.fillMaxSize().graphicsLayer {
                                     alpha = enter.value
                                     translationX = (1f - enter.value) * 60f
-                                }.pointerInput(chat.id) {
-                                    var horizontalDistance = 0f
-                                    detectHorizontalDragGestures(
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            horizontalDistance += dragAmount
-                                            if (horizontalDistance > 8.dp.toPx()) change.consume()
-                                        },
-                                        onDragEnd = {
-                                            if (horizontalDistance >= 64.dp.toPx()) closeChat()
-                                            horizontalDistance = 0f
-                                        },
-                                        onDragCancel = { horizontalDistance = 0f }
-                                    )
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                             ) {
