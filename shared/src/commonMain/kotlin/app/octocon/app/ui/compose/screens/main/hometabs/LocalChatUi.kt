@@ -186,7 +186,7 @@ internal object LocalChatDimens {
     val bubbleCorner = 18f          // dp, основной радиус
     val bubbleGroupedCorner = 6.dp  // радиус «внутри группы»
     val bubbleTail = 8f             // dp, длина хвостика (0 = без хвостика)
-    val bubblePaddingH = 11.dp
+    val bubblePaddingH = 16.dp
     val bubblePaddingV = 7.dp
     val bubbleMediaPadding = 4.dp
     val bubbleRunGap = 10.dp        // отступ между разными отправителями
