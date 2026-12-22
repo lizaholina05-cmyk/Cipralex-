@@ -568,7 +568,7 @@ internal fun LocalChatBubble(
             LocalChatBubbleShape(
                 outgoing = outgoing,
                 corner = LocalChatDimens.bubbleCorner,
-                tail = LocalChatDimens.bubbleTail,
+                tail = 0f,
                 groupedTop = !firstInGroup
             )
         } else {
