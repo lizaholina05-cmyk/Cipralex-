@@ -239,7 +239,7 @@ internal class ApiInterfaceImpl(
   private val localWriteMutex = Mutex()
   private val avatarWriteMutex = Mutex()
   private var systemAvatarRequestId = 0L
-  private val alterAvatarRequestIds = mutableMapOf<Int, Long>()
+  private val alterAvatarRequestIds = MutableStateFlow<Map<Int, Long>>(emptyMap())
   private var localFrontSequence = 0L
   private var localAltersPersistJob: Job? = null
 
@@ -1399,11 +1399,11 @@ internal class ApiInterfaceImpl(
 
 
   override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any {
-    val requestId = (alterAvatarRequestIds[alterID] ?: 0L) + 1L
-    alterAvatarRequestIds[alterID] = requestId
+    val requestId = (alterAvatarRequestIds.value[alterID] ?: 0L) + 1L
+    alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to requestId)
     return coroutineScope.launch(Dispatchers.IO) {
       avatarWriteMutex.withLock {
-        if (alterAvatarRequestIds[alterID] != requestId) return@withLock
+        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
         val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock
         if (alterAvatarRequestIds[alterID] != requestId) return@withLock
         val versionedPath = localPath.substringBefore('?') + "?v=$requestId"
@@ -1414,7 +1414,7 @@ internal class ApiInterfaceImpl(
   }
 
   override fun removeAlterAvatar(alterID: Int) {
-    alterAvatarRequestIds[alterID] = (alterAvatarRequestIds[alterID] ?: 0L) + 1L
+    alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to ((alterAvatarRequestIds.value[alterID] ?: 0L) + 1L))
     coroutineScope.launch(Dispatchers.IO) {
       avatarWriteMutex.withLock {
         val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
