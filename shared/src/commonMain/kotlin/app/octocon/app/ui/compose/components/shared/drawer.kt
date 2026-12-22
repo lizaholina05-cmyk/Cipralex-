@@ -54,13 +54,18 @@ fun NavigationItem(
   navigate: () -> Unit,
   label: String,
   icon: ImageVector,
-  toggleDrawer: ((Boolean) -> Unit)?
+  toggleDrawer: ((Boolean) -> Unit)?,
+  navigateAfterClose: (((() -> Unit) -> Unit))? = null
 ) {
   NavigationDrawerItem(
     selected = isSelected,
     onClick = {
-      navigate()
-      toggleDrawer?.invoke(false)
+      if (toggleDrawer != null && navigateAfterClose != null) {
+        navigateAfterClose(navigate)
+      } else {
+        navigate()
+        toggleDrawer?.invoke(false)
+      }
     },
     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
     label = { Text(label) },
@@ -113,7 +118,8 @@ fun OctoconModalNavigationDrawer(
             { component.navigateToHomeTabs() },
             Res.string.home.compose,
             Icons.Rounded.Home,
-            toggleDrawer
+            toggleDrawer,
+            component::closeDrawerAndNavigate
           )
         }
       }
@@ -178,14 +184,16 @@ fun CommonNavigationDrawer(
       { component.navigateToProfile() },
       Res.string.profile.compose,
       Icons.Rounded.Person,
-      toggleDrawer
+      toggleDrawer,
+      if (toggleDrawer != null) component::closeDrawerAndNavigate else null
     )
     NavigationItem(
       stack.active.instance is MainAppComponent.Child.SettingsChild,
       { component.navigateToSettings() },
       Res.string.settings.compose,
       Icons.Rounded.Settings,
-      toggleDrawer
+      toggleDrawer,
+      if (toggleDrawer != null) component::closeDrawerAndNavigate else null
     )
     Spacer(Modifier.height(24.dp))
   }
