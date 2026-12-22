@@ -1407,7 +1407,8 @@ internal class ApiInterfaceImpl(
         if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
         val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock
         if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
-        val versionedPath = localPath.substringBefore('?') + "?v=$requestId"
+        val cacheVersion = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val versionedPath = localPath.substringBefore('?') + "?v=$cacheVersion-$requestId"
         val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
         updateLocalAlter(alter.copy(avatarUrl = versionedPath))
       }
