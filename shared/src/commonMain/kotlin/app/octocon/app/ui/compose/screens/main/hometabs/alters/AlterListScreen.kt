@@ -76,9 +76,6 @@ import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.alters
 import octoconapp.shared.generated.resources.create_alter
 import octoconapp.shared.generated.resources.create_tag
-import octoconapp.shared.generated.resources.new_user_card_body
-import octoconapp.shared.generated.resources.new_user_card_button
-import octoconapp.shared.generated.resources.new_user_card_title
 import octoconapp.shared.generated.resources.no_alters_body
 import octoconapp.shared.generated.resources.no_alters_title
 import octoconapp.shared.generated.resources.sort_alphabetically
@@ -308,37 +305,6 @@ fun AlterListScreen(
                   Spacer(modifier = Modifier.height(12.dp))
                   Button(onClick = { createAlterDialogOpen = true }) {
                     Text(Res.string.create_alter.compose)
-                  }
-                }
-              }
-            }
-            item {
-              Card(
-                colors = CardDefaults.cardColors(
-                  containerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
-                elevation = CardDefaults.cardElevation(
-                  defaultElevation = 1.0.dp
-                )
-              ) {
-                Column(
-                  modifier = Modifier.padding(16.dp).fillMaxWidth()
-                ) {
-                  Text(
-                    Res.string.new_user_card_title.compose,
-                    style = MaterialTheme.typography.titleMedium
-                  )
-                  Spacer(modifier = Modifier.height(8.dp))
-                  Text(
-                    Res.string.new_user_card_body.compose,
-                    style = MaterialTheme.typography.bodyMedium.merge(
-                      lineHeight = 1.5.em
-                    )
-                  )
-                  Spacer(modifier = Modifier.height(12.dp))
-                  val colorSchemeParams = composeColorSchemeParams
-                  FilledTonalButton(onClick = { component.platformUtilities.openURL("https://octocon.app/docs/introduction", colorSchemeParams) }) {
-                    Text(Res.string.new_user_card_button.compose)
                   }
                 }
               }
