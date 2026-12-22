@@ -511,7 +511,7 @@ fun LocalChatsScreen(
                     titleTextState = TitleTextState(chatTitle(chat)),
                     titleContent = {
                         Row(
-                            modifier = Modifier.padding(start = 4.dp).widthIn(max = 300.dp),
+                            modifier = Modifier.padding(start = 4.dp).widthIn(max = 220.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ChatAvatar(
@@ -877,7 +877,7 @@ fun LocalChatsScreen(
                                                                     color = localChatAlterColor(chatUi, message.senderAlterId),
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier.padding(
+                                                                    modifier = Modifier.offset(x = (-4).dp).padding(
                                                                         start = 0.dp,
                                                                         end = 8.dp,
                                                                         top = 2.dp, bottom = 2.dp
