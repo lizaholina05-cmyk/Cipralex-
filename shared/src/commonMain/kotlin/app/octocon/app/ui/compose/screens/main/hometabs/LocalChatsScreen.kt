@@ -903,8 +903,7 @@ fun LocalChatsScreen(
                                                             message.senderName,
                                                             style = LocalChatType.senderName,
                                                             color = localChatAlterColor(chatUi, message.senderAlterId),
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
+                                                            softWrap = true,
                                                             modifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
                                                                 .padding(bottom = 3.dp)
                                                         )
