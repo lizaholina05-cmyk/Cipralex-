@@ -57,6 +57,7 @@ interface MainAppComponent : BackHandlerOwner {
   fun navigateBack()
 
   fun toggleDrawer(isOpen: Boolean)
+  fun closeDrawerAndNavigate(navigate: () -> Unit)
 
   sealed interface Child {
     class HomeTabsChild(val component: HomeTabsComponent) : Child
@@ -164,6 +165,26 @@ internal class MainAppComponentImpl(
 
   override fun provideDrawerScope(coroutineScope: CoroutineScope) {
     drawerScope = coroutineScope
+  }
+
+  private var drawerNavigationPending = false
+
+  override fun closeDrawerAndNavigate(navigate: () -> Unit) {
+    if (drawerNavigationPending) return
+    val scope = drawerScope
+    if (scope == null) {
+      navigate()
+      return
+    }
+    drawerNavigationPending = true
+    scope.launch {
+      try {
+        drawerState.close()
+        navigate()
+      } finally {
+        drawerNavigationPending = false
+      }
+    }
   }
 
   override fun toggleDrawer(isOpen: Boolean) {
