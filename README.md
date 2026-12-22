@@ -1,4 +1,4 @@
-> **Fork notice:** This repository is a fork of [Octocon](https://github.com/OctoconDev/app), distributed under the MIT License. The original `LICENSE.txt` is preserved. The application source and UI are kept unchanged in this setup step; only this notice and the Android CI workflow are added.
+> **Fork notice:** Cipracon is an independently maintained fork of [Octocon](https://github.com/OctoconDev/app). It retains the original MIT licence and copyright notice in `LICENSE.txt`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled fonts, dependency notices, and licence-maintenance instructions.
 
 # [Octocon](https://octocon.app) frontend
 
