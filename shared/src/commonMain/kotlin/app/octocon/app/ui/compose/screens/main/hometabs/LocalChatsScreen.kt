@@ -924,7 +924,7 @@ fun LocalChatsScreen(
                                                     Box(
                                                         Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth).combinedClickable(
                                                             onClick = { reply = message.id; editing = null },
-                                                            onLongClick = { messageAction = message }
+                                                            onLongClick = { if (!hasMedia) messageAction = message }
                                                         )
                                                     ) {
                                                         LocalChatBubble(
