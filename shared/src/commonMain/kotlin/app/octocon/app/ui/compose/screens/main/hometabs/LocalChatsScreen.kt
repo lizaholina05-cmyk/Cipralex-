@@ -3,8 +3,8 @@
  *  ПУТЬ: app/src/commonMain/kotlin/app/octocon/app/ui/compose/screens/main/hometabs/LocalChatsScreen.kt
  *  ЗАМЕНИТЬ ФАЙЛ ЦЕЛИКОМ.
  *
- *  LocalChatModels.kt (ChatEntity / MessageEntity / ChatType) и LocalChatStore.kt — БЕЗ ИЗМЕНЕНИЙ.
- *  LocalChatUi.kt — заменить новой версией (дизайн-система). ChatsScreen.kt не трогать.
+ *  LocalChatModels.kt (ChatEntity / MessageEntity / ChatType) — БЕЗ ИЗМЕНЕНИЙ.
+ *  Локальное хранение и UI чатов исправляются точечно. ChatsScreen.kt не трогать.
  *
  *  ГДЕ МЕНЯТЬ ВЁРСТКУ:
  *   • цвета/размеры/шрифты/анимации → LocalChatUi.kt (LocalChatColors, LocalChatDimens, LocalChatType)
@@ -46,6 +46,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -165,10 +173,14 @@ fun LocalChatsScreen(
     var draft by remember { mutableStateOf("") }
     var pendingMedia by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
     var viewingMedia by remember { mutableStateOf<String?>(null) }
+    var viewingMediaMessageId by remember { mutableStateOf<String?>(null) }
     var reply by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<MessageEntity?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
+    var mediaAction by remember { mutableStateOf<MessageEntity?>(null) }
+    var deleteMessageTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var deleteMessageWholeGroup by remember { mutableStateOf(false) }
     var messageSearchVisible by remember { mutableStateOf(false) }
     var messageSearch by remember { mutableStateOf("") }
     var debouncedSenderSearch by remember { mutableStateOf("") }
@@ -549,8 +561,9 @@ fun LocalChatsScreen(
         val editTarget = editing
         val composerValue = if (editTarget != null) editDraft else draft
         val replyMessage = reply?.let { id -> messages.firstOrNull { it.id == id } }
-        val canSend = if (editTarget != null) editDraft.isNotBlank()
-        else (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null
+        val canSend = if (editTarget != null) {
+            editDraft.isNotBlank() || editTarget.mediaUri != null
+        } else (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null
 
         OctoScaffold(
             topBar = { topAppBarState, scrollBehavior, _ ->
@@ -761,27 +774,33 @@ fun LocalChatsScreen(
                                     val current = sender
                                     val target = editing
                                     if (target != null) {
-                                        if (editDraft.isNotBlank()) {
-                                            scope.launch { store.edit(target.id, editDraft) }
+                                        val textToEdit = editDraft
+                                        if (textToEdit.isNotBlank() || target.mediaUri != null) {
+                                            scope.launch { store.edit(target.id, textToEdit) }
                                             editing = null
                                             editDraft = ""
                                         }
                                     } else if ((draft.isNotBlank() || pendingMedia.isNotEmpty()) && current != null) {
+                                        // Snapshot mutable Compose state before launching: the coroutine
+                                        // must not observe the values after the composer is cleared.
+                                        val textToSend = draft
+                                        val replyToSend = reply
+                                        val mediaToSend = pendingMedia
                                         scope.launch {
                                             if (current.id in allowedSenderIds) {
-                                                if (pendingMedia.isNotEmpty()) {
-                                                    store.sendMedia(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia)
+                                                if (mediaToSend.isNotEmpty()) {
+                                                    store.sendMedia(chat.id, current.id, current.name ?: "Альтер", textToSend, replyToSend, mediaToSend)
                                                 } else {
-                                                    store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                                                    store.send(chat.id, current.id, current.name ?: "Альтер", textToSend, replyToSend)
                                                 }
                                             } else {
                                                 senderId = allowedSenderIds.firstOrNull() ?: 0
                                                 senderSheet = true
                                             }
-                                            draft = ""
-                                            reply = null
-                                            pendingMedia = emptyList()
                                         }
+                                        draft = ""
+                                        reply = null
+                                        pendingMedia = emptyList()
                                     } else if (current == null) senderSheet = true
                                 }
                             ) {
@@ -876,7 +895,8 @@ fun LocalChatsScreen(
                                             val lastMessage = group.messages.last()
                                             val edited = group.messages.any { it.editedAt != null }
                                             val time = clock(lastMessage.createdAt)
-                                            val caption = group.messages.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
+                                            // Album captions and edit metadata belong to its first item.
+                                            val caption = group.messages.firstOrNull()?.text.orEmpty()
                                             val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
                                             val showAvatarColumn = true
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
@@ -912,7 +932,7 @@ fun LocalChatsScreen(
                                                     Box(
                                                         Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth).combinedClickable(
                                                             onClick = { reply = message.id; editing = null },
-                                                            onLongClick = { messageAction = message }
+                                                            onLongClick = { if (!hasMedia) messageAction = message }
                                                         )
                                                     ) {
                                                         LocalChatBubble(
@@ -958,7 +978,13 @@ fun LocalChatsScreen(
                                                                             .heightIn(max = LocalChatDimens.mediaMaxHeight)
                                                                             .onSizeChanged { mediaWidthPx = it.width }
                                                                             .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
-                                                                            .clickable { viewingMedia = media.mediaUri },
+                                                                            .combinedClickable(
+                                                                            onClick = {
+                                                                                viewingMedia = media.mediaUri
+                                                                                viewingMediaMessageId = media.id
+                                                                            },
+                                                                            onLongClick = { mediaAction = media }
+                                                                        ),
                                                                         1280,
                                                                         ContentScale.Crop,
                                                                         fixedBounds = false,
@@ -980,7 +1006,13 @@ fun LocalChatsScreen(
                                                                                             Box(
                                                                                                 Modifier.weight(1f).aspectRatio(1f)
                                                                                                     .clip(RoundedCornerShape(4.dp))
-                                                                                                    .clickable { viewingMedia = media.mediaUri }
+                                                                                                    .combinedClickable(
+                                                                            onClick = {
+                                                                                viewingMedia = media.mediaUri
+                                                                                viewingMediaMessageId = media.id
+                                                                            },
+                                                                            onLongClick = { mediaAction = media }
+                                                                        )
                                                                                             ) {
                                                                                                 ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
                                                                                             }
@@ -991,7 +1023,13 @@ fun LocalChatsScreen(
                                                                                     Box(
                                                                                         Modifier.fillMaxWidth().aspectRatio(2f)
                                                                                             .clip(RoundedCornerShape(4.dp))
-                                                                                            .clickable { viewingMedia = media.mediaUri }
+                                                                                            .combinedClickable(
+                                                                            onClick = {
+                                                                                viewingMedia = media.mediaUri
+                                                                                viewingMediaMessageId = media.id
+                                                                            },
+                                                                            onLongClick = { mediaAction = media }
+                                                                        )
                                                                                     ) {
                                                                                         ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
                                                                                     }
@@ -1105,13 +1143,15 @@ fun LocalChatsScreen(
 
         // — просмотр фото (с листанием альбома)
         viewingMedia?.let { uri ->
-            val current = messages.firstOrNull { it.mediaUri == uri }
+            val current = messages.firstOrNull { it.id == viewingMediaMessageId }
+                ?: messages.firstOrNull { it.mediaUri == uri }
             val album = current?.groupId?.let { gid -> messages.filter { it.groupId == gid && it.mediaUri != null } }
                 ?: listOfNotNull(current)
-            val index = album.indexOfFirst { it.mediaUri == uri }.coerceAtLeast(0)
+            val index = album.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
+            val captionMessage = album.firstOrNull()
             val author = current?.senderAlterId?.let { id -> alters.firstOrNull { it.id == id } }
             Dialog(
-                onDismissRequest = { viewingMedia = null },
+                onDismissRequest = { viewingMedia = null; viewingMediaMessageId = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -1133,7 +1173,14 @@ fun LocalChatsScreen(
                                 style = LocalChatType.labelSmall, color = Color.White.copy(alpha = .7f)
                             )
                         }
-                        IconButton(onClick = { viewingMedia = null }) {
+                        IconButton(onClick = {
+                            current?.let { mediaAction = it }
+                            viewingMedia = null
+                            viewingMediaMessageId = null
+                        }) {
+                            Icon(Icons.Rounded.Delete, "Удалить фото", Modifier.size(21.dp), Color.White)
+                        }
+                        IconButton(onClick = { viewingMedia = null; viewingMediaMessageId = null }) {
                             Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(22.dp), Color.White)
                         }
                     }
@@ -1148,19 +1195,27 @@ fun LocalChatsScreen(
                         Box(
                             Modifier.align(Alignment.CenterStart).padding(8.dp).size(40.dp).clip(CircleShape)
                                 .background(Color.White.copy(alpha = .14f))
-                                .clickable { viewingMedia = album[(index - 1 + album.size) % album.size].mediaUri },
+                                .clickable {
+                                    val previous = album[(index - 1 + album.size) % album.size]
+                                    viewingMedia = previous.mediaUri
+                                    viewingMediaMessageId = previous.id
+                                },
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Rounded.KeyboardArrowLeft, "Предыдущее", Modifier.size(24.dp), Color.White) }
                         Box(
                             Modifier.align(Alignment.CenterEnd).padding(8.dp).size(40.dp).clip(CircleShape)
                                 .background(Color.White.copy(alpha = .14f))
-                                .clickable { viewingMedia = album[(index + 1) % album.size].mediaUri },
+                                .clickable {
+                                    val next = album[(index + 1) % album.size]
+                                    viewingMedia = next.mediaUri
+                                    viewingMediaMessageId = next.id
+                                },
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Rounded.KeyboardArrowRight, "Следующее", Modifier.size(24.dp), Color.White) }
                     }
-                    if (current != null && current.text.isNotBlank()) {
+                    if (!captionMessage?.text.isNullOrBlank()) {
                         Text(
-                            current.text,
+                            captionMessage!!.text,
                             style = LocalChatType.bodyMedium,
                             color = Color.White.copy(alpha = .9f),
                             maxLines = 3,
@@ -1248,12 +1303,112 @@ fun LocalChatsScreen(
                     }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
                         leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) })
                 }
-                LocalChatAction("Копировать текст", {
-                    clipboard.setText(AnnotatedString(message.text))
+                if (message.text.isNotBlank()) {
+                    LocalChatAction("Копировать текст", {
+                        clipboard.setText(AnnotatedString(message.text))
+                        messageAction = null
+                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                        leading = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                }
+                LocalChatAction("Удалить", {
+                    deleteMessageTarget = message
+                    deleteMessageWholeGroup = message.groupId != null
                     messageAction = null
                 }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
-                    leading = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                    leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) })
             }
+        }
+
+        // — действия с конкретной фотографией
+        mediaAction?.let { photo ->
+            val albumItems = photo.groupId?.let { groupId ->
+                messages.filter { it.groupId == groupId && it.mediaUri != null }
+            } ?: listOf(photo)
+            val captionTarget = albumItems.firstOrNull() ?: photo
+            ModalBottomSheet(onDismissRequest = { mediaAction = null }) {
+                LocalChatSheetHeader("Изображение", "${photo.senderName} · ${clock(photo.createdAt)}", chatUi)
+                if (photo.senderAlterId == validSenderId) {
+                    LocalChatAction(
+                        if (captionTarget.text.isBlank()) "Добавить подпись" else "Изменить подпись",
+                        {
+                            editing = captionTarget
+                            editDraft = captionTarget.text
+                            reply = null
+                            mediaAction = null
+                        },
+                        colors = chatUi,
+                        modifier = Modifier.fillMaxWidth(),
+                        leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) }
+                    )
+                    if (captionTarget.text.isNotBlank()) {
+                        LocalChatAction("Очистить подпись", {
+                            scope.launch { store.edit(captionTarget.id, "") }
+                            mediaAction = null
+                        }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                            leading = { Icon(Icons.Rounded.Close, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                    }
+                }
+                LocalChatAction("Удалить это фото", {
+                    deleteMessageTarget = photo
+                    deleteMessageWholeGroup = false
+                    mediaAction = null
+                }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) })
+                if (albumItems.size > 1) {
+                    LocalChatAction("Удалить всё сообщение", {
+                        deleteMessageTarget = photo
+                        deleteMessageWholeGroup = true
+                        mediaAction = null
+                    }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                        leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) })
+                }
+            }
+        }
+
+        // — подтверждение удаления сообщения или фото
+        deleteMessageTarget?.let { target ->
+            val deletingAlbum = deleteMessageWholeGroup && target.groupId != null
+            AlertDialog(
+                onDismissRequest = { deleteMessageTarget = null },
+                title = {
+                    Text(if (deletingAlbum) "Удалить всё сообщение?" else "Удалить фото или сообщение?",
+                        style = LocalChatType.titleLarge, color = chatUi.primaryText)
+                },
+                text = {
+                    Text(
+                        if (deletingAlbum) "Все фотографии этого альбома и его подпись будут удалены."
+                        else "Это сообщение или выбранное фото будет удалено.",
+                        style = LocalChatType.bodyMedium, color = chatUi.secondaryText
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val deleteWholeGroup = deleteMessageWholeGroup
+                        scope.launch {
+                            runCatching { store.deleteMessage(target.id, deleteWholeGroup) }
+                                .onSuccess { removedIds ->
+                                    if (reply?.let { it in removedIds } == true) reply = null
+                                    if (editing?.id?.let { it in removedIds } == true) { editing = null; editDraft = "" }
+                                    if (viewingMediaMessageId?.let { it in removedIds } == true) {
+                                        viewingMedia = null
+                                        viewingMediaMessageId = null
+                                    }
+                                    if (messageAction?.id?.let { it in removedIds } == true) messageAction = null
+                                    if (mediaAction?.id?.let { it in removedIds } == true) mediaAction = null
+                                }
+                                .onFailure { platform.showAlert(it.message ?: "Не удалось удалить сообщение") }
+                        }
+                        deleteMessageTarget = null
+                    }) {
+                        Text("Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteMessageTarget = null }) {
+                        Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                    }
+                }
+            )
         }
     }
 
