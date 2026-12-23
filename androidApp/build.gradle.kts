@@ -13,6 +13,17 @@ plugins {
   id("kotlin-parcelize")
 }
 
+val releaseKeystorePath = System.getenv("CIPRACON_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("CIPRACON_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("CIPRACON_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("CIPRACON_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+  releaseKeystorePath,
+  releaseStorePassword,
+  releaseKeyAlias,
+  releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 kotlin {
   androidTarget()
 
@@ -70,6 +81,17 @@ android {
     versionName = findProperty("android.versionName") as String
   }
 
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("persistentRelease") {
+        storeFile = file(releaseKeystorePath!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -84,7 +106,11 @@ android {
       // applicationIdSuffix = ".debug"
     }
     getByName("release") {
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = if (hasReleaseSigning) {
+        signingConfigs.getByName("persistentRelease")
+      } else {
+        null
+      }
       isDebuggable = false
       isMinifyEnabled = true
       isShrinkResources = true
