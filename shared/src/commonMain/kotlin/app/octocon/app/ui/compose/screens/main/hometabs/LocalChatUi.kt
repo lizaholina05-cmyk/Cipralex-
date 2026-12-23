@@ -26,7 +26,7 @@
  *  │ ОВЕРЛЕИ: ModalBottomSheet (кто пишет / участники / новый чат / действия),                 │
  *  │          AlertDialog (переименовать / удалить), Dialog (просмотр фото)                    │
  *  ├──────────────────────────────────────────────────────────────────────────────────────────┤
- *  │ LocalChatModels.kt и LocalChatStore.kt НЕ МЕНЯЮТСЯ. Все имена функций и параметры сохранены│
+ *  │ LocalChatModels.kt и формат локальных данных сохранены. Имена функций и параметры прежние│
  *  └──────────────────────────────────────────────────────────────────────────────────────────┘
  * ============================================================================================ */
 package app.octocon.app.ui.compose.screens.main.hometabs
@@ -49,6 +49,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet as Material3ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -1091,6 +1092,7 @@ internal fun LocalChatBottomSheet(
     // sheet does not reliably receive keyboard insets on Android.
     Material3ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = modifier,
         shape = RoundedCornerShape(
             topStart = LocalChatDimens.sheetCorner,
