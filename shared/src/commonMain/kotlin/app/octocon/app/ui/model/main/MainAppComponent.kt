@@ -6,6 +6,8 @@ import app.octocon.app.Settings
 import app.octocon.app.ui.model.CommonComponentContext
 import app.octocon.app.ui.model.MainComponentContext
 import app.octocon.app.ui.model.MainComponentContextImpl
+import app.octocon.app.ui.model.main.hometabs.LocalChatDiagnostics
+import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.ui.model.main.hometabs.HomeTabsComponent
 import app.octocon.app.ui.model.main.hometabs.HomeTabsComponentImpl
 import app.octocon.app.ui.model.main.profile.ProfileComponent
@@ -75,6 +77,7 @@ internal class MainAppComponentImpl(
 ) : MainAppComponent, CommonComponentContext by componentContext {
   private val navigator = StackNavigation<Config>()
   private val homeTabsNavigator = StackNavigation<HomeTabsComponentImpl.Config>()
+  private val localChatStore = LocalChatStore(platformUtilities)
 
   private val _activeHomeTabsConfig = MutableStateFlow<HomeTabsComponentImpl.Config>(HomeTabsComponentImpl.Config.Alters)
   override val activeHomeTabsConfig: StateFlow<HomeTabsComponentImpl.Config> = _activeHomeTabsConfig
@@ -120,7 +123,7 @@ internal class MainAppComponentImpl(
   override fun navigateBack() = navigator.pop()
 
   private fun child(config: Config, componentContext: CommonComponentContext): MainAppComponent.Child {
-    val newComponentContext = MainComponentContextImpl(componentContext) as MainComponentContext
+    val newComponentContext = MainComponentContextImpl(componentContext, localChatStore) as MainComponentContext
 
     return when (config) {
       is Config.HomeTabs ->
@@ -170,16 +173,20 @@ internal class MainAppComponentImpl(
   private var drawerNavigationPending = false
 
   override fun closeDrawerAndNavigate(navigate: () -> Unit) {
+    LocalChatDiagnostics.log("MainAppComponent", "closeDrawerAndNavigate requested pending=$drawerNavigationPending")
     if (drawerNavigationPending) return
     val scope = drawerScope
     if (scope == null) {
+      LocalChatDiagnostics.log("MainAppComponent", "drawer scope unavailable; navigating immediately")
       navigate()
       return
     }
     drawerNavigationPending = true
     scope.launch {
       try {
+        LocalChatDiagnostics.log("MainAppComponent", "drawer close started")
         drawerState.close()
+        LocalChatDiagnostics.log("MainAppComponent", "drawer closed; navigating")
         navigate()
       } finally {
         drawerNavigationPending = false

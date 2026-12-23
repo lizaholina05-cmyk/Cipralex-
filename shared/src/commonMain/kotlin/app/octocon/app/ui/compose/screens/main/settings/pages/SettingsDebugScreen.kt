@@ -33,6 +33,7 @@ import app.octocon.app.ui.compose.components.shared.OctoScaffold
 import app.octocon.app.ui.compose.components.shared.OctoTopBar
 import app.octocon.app.ui.compose.components.shared.TitleTextState
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
+import app.octocon.app.ui.model.main.hometabs.LocalChatDiagnostics
 import app.octocon.app.ui.model.main.settings.SettingsDebugComponent
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.globalSerializer
@@ -135,7 +136,8 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
   val settingsData by component.settings.collectAsState()
   val clipboard = LocalClipboardManager.current
   val scope = rememberCoroutineScope()
-  val chatStore = remember { LocalChatStore(component.platformUtilities) }
+  val chatStore = component.localChatStore
+  val localChatLogEntries by LocalChatDiagnostics.entries.collectAsState()
   val alters by component.api.alters.collectAsState()
   val tags by component.api.tags.collectAsState()
   val fronts by component.api.fronts.collectAsState()
@@ -238,7 +240,17 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
   var crashConfirm by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
 
-  LaunchedEffect(chatStore) { chatStore.load() }
+  LaunchedEffect(chatStore) {
+    LocalChatDiagnostics.log("SettingsDebugScreen", "loading diagnostics store=${chatStore.debugInstanceId}")
+    chatStore.load("settings-debug-screen")
+  }
+  LaunchedEffect(localChatLogEntries, logKind) {
+    if (logKind == "local_chat") {
+      logContent = localChatLogEntries.joinToString("\n").ifBlank {
+        "Пока нет записей. Воспроизведи переход Чаты → Профиль/Настройки, затем открой этот раздел снова."
+      }
+    }
+  }
 
   fun showReport(title: String, body: String) {
     reportTitle = title
@@ -480,6 +492,19 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
               onClick = { openLog(false) }
             )
           },
+          {
+            SettingsNavigationItem(
+              cardGroupPosition = it,
+              text = "Логи локальных чатов",
+              spotlightDescription = "Показывает создание экранов и хранилищ, повторные загрузки и переходы между разделами.",
+              onClick = {
+                logKind = "local_chat"
+                logContent = localChatLogEntries.joinToString("\n").ifBlank {
+                  "Пока нет записей. Воспроизведи переход Чаты → Профиль/Настройки, затем открой этот раздел снова."
+                }
+              }
+            )
+          },
         )
         SettingsSection(
           debugText.getValue("debug_section_tests"),
@@ -564,9 +589,10 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
 
   if (logKind != null) {
     val perf = logKind == "perf"
+    val localChat = logKind == "local_chat"
     AlertDialog(
       onDismissRequest = { logKind = null },
-      title = { Text(if (perf) debugText.getValue("debug_perf_log") else debugText.getValue("debug_error_log")) },
+      title = { Text(when { localChat -> "Логи локальных чатов"; perf -> debugText.getValue("debug_perf_log"); else -> debugText.getValue("debug_error_log") }) },
       text = {
         SelectionContainer {
           LazyColumn(Modifier.padding(8.dp)) { item { Text(logContent) } }
@@ -578,7 +604,11 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
       dismissButton = {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           TextButton(onClick = {
-            if (perf) component.platformUtilities.clearPerfLog() else component.platformUtilities.clearCrashLog()
+            when {
+              localChat -> LocalChatDiagnostics.clear()
+              perf -> component.platformUtilities.clearPerfLog()
+              else -> component.platformUtilities.clearCrashLog()
+            }
             logContent = debugText.getValue("debug_log_cleared")
           }) { Text(debugText.getValue("debug_clear")) }
           TextButton(onClick = { logKind = null }) { Text(debugText.getValue("debug_close")) }

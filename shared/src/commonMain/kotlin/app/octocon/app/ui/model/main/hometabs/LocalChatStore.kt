@@ -7,6 +7,7 @@ import app.octocon.app.utils.PlatformUtilities
 import app.octocon.app.utils.LocalChatMedia
 import app.octocon.app.utils.generateUUID
 import app.octocon.app.utils.globalSerializer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,49 +22,104 @@ import kotlinx.serialization.encodeToString
  * network operations. Writes are serialized and dispatched to IO.
  */
 class LocalChatStore(private val platform: PlatformUtilities) {
+  val debugInstanceId: String = generateUUID()
+
+  init { LocalChatDiagnostics.log("LocalChatStore", "CREATED store=$debugInstanceId") }
   private val mutex = Mutex()
   private val _chats = MutableStateFlow<List<ChatEntity>>(emptyList())
   val chats: StateFlow<List<ChatEntity>> = _chats
   private val _messages = MutableStateFlow<List<MessageEntity>>(emptyList())
   val messages: StateFlow<List<MessageEntity>> = _messages
+  private val _isLoaded = MutableStateFlow(false)
+  val isLoaded: StateFlow<Boolean> = _isLoaded
+  private val _loadError = MutableStateFlow<String?>(null)
+  val loadError: StateFlow<String?> = _loadError
 
-  suspend fun load() = mutex.withLock {
-    withContext(Dispatchers.IO) {
-      val chats = platform.readLocalData("chats.json")
-        ?.let { runCatching { globalSerializer.decodeFromString<List<ChatEntity>>(it) }.getOrNull() }
-        .orEmpty()
-      val messages = platform.readLocalData("chat_messages.json")
-        ?.let { runCatching { globalSerializer.decodeFromString<List<MessageEntity>>(it) }.getOrNull() }
-        .orEmpty()
-      val now = currentTimeMillis()
-      val generalIndex = chats.indexOfFirst { it.type == ChatType.GENERAL }
-      val general = chats.getOrNull(generalIndex)
-        ?: ChatEntity("general", ChatType.GENERAL, "Общий чат", isPinned = true, createdAt = now)
-      val usedIds = mutableSetOf(general.id)
-      val otherChats = chats.filterIndexed { index, _ -> index != generalIndex }.map { chat ->
-        if (chat.id.isBlank() || chat.id == "0" || chat.id in usedIds) {
-          // A duplicated legacy ID may point several chats at the same old avatar file.
-          // Keep the chat record, but detach the ambiguous avatar instead of inheriting it.
-          var replacementId = generateUUID()
-          while (replacementId in usedIds) replacementId = generateUUID()
-          chat.copy(id = replacementId, avatarUri = null).also { usedIds.add(it.id) }
-        } else {
-          usedIds.add(chat.id)
-          chat
-        }
+  // Exact persisted snapshots detect backup restores and any JSON writes made outside this store.
+  private var persistedChatsJson: String? = null
+  private var persistedMessagesJson: String? = null
+
+  suspend fun load(reason: String = "unspecified", force: Boolean = false) {
+    val loadId = generateUUID()
+    LocalChatDiagnostics.log("LocalChatStore", "LOAD REQUESTED store=$debugInstanceId load=$loadId reason=$reason force=$force")
+    mutex.withLock {
+      LocalChatDiagnostics.log("LocalChatStore", "LOAD STARTED store=$debugInstanceId load=$loadId chatsBefore=${_chats.value.size} messagesBefore=${_messages.value.size}")
+      try {
+        if (_isLoaded.value && !force) ensureFreshFromDiskLocked() else refreshFromDiskLocked()
+        _loadError.value = null
+        _isLoaded.value = true
+        LocalChatDiagnostics.log("LocalChatStore", "LOAD COMPLETED store=$debugInstanceId load=$loadId chats=${_chats.value.size} messages=${_messages.value.size}")
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Throwable) {
+        _loadError.value = error.message ?: "Не удалось прочитать локальные чаты."
+        _isLoaded.value = true
+        LocalChatDiagnostics.log("LocalChatStore", "LOAD FAILED store=$debugInstanceId load=$loadId error=${_loadError.value}")
       }
-      // Older builds could serialize one shared avatar path into multiple chat records.
-      // Keep the first owner (General is ordered first) and detach all other records.
-      val usedAvatarUris = mutableSetOf<String>()
-      val isolatedChats = (listOf(general.copy(isPinned = true)) + otherChats).map { chat ->
-        val uri = chat.avatarUri
-        if (uri != null && !usedAvatarUris.add(uri)) chat.copy(avatarUri = null) else chat
-      }
-      val normalizedChats = sortChats(isolatedChats)
-      _chats.value = normalizedChats
-      _messages.value = messages
-      if (normalizedChats != chats) persistLocked()
     }
+  }
+
+  private suspend fun ensureFreshFromDiskLocked() {
+    val diskChats = withContext(Dispatchers.IO) { platform.readLocalDataStrict("chats.json") }
+    val diskMessages = withContext(Dispatchers.IO) { platform.readLocalDataStrict("chat_messages.json") }
+    if (_isLoaded.value &&
+      diskChats == persistedChatsJson &&
+      diskMessages == persistedMessagesJson &&
+      _loadError.value == null
+    ) return
+
+    // If either JSON changed outside this store (for example after restoring a backup),
+    // apply both files together before calculating or persisting the next mutation.
+    applyDiskDataLocked(diskChats, diskMessages)
+  }
+
+  private suspend fun refreshFromDiskLocked() {
+    val (diskChats, diskMessages) = withContext(Dispatchers.IO) {
+      platform.readLocalDataStrict("chats.json") to platform.readLocalDataStrict("chat_messages.json")
+    }
+    applyDiskDataLocked(diskChats, diskMessages)
+  }
+
+  private suspend fun applyDiskDataLocked(diskChatsJson: String?, diskMessagesJson: String?) {
+    // A missing file is a first-run state; malformed existing JSON is an error and must
+    // never be interpreted as an empty list or overwritten.
+    val diskChats = diskChatsJson?.let {
+      globalSerializer.decodeFromString<List<ChatEntity>>(it)
+    } ?: emptyList()
+    val diskMessages = diskMessagesJson?.let {
+      globalSerializer.decodeFromString<List<MessageEntity>>(it)
+    } ?: emptyList()
+
+    val now = currentTimeMillis()
+    val generalIndex = diskChats.indexOfFirst { it.type == ChatType.GENERAL }
+    val general = diskChats.getOrNull(generalIndex)
+      ?: ChatEntity("general", ChatType.GENERAL, "Общий чат", isPinned = true, createdAt = now)
+    val usedIds = mutableSetOf(general.id)
+    val otherChats = diskChats.filterIndexed { index, _ -> index != generalIndex }.map { chat ->
+      if (chat.id.isBlank() || chat.id == "0" || chat.id in usedIds) {
+        var replacementId = generateUUID()
+        while (replacementId in usedIds) replacementId = generateUUID()
+        chat.copy(id = replacementId, avatarUri = null).also { usedIds.add(it.id) }
+      } else {
+        usedIds.add(chat.id)
+        chat
+      }
+    }
+    val usedAvatarUris = mutableSetOf<String>()
+    val isolatedChats = (listOf(general.copy(isPinned = true)) + otherChats).map { chat ->
+      val uri = chat.avatarUri
+      if (uri != null && !usedAvatarUris.add(uri)) chat.copy(avatarUri = null) else chat
+    }
+    val normalizedChats = sortChats(isolatedChats)
+
+    _chats.value = normalizedChats
+    _messages.value = diskMessages
+    persistedChatsJson = diskChatsJson
+    persistedMessagesJson = diskMessagesJson
+    _loadError.value = null
+    _isLoaded.value = true
+
+    if (normalizedChats != diskChats) persistLocked()
   }
 
   private fun sortChats(items: List<ChatEntity>): List<ChatEntity> = items.sortedWith(
@@ -72,6 +128,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   )
 
   suspend fun setUserPinned(chatId: String, pinned: Boolean) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val updated = _chats.value.map { chat ->
       if (chat.id == chatId && chat.type != ChatType.GENERAL) chat.copy(userPinned = pinned) else chat
     }
@@ -80,6 +137,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun renameChat(chatId: String, title: String) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val safeTitle = title.trim()
     require(safeTitle.isNotEmpty()) { "Название чата не может быть пустым." }
     _chats.value = _chats.value.map { if (it.id == chatId) it.copy(title = safeTitle) else it }
@@ -87,6 +145,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun updateGroupParticipants(chatId: String, participantIds: List<Int>) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val chat = _chats.value.firstOrNull { it.id == chatId } ?: error("Чат не найден.")
     require(chat.type == ChatType.GROUP) { "Участников можно менять только в группе." }
     val unique = participantIds.distinct()
@@ -96,13 +155,12 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun deleteChat(chatId: String, clearOnly: Boolean = false) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val chat = _chats.value.firstOrNull { it.id == chatId } ?: return@withLock
     if (chat.type == ChatType.GENERAL && !clearOnly) error("Общий чат нельзя удалить.")
     val removedMessages = _messages.value.filter { it.chatId == chatId }
-    val remainingMessages = _messages.value.filterNot { it.chatId == chatId }
     val mediaUris = removedMessages.mapNotNull { it.mediaUri }.distinct()
-      .filterNot { uri -> remainingMessages.any { it.mediaUri == uri } }
-    _messages.value = remainingMessages
+    _messages.value = _messages.value.filterNot { it.chatId == chatId }
     if (!clearOnly) _chats.value = _chats.value.filterNot { it.id == chatId }
     else _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = it.createdAt, lastOpenedAt = 0L, lastMessagePreview = "", lastMessageSenderName = "") else it }
     persistLocked()
@@ -113,6 +171,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun createDirect(alterId: Int, title: String, secondAlterId: Int? = null): ChatEntity = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val participantIds = listOfNotNull(alterId, secondAlterId).distinct().sorted()
     require(participantIds.size == 2) { "Для личного чата нужны два разных участника." }
     val existing = _chats.value.firstOrNull {
@@ -122,14 +181,17 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val now = currentTimeMillis()
     val chat = ChatEntity("direct-${participantIds.joinToString("-")}", ChatType.DIRECT, title, participantIds, createdAt = now)
     val updatedChats = _chats.value + chat
+    val chatsJson = globalSerializer.encodeToString(updatedChats)
     withContext(Dispatchers.IO) {
-      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
+      platform.writeLocalData("chats.json", chatsJson)
     }
+    persistedChatsJson = chatsJson
     _chats.value = updatedChats
     chat
   }
 
   suspend fun createGroup(title: String, participantIds: List<Int>): ChatEntity = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val uniqueParticipantIds = participantIds.distinct()
     require(uniqueParticipantIds.isNotEmpty()) { "Для создания группы нужен хотя бы один участник." }
 
@@ -147,15 +209,18 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val updatedChats = _chats.value + chat
 
     // Persist first: a failed disk write must not publish a half-created chat.
+    val chatsJson = globalSerializer.encodeToString(updatedChats)
     withContext(Dispatchers.IO) {
-      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
+      platform.writeLocalData("chats.json", chatsJson)
     }
+    persistedChatsJson = chatsJson
     _chats.value = updatedChats
     chat
   }
 
   suspend fun send(chatId: String, senderId: Int, senderName: String, text: String, replyToId: String? = null, mediaUri: String? = null, mediaType: String? = null) =
     mutex.withLock {
+      ensureFreshFromDiskLocked()
       val now = currentTimeMillis()
       val messageId = if (chatId.startsWith("debug-")) "debug-msg-single-$now-${_messages.value.size}" else "msg-$now-${_messages.value.size}"
       val message = MessageEntity(messageId, chatId, senderId, senderName,
@@ -173,6 +238,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     replyToId: String? = null,
     media: List<LocalChatMedia>
   ): Int = mutex.withLock {
+    ensureFreshFromDiskLocked()
     require(media.isNotEmpty()) { "Список медиа пуст." }
     val targetChat = _chats.value.singleOrNull { it.id == chatId }
       ?: error("Чат $chatId отсутствует в локальном chats.json.")
@@ -213,6 +279,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun debugEnsureStressChat() = mutex.withLock {
+    ensureFreshFromDiskLocked()
     if (_chats.value.none { it.id == "debug-stress" }) {
       val now = currentTimeMillis()
       _chats.value = _chats.value + ChatEntity("debug-stress", ChatType.GROUP, "Тестовый стресс-чат", createdAt = now)
@@ -221,6 +288,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun debugInsertMessages(count: Int, senders: List<Pair<Int, String>>) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     require(count > 0)
     val now = currentTimeMillis()
     val chat = _chats.value.firstOrNull { it.id == "debug-stress" }
@@ -245,6 +313,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun debugCreateChats(chatCount: Int, senders: List<Pair<Int, String>>) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     require(chatCount > 0)
     val now = currentTimeMillis()
     val safeSenders = senders.ifEmpty { listOf(0 to "Тест") }
@@ -263,6 +332,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun debugDeleteData() = mutex.withLock {
+    ensureFreshFromDiskLocked()
     _messages.value = _messages.value.filterNot { it.id.startsWith("debug-") }
     _chats.value = _chats.value.filterNot { it.id.startsWith("debug-") }
     persistLocked()
@@ -274,12 +344,15 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun restoreChatAvatarUris(urls: Map<String, String?>) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     val updated = _chats.value.map { chat ->
       if (urls.containsKey(chat.id)) chat.copy(avatarUri = urls[chat.id]) else chat
     }
+    val chatsJson = globalSerializer.encodeToString(updated)
     withContext(Dispatchers.IO) {
-      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updated))
+      platform.writeLocalData("chats.json", chatsJson)
     }
+    persistedChatsJson = chatsJson
     _chats.value = updated
   }
 
@@ -321,101 +394,16 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     return problems.distinct()
   }
   suspend fun edit(messageId: String, text: String) = mutex.withLock {
-    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
-    val safeText = text.trim()
-    require(safeText.isNotEmpty() || target.mediaUri != null) {
-      "Текст сообщения не может быть пустым."
-    }
+    ensureFreshFromDiskLocked()
     val now = currentTimeMillis()
     _messages.value = _messages.value.map {
-      if (it.id == messageId) it.copy(text = safeText, editedAt = now) else it
+      if (it.id == messageId) it.copy(text = text, editedAt = now) else it
     }
-    updateChatPreviewLocked(target.chatId)
     persistLocked()
-  }
-
-  /**
-   * Deletes one media item or, when deleteGroup is true, the complete album/message.
-   * If the first item of an album is removed individually, its caption and message metadata
-   * are moved to the next item so the serialized album remains valid.
-   *
-   * @return IDs removed from the message list, for clearing UI references.
-   */
-  suspend fun deleteMessage(messageId: String, deleteGroup: Boolean = false): Set<String> = mutex.withLock {
-    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock emptySet()
-    val group = target.groupId?.let { groupId ->
-      _messages.value.filter { it.groupId == groupId && it.chatId == target.chatId }
-    }.orEmpty()
-    val deletedIds = if (deleteGroup && target.groupId != null) {
-      group.map { it.id }.toSet()
-    } else {
-      setOf(target.id)
-    }
-
-    var remaining = _messages.value.filterNot { it.id in deletedIds }
-    val deletingAlbumFirstItem = !deleteGroup &&
-      target.groupId != null && group.firstOrNull()?.id == target.id
-    if (deletingAlbumFirstItem) {
-      val nextItem = group.firstOrNull { it.id !in deletedIds }
-      if (nextItem != null) {
-        remaining = remaining.map { message ->
-          if (message.id == nextItem.id) {
-            message.copy(
-              text = target.text,
-              replyToId = target.replyToId,
-              editedAt = target.editedAt
-            )
-          } else message
-        }
-      }
-    }
-
-    // Do not leave replies pointing at messages that no longer exist.
-    remaining = remaining.map { message ->
-      if (message.replyToId?.let { it in deletedIds } == true) message.copy(replyToId = null) else message
-    }
-
-    val removedUris = _messages.value.filter { it.id in deletedIds }
-      .mapNotNull { it.mediaUri }.distinct()
-    _messages.value = remaining
-    updateChatPreviewLocked(target.chatId)
-    persistLocked()
-
-    withContext(Dispatchers.IO) {
-      removedUris.filterNot { uri -> remaining.any { it.mediaUri == uri } }
-        .forEach { uri -> runCatching { platform.deleteLocalChatMedia(uri) } }
-    }
-    deletedIds
-  }
-
-  private fun updateChatPreviewLocked(chatId: String) {
-    val chat = _chats.value.firstOrNull { it.id == chatId } ?: return
-    val chatMessages = _messages.value.filter { it.chatId == chatId }
-    val latest = chatMessages.withIndex().maxWithOrNull(
-      compareBy<IndexedValue<MessageEntity>> { it.value.createdAt }.thenBy { it.index }
-    )?.value
-    val latestGroup = latest?.groupId?.let { groupId ->
-      chatMessages.filter { it.groupId == groupId }
-    } ?: listOfNotNull(latest)
-    val caption = latestGroup.firstOrNull()?.text.orEmpty()
-    val mediaCount = latestGroup.count { it.mediaUri != null }
-    val preview = caption.ifBlank {
-      when (mediaCount) {
-        0 -> ""
-        1 -> "📷 Изображение"
-        else -> "📷 $mediaCount изображений"
-      }
-    }
-    _chats.value = _chats.value.map {
-      if (it.id == chatId) it.copy(
-        lastMessageAt = latest?.createdAt ?: chat.createdAt,
-        lastMessagePreview = preview,
-        lastMessageSenderName = latest?.senderName.orEmpty()
-      ) else it
-    }
   }
 
   suspend fun markOpened(chatId: String) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     _chats.value = _chats.value.map {
       if (it.id == chatId) it.copy(lastOpenedAt = currentTimeMillis()) else it
     }
@@ -423,18 +411,25 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun setAvatar(chatId: String, uri: String?) = mutex.withLock {
+    ensureFreshFromDiskLocked()
     platform.invalidateLocalChatAvatarCache(chatId)
     val versionedUri = uri?.substringBefore('?')?.plus("?v=" + currentTimeMillis())
     val updatedChats = _chats.value.map { chat -> if (chat.id == chatId) chat.copy(avatarUri = versionedUri) else chat }
+    val chatsJson = globalSerializer.encodeToString(updatedChats)
     withContext(Dispatchers.IO) {
-      platform.writeLocalData("chats.json", globalSerializer.encodeToString(updatedChats))
+      platform.writeLocalData("chats.json", chatsJson)
     }
+    persistedChatsJson = chatsJson
     _chats.value = updatedChats
   }
 
   private suspend fun persistLocked() = withContext(Dispatchers.IO) {
-    platform.writeLocalData("chats.json", globalSerializer.encodeToString(_chats.value))
-    platform.writeLocalData("chat_messages.json", globalSerializer.encodeToString(_messages.value))
+    val chatsJson = globalSerializer.encodeToString(_chats.value)
+    val messagesJson = globalSerializer.encodeToString(_messages.value)
+    platform.writeLocalData("chats.json", chatsJson)
+    platform.writeLocalData("chat_messages.json", messagesJson)
+    persistedChatsJson = chatsJson
+    persistedMessagesJson = messagesJson
   }
 
   private fun currentTimeMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

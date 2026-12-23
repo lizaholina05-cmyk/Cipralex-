@@ -16,10 +16,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +38,6 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.APIState
 import app.octocon.app.api.model.MyTag
-import app.octocon.app.api.model.SecurityLevel
 import app.octocon.app.ui.compose.LocalUpdateLazyListState
 import app.octocon.app.ui.compose.components.LocalFieldFocusRequester
 import app.octocon.app.ui.compose.components.shared.AttachTagDialog
@@ -66,7 +61,6 @@ import octoconapp.shared.generated.resources.no_other_tags
 import octoconapp.shared.generated.resources.no_parent_tag
 import octoconapp.shared.generated.resources.parent_tag
 import octoconapp.shared.generated.resources.remove_parent_tag
-import octoconapp.shared.generated.resources.security_level
 import octoconapp.shared.generated.resources.set_parent_tag
 import octoconapp.shared.generated.resources.tag_name
 
@@ -87,7 +81,6 @@ fun TagViewSettingsTab(
   val name by model.name.collectAsState()
   val description by model.description.collectAsState()
   val color by model.color.collectAsState()
-  val securityLevel by model.securityLevel.collectAsState()
   val parentTagID by model.parentTagID.collectAsState()
 
   val parentTag by derive {
@@ -114,8 +107,6 @@ fun TagViewSettingsTab(
   }
 
   val focusRequester = remember { FocusRequester() }
-
-  val allSecurityLevels = remember { SecurityLevel.entries }
 
   // val nameState = rememberTextFieldState(name)
   // val descriptionState = rememberTextFieldState(description.orEmpty())
@@ -189,56 +180,6 @@ fun TagViewSettingsTab(
             .padding(bottom = 6.dp, start = GLOBAL_PADDING, end = GLOBAL_PADDING).onTapUnconsumed { colorDialogOpen = true }
         )
       }
-      item {
-        var expanded by state(false)
-
-        ExposedDropdownMenuBox(
-          expanded = expanded,
-          onExpandedChange = { expanded = !expanded },
-        ) {
-          OutlinedTextField(
-
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-              .fillMaxWidth()
-              .padding(bottom = 6.dp, start = GLOBAL_PADDING, end = GLOBAL_PADDING),
-            readOnly = true,
-            value = securityLevel.displayName,
-            onValueChange = {},
-            label = { Text(Res.string.security_level.compose) },
-            trailingIcon = {
-              Icon(
-                securityLevel.icon,
-                contentDescription = null,
-              )
-            },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-          )
-          ExposedDropdownMenu(
-            modifier = Modifier.padding(horizontal = GLOBAL_PADDING),
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-          ) {
-            allSecurityLevels.forEach { level ->
-              DropdownMenuItem(
-                text = { Text(level.displayName) },
-                trailingIcon = {
-                  Icon(
-                    level.icon,
-                    contentDescription = null, // level.description("alter"),
-                    modifier = Modifier.offset(x = 4.dp)
-                  )
-                },
-                onClick = {
-                  model.updateSecurityLevel(level)
-                  expanded = false
-                },
-                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-              )
-            }
-          }
-        }
-      }
-
       item {
         Row(
           modifier = Modifier.fillMaxWidth()

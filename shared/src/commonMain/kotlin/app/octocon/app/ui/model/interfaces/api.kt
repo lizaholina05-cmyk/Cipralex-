@@ -132,7 +132,7 @@ interface ApiInterface {
   fun deleteAlter(alterID: Int)
   fun loadAlter(alterID: Int)
   fun setAlterPinned(alterID: Int, pinned: Boolean)
-  fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any
+  fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {}): Any
   suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean
   suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>)
   suspend fun debugGenerateAlters(count: Int): Int
@@ -1399,18 +1399,30 @@ internal class ApiInterfaceImpl(
   }
 
 
-  override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any {
+  override fun setAlterAvatar(
+    alterID: Int,
+    bytes: ByteArray,
+    fileName: String,
+    onComplete: (Boolean) -> Unit
+  ): Any {
     val requestId = (alterAvatarRequestIds.value[alterID] ?: 0L) + 1L
     alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to requestId)
     return coroutineScope.launch(Dispatchers.IO) {
-      avatarWriteMutex.withLock {
-        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
-        val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock
-        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
-        val cacheVersion = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        val versionedPath = localPath.substringBefore('?') + "?v=$cacheVersion-$requestId"
-        val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
-        updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+      val saved = runCatching {
+        avatarWriteMutex.withLock {
+          if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock false
+          val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock false
+          if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock false
+          val cacheVersion = kotlin.time.Clock.System.now().toEpochMilliseconds()
+          val versionedPath = localPath.substringBefore('?') + "?v=$cacheVersion-$requestId"
+          val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID }
+            ?: return@withLock false
+          updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+          true
+        }
+      }.getOrDefault(false)
+      withContext(Dispatchers.Main) {
+        if (alterAvatarRequestIds.value[alterID] == requestId) onComplete(saved)
       }
     }
   }
@@ -1420,8 +1432,8 @@ internal class ApiInterfaceImpl(
     coroutineScope.launch(Dispatchers.IO) {
       avatarWriteMutex.withLock {
         val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
-        alter.avatarUrl?.substringBefore('?')?.let(platformUtilities::deleteLocalAvatar)
         updateLocalAlter(alter.copy(avatarUrl = null))
+        alter.avatarUrl?.substringBefore('?')?.let(platformUtilities::deleteLocalAvatar)
       }
     }
   }
@@ -2005,13 +2017,14 @@ internal class ApiInterfaceImpl(
     coroutineScope.launch(Dispatchers.IO) {
       val savedPath = avatarWriteMutex.withLock {
         if (requestId != systemAvatarRequestId) return@withLock null
-        val uniqueName = "avatar-$requestId-${kotlin.time.Clock.System.now().toEpochMilliseconds()}.${fileName.substringAfterLast('.', "webp")}"
+        val timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val uniqueName = "avatar-$requestId-$timestamp.${fileName.substringAfterLast('.', "webp")}"
         val path = platformUtilities.storeLocalSystemAvatar(bytes, uniqueName) ?: return@withLock null
         if (requestId != systemAvatarRequestId) {
           platformUtilities.deleteLocalAvatar(path)
           return@withLock null
         }
-        path.substringBefore('?') + "?v=$requestId"
+        path.substringBefore('?') + "?v=$timestamp-$requestId"
       }
       withContext(Dispatchers.Main) {
         if (requestId == systemAvatarRequestId && savedPath != null) {

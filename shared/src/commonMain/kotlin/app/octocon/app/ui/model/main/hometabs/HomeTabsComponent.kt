@@ -27,7 +27,7 @@ interface HomeTabsComponent {
   sealed interface Child {
     class AltersChild(val component: AltersComponent) : Child
     class FrontHistoryChild(val component: FrontHistoryComponent) : Child
-    class ChatsChild(val api: ApiInterface, val platformUtilities: PlatformUtilities) : Child
+    class ChatsChild(val api: ApiInterface, val platformUtilities: PlatformUtilities, val store: LocalChatStore) : Child
     class JournalChild(val component: JournalComponent) : Child
   }
 }
@@ -91,7 +91,7 @@ class HomeTabsComponentImpl(
         )
 
       Config.Chats ->
-        HomeTabsComponent.Child.ChatsChild(api, platformUtilities)
+        HomeTabsComponent.Child.ChatsChild(api, platformUtilities, localChatStore)
 
       Config.Journal ->
         HomeTabsComponent.Child.JournalChild(

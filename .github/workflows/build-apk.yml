@@ -91,3 +91,5 @@ jobs:
             androidApp/build/reports/tests/testDebugUnitTest/
           if-no-files-found: warn
           retention-days: 14
+
+# Trigger build after repository signing secrets were filled.

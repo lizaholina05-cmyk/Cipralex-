@@ -181,6 +181,7 @@ import octoconapp.shared.generated.resources.tooltip_main_front_title
 import octoconapp.shared.generated.resources.tooltip_tags_desc
 import octoconapp.shared.generated.resources.unnamed_alter
 import octoconapp.shared.generated.resources.unpin_alter
+import octoconapp.shared.generated.resources.view_alter
 import octoconapp.shared.generated.resources.unset_main_front
 import org.jetbrains.compose.resources.stringResource
 import kotlin.coroutines.CoroutineContext
@@ -496,19 +497,11 @@ private fun SwipeAlterCardWrapper(
       DismissType.NONE -> {}
 
       DismissType.NORMAL -> {
-        if (!isFronting) {
-          // First swipe adds a co-fronter; it does not replace the primary alter.
-          launchStartFront(alter.id)
-        } else if (!isPrimary) {
-          // Swiping an existing co-fronter promotes it without ending its interval.
-          launchSetPrimaryFront(alter.id)
-        }
+        if (!isFronting) launchStartFront(alter.id)
+        else launchSetPrimaryFront(if (isPrimary) null else alter.id)
       }
-
       DismissType.EXTENDED -> {
-        if (isFronting && !isPrimary) {
-          launchSetPrimaryFront(alter.id)
-        }
+        if (isFronting) launchSetPrimaryFront(if (isPrimary) null else alter.id)
       }
     }
   }
@@ -629,9 +622,8 @@ private fun BidirectionalSwipeAlterCardWrapper(
       if (dragOffset.value < 0) {
         // Left swipe only adds a missing alter. Removing remains in the context menu.
         if (!isFronting) launchStartFront(alter.id)
-      } else if (isFronting && !isPrimary) {
-        // Right swipe promotes a co-fronter; other active fronters stay active.
-        launchSetPrimaryFront(alter.id)
+      } else if (isFronting) {
+        launchSetPrimaryFront(if (isPrimary) null else alter.id)
       }
     }
   }
@@ -993,50 +985,31 @@ fun CarouselItemScope.AlterCarouselItem(
         0f, 0f, 0f, 1f, 0f
       )*/
 
+      val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
+      val localAvatar by produceState<Pair<Boolean, ImageBitmap?>>(false to null, localAvatarUrl) {
+        value = true to if (localAvatarUrl != null) loadLocalAvatarImage(localAvatarUrl) else null
+      }
       Box(Modifier.fillMaxSize()) {
-        KamelImage(
-          {
-            asyncPainterResource(alter.avatarUrl) {
+        if (localAvatarUrl != null) {
+          if (localAvatar.first && localAvatar.second != null) {
+            Image(bitmap = localAvatar.second!!, contentDescription = stringResource(Res.string.name_avatar, alter.name ?: Res.string.unnamed_alter.compose), modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+          } else AlterCarouselPlaceholderImage(alter, placeholderPainter, focusPercentage, settings.fontChoice)
+        } else {
+          KamelImage(
+            { asyncPainterResource(alter.avatarUrl) {
               coroutineContext = imageContext
-              requestBuilder {
-                cacheControl("max-age=31536000, immutable")
-              }
-            }
-          },
-          // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-          onFailure = {
-            AlterCarouselPlaceholderImage(
-              alter,
-              placeholderPainter,
-              focusPercentage,
-              settings.fontChoice
-            )
-          },
-          contentDescription = stringResource(
-            Res.string.name_avatar,
-            alter.name ?: Res.string.unnamed_alter.compose
-          ),
-          modifier = Modifier.fillMaxSize(),
-          animationSpec = effectsSpec(),
-          contentScale = ContentScale.Crop
-        )
-
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f * eased))
-        )
-
-        Text(
-          alter.name ?: Res.string.unnamed_alter.compose,
-          color = Color.White,
-          style = MaterialTheme.typography.labelLarge.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            fontFamily = settings.fontChoice.headingFont
-          ),
-          modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).alpha(eased)
-        )
+              requestBuilder { cacheControl("max-age=31536000, immutable") }
+            } },
+            onLoading = { AlterCarouselPlaceholderImage(alter, placeholderPainter, focusPercentage, settings.fontChoice) },
+            onFailure = { AlterCarouselPlaceholderImage(alter, placeholderPainter, focusPercentage, settings.fontChoice) },
+            contentDescription = stringResource(Res.string.name_avatar, alter.name ?: Res.string.unnamed_alter.compose),
+            modifier = Modifier.fillMaxSize(), animationSpec = effectsSpec(), contentScale = ContentScale.Crop
+          )
+        }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f * eased)))
+        Text(alter.name ?: Res.string.unnamed_alter.compose, color = Color.White,
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, fontFamily = settings.fontChoice.headingFont),
+          modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).alpha(eased))
       }
     }
   }
@@ -1381,7 +1354,7 @@ fun AlterContextSheet(
     }
     BottomSheetListItem(
       imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-      title = "View alter"
+      title = Res.string.view_alter.compose
     ) {
       launchEditAlter(selectedAlter)
       onDismissRequest()

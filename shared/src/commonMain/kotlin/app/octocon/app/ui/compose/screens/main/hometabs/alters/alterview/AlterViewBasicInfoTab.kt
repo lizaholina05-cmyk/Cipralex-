@@ -47,9 +47,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -198,9 +200,17 @@ fun AlterViewBasicInfoTab(
   val coroutineScope = rememberCoroutineScope()
   val imageCropper = component.imageCropper
 
+  DisposableEffect(model.id, imageCropper) {
+    onDispose { imageCropper?.clearSelectedImage() }
+  }
+
   val cropState = imageCropper?.imageCropper?.cropState
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
-  var avatarState by state(AvatarState.Loaded)
+  var avatarState by remember(model.id) { mutableStateOf(AvatarState.Loaded) }
+  var avatarPreview by remember(model.id) { mutableStateOf<ImageBitmap?>(null) }
+  var avatarUrlBeforeUpload by remember(model.id) { mutableStateOf<String?>(null) }
+  var avatarUploadSucceeded by remember(model.id) { mutableStateOf(false) }
+  var avatarSelectionId by remember(model.id) { mutableStateOf(0L) }
 
   val discordLinked by derive {
     system.ensureData.discordID != null
@@ -211,26 +221,64 @@ fun AlterViewBasicInfoTab(
 
   val apiAlter by model.apiAlter.collectAsState()
   val avatarUrl = apiAlter?.takeIf { it.isSuccess }?.ensureData?.avatarUrl
-  val localAvatar by produceState<ImageBitmap?>(null, avatarUrl) {
-    value = if (avatarUrl?.startsWith("file://") == true) {
-      loadLocalAvatarImage(avatarUrl)
-    } else {
-      null
+  val localAvatar by produceState<Pair<String?, ImageBitmap?>>(null to null, avatarUrl) {
+    val url = avatarUrl
+    val bitmap = url?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
+    value = url to bitmap
+  }
+
+  LaunchedEffect(model.id, selectedImage?.value, avatarSelectionId) {
+    val image = selectedImage?.value ?: return@LaunchedEffect
+    val selectionId = avatarSelectionId
+    avatarPreview = image
+    avatarUploadSucceeded = false
+    avatarState = AvatarState.Loading
+    val bytes = runCatching { imageCropper!!.getCompressedImage() }.getOrElse {
+      if (selectionId == avatarSelectionId) {
+        avatarPreview = null
+        avatarUrlBeforeUpload = null
+        avatarState = AvatarState.Loaded
+        imageCropper?.clearSelectedImage()
+      }
+      return@LaunchedEffect
+    }
+    api.setAlterAvatar(model.id, bytes, "avatar.webp") { saved ->
+      if (selectionId == avatarSelectionId) {
+        if (saved) {
+          avatarUploadSucceeded = true
+        } else {
+          avatarPreview = null
+          avatarUrlBeforeUpload = null
+          avatarUploadSucceeded = false
+          avatarState = AvatarState.Loaded
+          imageCropper?.clearSelectedImage()
+        }
+      }
     }
   }
 
-  LaunchedEffect(apiAlter) {
-    if (apiAlter != null && apiAlter!!.isSuccess && avatarState == AvatarState.Loading && !apiAlter!!.ensureData.avatarUrl.isNullOrBlank()) {
+  LaunchedEffect(model.id, avatarUrl, localAvatar.first, avatarUploadSucceeded) {
+    if (
+      avatarUploadSucceeded &&
+      !avatarUrl.isNullOrBlank() &&
+      avatarUrl != avatarUrlBeforeUpload &&
+      localAvatar.first == avatarUrl
+    ) {
+      avatarPreview = null
+      avatarUrlBeforeUpload = null
+      avatarUploadSucceeded = false
       avatarState = AvatarState.Loaded
+      imageCropper?.clearSelectedImage()
     }
   }
 
-  LaunchedEffect(selectedImage?.value) {
-    if (selectedImage?.value != null) {
-      avatarState = AvatarState.Preparing
-      val bytes = imageCropper.getCompressedImage()
-      avatarState = AvatarState.Loading
-      api.setAlterAvatar(model.id, bytes, "avatar.webp")
+  LaunchedEffect(model.id, avatarUrl, avatarUrlBeforeUpload) {
+    if (avatarUrl.isNullOrBlank() && avatarUrlBeforeUpload != null) {
+      avatarPreview = null
+      avatarUrlBeforeUpload = null
+      avatarUploadSucceeded = false
+      avatarState = AvatarState.Loaded
+      imageCropper?.clearSelectedImage()
     }
   }
 
@@ -239,28 +287,54 @@ fun AlterViewBasicInfoTab(
     mode = FileKitMode.Single,
     onResult = { file ->
       file?.let {
+        avatarSelectionId += 1L
+        val selectionId = avatarSelectionId
+        avatarUrlBeforeUpload = avatarUrl
+        avatarUploadSucceeded = false
+        avatarPreview = null
+        avatarState = AvatarState.Loaded
+        imageCropper?.clearSelectedImage()
         if(DevicePlatform.usesNativeImageCropper) {
           coroutineScope.launch {
             cropImageNatively(
               file = file,
               platformUtilities = platformUtilities,
               onCompressionStart = {
-                avatarState = AvatarState.Preparing
+                if (selectionId == avatarSelectionId) avatarState = AvatarState.Preparing
               },
               onImageReady = { bytes ->
-                avatarState = AvatarState.Loading
-                api.setAlterAvatar(model.id, bytes, "avatar.webp")
+                if (selectionId == avatarSelectionId) {
+                  avatarState = AvatarState.Loading
+                  api.setAlterAvatar(model.id, bytes, "avatar.webp") { saved ->
+                  if (selectionId == avatarSelectionId) {
+                    if (saved) {
+                      avatarUploadSucceeded = true
+                    } else {
+                      avatarPreview = null
+                      avatarUrlBeforeUpload = null
+                      avatarUploadSucceeded = false
+                      avatarState = AvatarState.Loaded
+                    }
+                  }
+                  }
+                }
               },
               onCanceled = {
-                avatarState = AvatarState.Loaded
+                if (selectionId == avatarSelectionId) {
+                  avatarPreview = null
+                  avatarUrlBeforeUpload = null
+                  avatarUploadSucceeded = false
+                  avatarState = AvatarState.Loaded
+                }
               },
               coroutineScope = coroutineScope
             )
           }
         } else {
           coroutineScope.launch {
-            platformFileToImageSrc(file, platformUtilities)?.let {
-              imageCropper!!.setSelectedImage(it)
+            val imageSrc = platformFileToImageSrc(file, platformUtilities)
+            if (selectionId == avatarSelectionId && imageSrc != null) {
+              imageCropper!!.setSelectedImage(imageSrc)
             }
           }
         }
@@ -326,6 +400,15 @@ fun AlterViewBasicInfoTab(
               contentAlignment = Alignment.Center
             ) {
               when {
+                avatarPreview != null -> {
+                  Image(
+                    bitmap = avatarPreview!!,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                  )
+                }
+
                 avatarState != AvatarState.Loaded -> {
                   Box(
                     modifier = Modifier.fillMaxSize().background(
@@ -343,7 +426,7 @@ fun AlterViewBasicInfoTab(
                   }
                 }
 
-                apiAlter!!.ensureData.avatarUrl.isNullOrBlank() -> {
+                avatarUrl.isNullOrBlank() -> {
                   Box(
                     modifier = Modifier.fillMaxSize().background(
                       MaterialTheme.colorScheme.surfaceContainerHigh
@@ -374,14 +457,16 @@ fun AlterViewBasicInfoTab(
                     name ?: unnamed_alter
                   )
                   if (avatarUrl?.startsWith("file://") == true) {
-                    if (localAvatar != null) {
-                      Image(
-                        bitmap = localAvatar!!,
-                        contentDescription = description,
-                        modifier = Modifier.fillMaxSize()
-                      )
-                    } else {
-                      Text(Res.string.error_loading_avatar.compose)
+                    when {
+                      localAvatar.first != avatarUrl -> {
+                        if (localAvatar.second != null) {
+                          Image(bitmap = localAvatar.second!!, contentDescription = description, modifier = Modifier.fillMaxSize())
+                        } else {
+                          Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                        }
+                      }
+                      localAvatar.second != null -> Image(bitmap = localAvatar.second!!, contentDescription = description, modifier = Modifier.fillMaxSize())
+                      else -> Text(Res.string.error_loading_avatar.compose)
                     }
                   } else {
                     KamelImage(

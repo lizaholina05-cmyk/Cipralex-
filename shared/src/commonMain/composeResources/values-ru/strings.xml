@@ -4,6 +4,7 @@
     <string name="profile">Профиль</string>
     <string name="settings">Настройки</string>
     <string name="alters">Альтеры</string>
+    <string name="all_alters">Все альтеры</string>
     <string name="add_alter">Добавить альтера</string>
     <string name="create_alter">Добавить альтера</string>
     <string name="edit_alter">Изменить альтера</string>
@@ -31,7 +32,7 @@
     <string name="front_comment">Комментарий к фронту</string>
     <string name="edit_front_comment">Изменить комментарий</string>
     <string name="add_to_front">Добавить во фронт</string>
-    <string name="set_as_front">Установить фронт</string>
+    <string name="set_as_front">Заменить весь фронт</string>
     <string name="remove_from_front">Убрать из фронта</string>
     <string name="no_alters_title">Вы ещё не добавили альтеров</string>
     <string name="no_alters_body">Добавьте первого альтера:</string>
@@ -198,4 +199,14 @@
     <string name="debug_test_second_prefix">Повторный импорт: альтеров </string>
     <string name="debug_test_second_groups">, групп </string>
     <string name="debug_test_second_fronts">, записей фронта </string>
+    <string name="pin_alter">Закрепить альтера</string>
+    <string name="unpin_alter">Открепить альтера</string>
+    <string name="view_alter">Открыть альтера</string>
+    <string name="parent_tag">Родительский тег</string>
+    <string name="no_parent_tag">Нет родительского тега</string>
+    <string name="set_parent_tag">Назначить родительский тег</string>
+    <string name="remove_parent_tag">Убрать родительский тег</string>
+    <string name="empty_tag_card_title">Этот тег пуст!</string>
+    <string name="empty_tag_card_body">Добавьте альтера или создайте подтег, чтобы начать:</string>
+    <string name="empty_tag_card_button">Добавить альтера</string>
 </resources>

@@ -52,7 +52,7 @@ import kotlin.time.measureTime
 @OptIn(ExperimentalDecomposeApi::class)
 @Composable
 fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent) {
-  val store = remember { LocalChatStore(component.platformUtilities) }
+  val store = component.localChatStore
   val messages by store.messages.collectAsState()
   val chats by store.chats.collectAsState()
   val alters by component.api.alters.collectAsState()

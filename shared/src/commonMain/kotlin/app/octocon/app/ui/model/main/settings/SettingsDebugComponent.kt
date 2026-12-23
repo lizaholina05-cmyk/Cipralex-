@@ -2,8 +2,10 @@ package app.octocon.app.ui.model.main.settings
 
 import app.octocon.app.ui.model.CommonInterface
 import app.octocon.app.ui.model.MainComponentContext
+import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 
 interface SettingsDebugComponent : CommonInterface {
+  val localChatStore: LocalChatStore
   fun navigateBack()
   fun navigateToStressTests()
   fun navigateToAvatarTest()

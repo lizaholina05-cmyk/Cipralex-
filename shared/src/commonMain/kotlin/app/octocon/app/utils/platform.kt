@@ -123,6 +123,8 @@ enum class ExitApplicationType {
 interface CommonPlatformUtilities {
   fun openJsonDocument(onDocumentContent: (String) -> Unit) = Unit
   fun readLocalData(fileName: String): String? = null
+  /** Strict read for critical stores: distinguishes a missing file from an unreadable one. */
+  fun readLocalDataStrict(fileName: String): String? = readLocalData(fileName)
   fun writeLocalData(fileName: String, contents: String) = Unit
   fun localBackupInfo(): String? = null
   fun createLocalBackup(): Boolean = false

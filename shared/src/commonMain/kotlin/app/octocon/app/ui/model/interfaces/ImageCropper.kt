@@ -65,12 +65,10 @@ class ImageCropper(
   }
 
   suspend fun getCompressedImage(): ByteArray {
-    val requestId = selectionRequestId
     val image = selectedImage.value ?: error("No image selected")
+    // Keep the cropped preview alive until the avatar upload and decoded replacement complete.
     return withContext(coroutineScope.coroutineContext + Dispatchers.Default) {
-      val compressed = image.compress()
-      if (requestId == selectionRequestId) _selectedImage.tryEmit(null)
-      compressed
+      image.compress()
     }
   }
 }

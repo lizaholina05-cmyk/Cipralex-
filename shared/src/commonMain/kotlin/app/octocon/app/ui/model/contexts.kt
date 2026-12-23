@@ -3,6 +3,7 @@ package app.octocon.app.ui.model
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.interfaces.SettingsInterface
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.ComponentContextFactory
 import com.arkivanov.decompose.GenericComponentContext
@@ -40,10 +41,13 @@ class CommonComponentContextImpl(
     }
 }
 
-interface MainComponentContext : CommonInterface, GenericComponentContext<MainComponentContext>
+interface MainComponentContext : CommonInterface, GenericComponentContext<MainComponentContext> {
+  val localChatStore: LocalChatStore
+}
 
 class MainComponentContextImpl(
-  componentContext: CommonComponentContext
+  componentContext: CommonComponentContext,
+  override val localChatStore: LocalChatStore
 ) : MainComponentContext,
   LifecycleOwner by componentContext,
   StateKeeperOwner by componentContext,
@@ -57,6 +61,6 @@ class MainComponentContextImpl(
   override val componentContextFactory: ComponentContextFactory<MainComponentContext> =
     ComponentContextFactory { lifecycle, stateKeeper, instanceKeeper, backHandler ->
       val ctx = componentContext.componentContextFactory(lifecycle, stateKeeper, instanceKeeper, backHandler)
-      MainComponentContextImpl(ctx)
+      MainComponentContextImpl(ctx, localChatStore)
     }
 }

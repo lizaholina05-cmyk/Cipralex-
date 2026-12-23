@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -156,12 +157,10 @@ private fun ProfileRoot(
 
   val systemData = system.ensureData
 
-  val localAvatar by produceState<ImageBitmap?>(null, systemData.avatarUrl) {
-    value = if (systemData.avatarUrl?.startsWith("file://") == true) {
-      loadLocalAvatarImage(systemData.avatarUrl)
-    } else {
-      null
-    }
+  val localAvatar by produceState<Pair<String?, ImageBitmap?>>(null to null, systemData.avatarUrl) {
+    val url = systemData.avatarUrl
+    val bitmap = url?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
+    value = url to bitmap
   }
 
   val markdownColors = markdownColor()
@@ -169,11 +168,17 @@ private fun ProfileRoot(
   val coroutineScope = rememberCoroutineScope()
   val imageCropper = component.imageCropper
 
+  DisposableEffect(imageCropper) {
+    onDispose { imageCropper?.clearSelectedImage() }
+  }
+
   val cropState = imageCropper?.imageCropper?.cropState
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by state(AvatarState.Loaded)
   var avatarPreview by state(selectedImage?.value)
   var avatarSelectionId by state(0L)
+  var avatarUrlBeforeUpload by state<String?>(null)
+  var avatarUploadSucceeded by state(false)
 
   var avatarSheetOpen by state(false)
 
@@ -198,26 +203,58 @@ private fun ProfileRoot(
 
   LaunchedEffect(selectedImage?.value, avatarSelectionId) {
     val image = selectedImage?.value ?: return@LaunchedEffect
+    val selectionId = avatarSelectionId
     avatarPreview = image
-    avatarState = AvatarState.Preparing
-    val bytes = runCatching { imageCropper.getCompressedImage() }.getOrElse {
-      avatarPreview = null
-      avatarState = AvatarState.Loaded
+    avatarState = AvatarState.Loading
+    val bytes = runCatching { imageCropper?.getCompressedImage() ?: error("Image cropper is unavailable") }.getOrElse {
+      if (selectionId == avatarSelectionId) {
+        avatarPreview = null
+        avatarUrlBeforeUpload = null
+        avatarUploadSucceeded = false
+        avatarState = AvatarState.Loaded
+        imageCropper?.clearSelectedImage()
+      }
       return@LaunchedEffect
     }
-    avatarState = AvatarState.Loading
     component.setSystemAvatar(bytes, "avatar.webp") { saved ->
-      if (!saved) {
-        avatarPreview = null
-        avatarState = AvatarState.Loaded
+      if (selectionId == avatarSelectionId) {
+        if (saved) {
+          avatarUploadSucceeded = true
+        } else {
+          avatarPreview = null
+          avatarUrlBeforeUpload = null
+          avatarUploadSucceeded = false
+          avatarState = AvatarState.Loaded
+          imageCropper?.clearSelectedImage()
+        }
       }
     }
   }
 
-  LaunchedEffect(systemData.avatarUrl) {
-    if (avatarState == AvatarState.Loading && !systemData.avatarUrl.isNullOrBlank()) {
+  LaunchedEffect(systemData.avatarUrl, localAvatar.first, avatarUploadSucceeded) {
+    val currentUrl = systemData.avatarUrl
+    if (
+      avatarState == AvatarState.Loading &&
+      avatarUploadSucceeded &&
+      !currentUrl.isNullOrBlank() &&
+      currentUrl != avatarUrlBeforeUpload &&
+      localAvatar.first == currentUrl
+    ) {
       avatarPreview = null
+      avatarUrlBeforeUpload = null
+      avatarUploadSucceeded = false
       avatarState = AvatarState.Loaded
+      imageCropper?.clearSelectedImage()
+    }
+  }
+
+  LaunchedEffect(systemData.avatarUrl, avatarUrlBeforeUpload) {
+    if (systemData.avatarUrl.isNullOrBlank() && avatarUrlBeforeUpload != null) {
+      avatarPreview = null
+      avatarUrlBeforeUpload = null
+      avatarUploadSucceeded = false
+      avatarState = AvatarState.Loaded
+      imageCropper?.clearSelectedImage()
     }
   }
 
@@ -235,7 +272,9 @@ private fun ProfileRoot(
         component.cancelPendingSystemAvatarUpdate()
         imageCropper?.clearSelectedImage()
         avatarPreview = null
-        avatarState = AvatarState.Preparing
+        avatarUrlBeforeUpload = systemData.avatarUrl
+        avatarUploadSucceeded = false
+        avatarState = AvatarState.Loaded
         if(DevicePlatform.usesNativeImageCropper) {
           coroutineScope.launch {
             cropImageNatively(
@@ -248,12 +287,26 @@ private fun ProfileRoot(
                 if (selectionId == avatarSelectionId) {
                   avatarState = AvatarState.Loading
                   component.setSystemAvatar(bytes, "avatar.webp") { saved ->
-                    if (!saved && selectionId == avatarSelectionId) avatarState = AvatarState.Loaded
+                    if (selectionId == avatarSelectionId) {
+                      if (saved) {
+                        avatarUploadSucceeded = true
+                      } else {
+                        avatarPreview = null
+                        avatarUrlBeforeUpload = null
+                        avatarUploadSucceeded = false
+                        avatarState = AvatarState.Loaded
+                      }
+                    }
                   }
                 }
               },
               onCanceled = {
-                if (selectionId == avatarSelectionId) avatarState = AvatarState.Loaded
+                if (selectionId == avatarSelectionId) {
+                  avatarPreview = null
+                  avatarUrlBeforeUpload = null
+                  avatarUploadSucceeded = false
+                  avatarState = AvatarState.Loaded
+                }
               },
               coroutineScope = coroutineScope
             )
@@ -305,11 +358,12 @@ private fun ProfileRoot(
               contentAlignment = Alignment.Center
             ) {
               when {
-                avatarState != AvatarState.Loaded && avatarPreview != null -> {
+                avatarPreview != null -> {
                   Image(
                     bitmap = avatarPreview!!,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
                   )
                 }
 
@@ -361,14 +415,16 @@ private fun ProfileRoot(
                     systemData.username ?: systemData.id
                   )
                   if (systemData.avatarUrl?.startsWith("file://") == true) {
-                    if (localAvatar != null) {
-                      Image(
-                        bitmap = localAvatar!!,
-                        contentDescription = avatarDescription,
-                        modifier = Modifier.fillMaxSize()
-                      )
-                    } else {
-                      Text(Res.string.error_loading_avatar.compose)
+                    when {
+                      localAvatar.first != systemData.avatarUrl -> {
+                        if (localAvatar.second != null) {
+                          Image(bitmap = localAvatar.second!!, contentDescription = avatarDescription, modifier = Modifier.fillMaxSize())
+                        } else {
+                          Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                        }
+                      }
+                      localAvatar.second != null -> Image(bitmap = localAvatar.second!!, contentDescription = avatarDescription, modifier = Modifier.fillMaxSize())
+                      else -> Text(Res.string.error_loading_avatar.compose)
                     }
                   } else {
                     KamelImage(

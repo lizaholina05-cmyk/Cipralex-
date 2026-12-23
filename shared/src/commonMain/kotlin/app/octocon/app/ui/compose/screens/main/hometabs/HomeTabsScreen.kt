@@ -1,10 +1,11 @@
 package app.octocon.app.ui.compose.screens.main.hometabs
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -192,7 +193,12 @@ fun HomeTabsScreen(
             is HomeTabsComponent.Child.AltersChild -> AltersScreen(child.component)
             is HomeTabsComponent.Child.FrontHistoryChild -> FrontHistoryScreen(child.component)
             is HomeTabsComponent.Child.JournalChild -> JournalScreen(child.component)
-            is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(child.api, child.platformUtilities) { isOpen ->
+            is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(
+              child.api,
+              child.platformUtilities,
+              store = child.store,
+              reduceMotion = settings.reduceMotion
+            ) { isOpen ->
               localChatIsOpen = isOpen
               onLocalChatOpenChanged(isOpen)
               if (isOpen) bottomBarIsCollapsed = true else bottomBarIsCollapsed = false
@@ -201,28 +207,23 @@ fun HomeTabsScreen(
         }
       }
     }
-    if(!isSinglet && navigationType == NavigationType.BOTTOM_BAR && !localChatIsOpen) {
-      // Use navigation bar when on a narrower screen
-      AnimatedContent(
-        targetState = bottomBarIsCollapsed,
-        transitionSpec = {
-          slideInVertically { height -> height } togetherWith
-              slideOutVertically { height -> height }
-        },
+    if (!isSinglet && navigationType == NavigationType.BOTTOM_BAR) {
+      AnimatedVisibility(
+        visible = !localChatIsOpen && !bottomBarIsCollapsed,
+        enter = if (settings.reduceMotion) fadeIn(tween(100)) else
+          slideInVertically(animationSpec = tween(220)) { height -> height } + fadeIn(tween(180)),
+        exit = if (settings.reduceMotion) fadeOut(tween(100)) else
+          slideOutVertically(animationSpec = tween(220)) { height -> height } + fadeOut(tween(180)),
         modifier = Modifier.align(Alignment.BottomStart)
-      ) { isCollapsed ->
-        if (isCollapsed) {
-          Box(modifier = Modifier.fillMaxWidth().height(0.dp))
-        } else {
-          BottomBar(
-            settings,
-            component,
-            lazyListCoroutineScope,
-            lazyListState,
-            currentScreen,
-            null
-          )
-        }
+      ) {
+        BottomBar(
+          settings,
+          component,
+          lazyListCoroutineScope,
+          lazyListState,
+          currentScreen,
+          null
+        )
       }
     }
   }

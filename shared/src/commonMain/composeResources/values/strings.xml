@@ -615,6 +615,7 @@
     <string name="select_poll_placeholder">Select a poll to view or vote on!</string>
     <string name="select_settings_placeholder">Select a submenu to view its settings!</string>
 
+    <string name="view_alter">View alter</string>
     <string name="pin_alter">Pin alter</string>
     <string name="unpin_alter">Unpin alter</string>
     <string name="pinned_alters">Pinned alters</string>
@@ -677,7 +678,7 @@
     <string name="tooltip_tag_contents_title">Tag contents</string>
     <string name="tooltip_tag_contents_desc">This tab shows all of the alters and subtags that are currently associated with this tag.</string>
     <string name="tooltip_tag_settings_title">Tag settings</string>
-    <string name="tooltip_tag_settings_desc">This tab allows you to edit this tag's name, color, and parent tag, as well as edit its security level to determine its privacy.</string>
+    <string name="tooltip_tag_settings_desc">This tab allows you to edit this tag's name, color, and parent tag.</string>
 
     <string name="tooltip_add_subtag_desc">This action will create a new subtag under this tag. Subtags can be used to create a hierarchy of tags, allowing for more complex organization of alters.</string>
 
