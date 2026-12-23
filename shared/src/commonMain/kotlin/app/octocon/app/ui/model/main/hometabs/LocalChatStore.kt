@@ -391,7 +391,9 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   private fun updateChatPreviewLocked(chatId: String) {
     val chat = _chats.value.firstOrNull { it.id == chatId } ?: return
     val chatMessages = _messages.value.filter { it.chatId == chatId }
-    val latest = chatMessages.maxByOrNull { it.createdAt }
+    val latest = chatMessages.withIndex().maxWithOrNull(
+      compareBy<IndexedValue<MessageEntity>> { it.value.createdAt }.thenBy { it.index }
+    )?.value
     val latestGroup = latest?.groupId?.let { groupId ->
       chatMessages.filter { it.groupId == groupId }
     } ?: listOfNotNull(latest)
