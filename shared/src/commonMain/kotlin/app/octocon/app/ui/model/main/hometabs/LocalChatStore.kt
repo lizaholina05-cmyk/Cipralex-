@@ -99,10 +99,8 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val chat = _chats.value.firstOrNull { it.id == chatId } ?: return@withLock
     if (chat.type == ChatType.GENERAL && !clearOnly) error("Общий чат нельзя удалить.")
     val removedMessages = _messages.value.filter { it.chatId == chatId }
-    val remainingMessages = _messages.value.filterNot { it.chatId == chatId }
     val mediaUris = removedMessages.mapNotNull { it.mediaUri }.distinct()
-      .filterNot { uri -> remainingMessages.any { it.mediaUri == uri } }
-    _messages.value = remainingMessages
+    _messages.value = _messages.value.filterNot { it.chatId == chatId }
     if (!clearOnly) _chats.value = _chats.value.filterNot { it.id == chatId }
     else _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = it.createdAt, lastOpenedAt = 0L, lastMessagePreview = "", lastMessageSenderName = "") else it }
     persistLocked()
@@ -321,98 +319,11 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     return problems.distinct()
   }
   suspend fun edit(messageId: String, text: String) = mutex.withLock {
-    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
-    val safeText = text.trim()
-    require(safeText.isNotEmpty() || target.mediaUri != null) {
-      "Текст сообщения не может быть пустым."
-    }
     val now = currentTimeMillis()
     _messages.value = _messages.value.map {
-      if (it.id == messageId) it.copy(text = safeText, editedAt = now) else it
+      if (it.id == messageId) it.copy(text = text, editedAt = now) else it
     }
-    updateChatPreviewLocked(target.chatId)
     persistLocked()
-  }
-
-  /**
-   * Deletes one media item or, when deleteGroup is true, the complete album/message.
-   * If the first item of an album is removed individually, its caption and message metadata
-   * are moved to the next item so the serialized album remains valid.
-   *
-   * @return IDs removed from the message list, for clearing UI references.
-   */
-  suspend fun deleteMessage(messageId: String, deleteGroup: Boolean = false): Set<String> = mutex.withLock {
-    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock emptySet()
-    val group = target.groupId?.let { groupId ->
-      _messages.value.filter { it.groupId == groupId && it.chatId == target.chatId }
-    }.orEmpty()
-    val deletedIds = if (deleteGroup && target.groupId != null) {
-      group.map { it.id }.toSet()
-    } else {
-      setOf(target.id)
-    }
-
-    var remaining = _messages.value.filterNot { it.id in deletedIds }
-    val deletingAlbumFirstItem = !deleteGroup &&
-      target.groupId != null && group.firstOrNull()?.id == target.id
-    if (deletingAlbumFirstItem) {
-      val nextItem = group.firstOrNull { it.id !in deletedIds }
-      if (nextItem != null) {
-        remaining = remaining.map { message ->
-          if (message.id == nextItem.id) {
-            message.copy(
-              text = target.text,
-              replyToId = target.replyToId,
-              editedAt = target.editedAt
-            )
-          } else message
-        }
-      }
-    }
-
-    // Do not leave replies pointing at messages that no longer exist.
-    remaining = remaining.map { message ->
-      if (message.replyToId?.let { it in deletedIds } == true) message.copy(replyToId = null) else message
-    }
-
-    val removedUris = _messages.value.filter { it.id in deletedIds }
-      .mapNotNull { it.mediaUri }.distinct()
-    _messages.value = remaining
-    updateChatPreviewLocked(target.chatId)
-    persistLocked()
-
-    withContext(Dispatchers.IO) {
-      removedUris.filterNot { uri -> remaining.any { it.mediaUri == uri } }
-        .forEach { uri -> runCatching { platform.deleteLocalChatMedia(uri) } }
-    }
-    deletedIds
-  }
-
-  private fun updateChatPreviewLocked(chatId: String) {
-    val chat = _chats.value.firstOrNull { it.id == chatId } ?: return
-    val chatMessages = _messages.value.filter { it.chatId == chatId }
-    val latest = chatMessages.withIndex().maxWithOrNull(
-      compareBy<IndexedValue<MessageEntity>> { it.value.createdAt }.thenBy { it.index }
-    )?.value
-    val latestGroup = latest?.groupId?.let { groupId ->
-      chatMessages.filter { it.groupId == groupId }
-    } ?: listOfNotNull(latest)
-    val caption = latestGroup.firstOrNull()?.text.orEmpty()
-    val mediaCount = latestGroup.count { it.mediaUri != null }
-    val preview = caption.ifBlank {
-      when (mediaCount) {
-        0 -> ""
-        1 -> "📷 Изображение"
-        else -> "📷 $mediaCount изображений"
-      }
-    }
-    _chats.value = _chats.value.map {
-      if (it.id == chatId) it.copy(
-        lastMessageAt = latest?.createdAt ?: chat.createdAt,
-        lastMessagePreview = preview,
-        lastMessageSenderName = latest?.senderName.orEmpty()
-      ) else it
-    }
   }
 
   suspend fun markOpened(chatId: String) = mutex.withLock {
