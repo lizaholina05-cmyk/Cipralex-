@@ -1,9 +1,7 @@
-rootProject.name = "OctoconApp"
+rootProject.name = "Cipracon"
 
 include(":shared")
 include(":androidApp")
-include(":webApp")
-include("desktopApp")
 include(":color_picker")
 include(":krop")
 include(":kotlix")
@@ -24,11 +22,8 @@ pluginManagement {
     val agpVersion = extra["agp.version"] as String
     val composeVersion = extra["compose.version"] as String
 
-    kotlin("jvm").version(kotlinVersion)
     kotlin("multiplatform").version(kotlinVersion)
-    kotlin("android").version(kotlinVersion)
     kotlin("plugin.serialization").version(kotlinVersion)
-    kotlin("native.cocoapods").version(kotlinVersion)
     id("org.jetbrains.kotlin.plugin.compose").version(kotlinVersion)
 
     id("com.android.application").version(agpVersion)
@@ -37,7 +32,6 @@ pluginManagement {
 
     id("org.jetbrains.compose").version(composeVersion)
     id("androidx.baselineprofile").version("1.2.4")
-    // id("org.jetbrains.kotlin.android") version "2.3.10"
   }
 }
 

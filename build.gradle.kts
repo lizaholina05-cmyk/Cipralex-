@@ -1,7 +1,6 @@
 plugins {
-  // This is necessary to avoid the plugins to be loaded multiple times in each subproject's classloader.
+  // Keep plugins in the root classloader so subprojects do not load duplicate versions.
   kotlin("multiplatform").apply(false)
-  kotlin("native.cocoapods").apply(false)
   id("com.android.library").apply(false)
   id("org.jetbrains.compose").apply(false)
   id("org.jetbrains.kotlin.plugin.compose").apply(false)

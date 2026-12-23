@@ -1,20 +1,15 @@
 package app.octocon.app.ui.model.main.hometabs.journal
 
 import app.octocon.app.api.APIState
-import app.octocon.app.api.model.APIResponse
 import app.octocon.app.api.model.GlobalJournalEntry
 import app.octocon.app.ui.model.CommonInterface
 import app.octocon.app.ui.model.MainComponentContext
-import app.octocon.app.ui.model.interfaces.ApiInterfaceImpl
 import app.octocon.app.ui.model.main.SaveState
 import app.octocon.app.utils.colorRegex
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.retainedInstance
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import com.arkivanov.essenty.lifecycle.doOnDestroy
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,10 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 sealed class JournalContentState {
   data object Initial : JournalContentState()
@@ -71,6 +62,7 @@ interface JournalEntryViewComponent : CommonInterface {
     fun updateTitle(title: String): Result<String>
     fun updateContent(content: String): Result<String>
     fun updateColor(color: String)
+    fun markSaved(entry: GlobalJournalEntry)
 
     fun dismissUnencryptedWarning()
 
@@ -103,46 +95,14 @@ class JournalEntryViewComponentImpl(
 
         if(!model.isLoaded.value) {
           if(model.initialContentState.value != JournalContentState.Initial) return@collect
-          withContext(Dispatchers.Default) {
-            (api as ApiInterfaceImpl).sendAPIRequest<GlobalJournalEntry>(
-              HttpMethod.Get,
-              "journals/${it.id}"
-            ) { isSuccess, result ->
-              coroutineScope.launch(Dispatchers.Default) {
-                if(isSuccess) {
-                  var shouldInject = true
-                  var textContent = result.data!!.content
-
-                  if(textContent?.startsWith("enc|") == true) {
-                    try {
-                      textContent = platformUtilities.decryptData(textContent, settings.data.value)
-                    } catch (e: IllegalStateException) {
-                      shouldInject = false
-                      componentContext.settings.clearEncryptionKey()
-                      popSelf()
-                    }
-                  } else if (!textContent.isNullOrBlank()) {
-                    _model.displayUnencryptedWarning()
-                  }
-
-                  if(shouldInject) {
-                    _model.injectInitialEntry(result.data, textContent)
-                  }
-                }
-              }
-            }
-          }
+          // Guest journal entries are plain local text; no encryption or API fetch.
+          _model.injectInitialEntry(it, it.content)
         } else {
           _model.reconcile(it)
         }
       }
     }
 
-    lifecycle.doOnDestroy {
-      if(model.entryHasChanged.value && model.saveState.value == SaveState.NotSaved) {
-        doPatchRequest()
-      }
-    }
   }
 
   override fun attachAlter(alterID: Int) {
@@ -175,31 +135,36 @@ class JournalEntryViewComponentImpl(
   }
 
   override fun commit() {
-    if (!model.isLoaded.value || !model.entryHasChanged.value) return
+    if (!model.isLoaded.value) return
     model.updateSaveState(SaveState.Saving)
 
-    coroutineScope.launch(Dispatchers.Default) {
-      doPatchRequest { isSuccess, response ->
-        if(isSuccess) {
-          pendingSaveEvent?.invoke()
-        } else {
-          showSnackbar?.invoke(response.error ?: "Failed to save journal entry.")
-        }
-        model.updateSaveState(
-          if (isSuccess) SaveState.Saved
-          else SaveState.Error
-        )
+    coroutineScope.launch {
+      val original = model.initialEntry.value
+      val content = (model.contentState.value as? JournalContentState.Ready)?.content
+      if (original == null || model.contentState.value !is JournalContentState.Ready) {
+        model.updateSaveState(SaveState.Error)
+        return@launch
       }
+      val updated = original.copy(
+        title = model.title.value,
+        content = content,
+        color = model.color.value,
+        alters = model.alters.value,
+        updatedAt = kotlin.time.Clock.System.now()
+      )
+      if (updated.title == original.title && updated.content == original.content &&
+        updated.color == original.color && updated.alters == original.alters) {
+        model.updateSaveState(SaveState.Saved)
+        pendingSaveEvent?.invoke()
+        pendingSaveEvent = null
+        return@launch
+      }
+      api.updateLocalGlobalJournalEntry(updated)
+      model.markSaved(updated)
+      model.updateSaveState(SaveState.Saved)
+      pendingSaveEvent?.invoke()
+      pendingSaveEvent = null
     }
-  }
-
-  private fun doPatchRequest(callback: ((Boolean, APIResponse<JsonElement>) -> Unit)? = null) {
-    (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
-      HttpMethod.Patch,
-      "journals/${entryID}",
-      _model.buildJsonDiff { platformUtilities.encryptData(it, settings.data.value) },
-      callback
-    )
   }
 
   private class ModelImpl(
@@ -241,7 +206,8 @@ class JournalEntryViewComponentImpl(
         return@combine false
       }
 
-      title != initialEntry!!.title ||
+      if (initialEntry == null) return@combine false
+      title != initialEntry.title ||
           contentState.content != initialContentState.content ||
           color != initialEntry.color
     }.stateIn(coroutineScope, SharingStarted.Eagerly, false)
@@ -269,6 +235,15 @@ class JournalEntryViewComponentImpl(
       _color.value = color
     }
 
+    override fun markSaved(entry: GlobalJournalEntry) {
+      _initialEntry.value = entry
+      _initialContentState.value = JournalContentState.Ready(entry.content)
+      _contentState.value = JournalContentState.Ready(entry.content)
+      _title.value = entry.title
+      _color.value = entry.color
+      _alters.value = entry.alters
+    }
+
     override fun dismissUnencryptedWarning() {
       _showUnencryptedWarning.value = false
     }
@@ -277,11 +252,11 @@ class JournalEntryViewComponentImpl(
       _showUnencryptedWarning.value = true
     }
 
-    fun injectInitialEntry(entry: GlobalJournalEntry, decryptedContent: String?) {
+    fun injectInitialEntry(entry: GlobalJournalEntry, plainContent: String?) {
       _initialEntry.value = entry
       _title.value = entry.title
-      _initialContentState.value = JournalContentState.Ready(decryptedContent)
-      _contentState.value = JournalContentState.Ready(decryptedContent)
+      _initialContentState.value = JournalContentState.Ready(plainContent)
+      _contentState.value = JournalContentState.Ready(plainContent)
       _color.value = entry.color
       _alters.value = entry.alters
       _isLoaded.value = true
@@ -294,30 +269,12 @@ class JournalEntryViewComponentImpl(
 
     override fun revertChanges() {
       if (!isLoaded.value) return
-      _title.value = initialEntry.value!!.title
-      _contentState.value =
-        JournalContentState.Ready((_initialContentState.value as JournalContentState.Ready).content)
-      _color.value = initialEntry.value!!.color
+      val entry = initialEntry.value ?: return
+      val initialContent = _initialContentState.value as? JournalContentState.Ready ?: return
+      _title.value = entry.title
+      _contentState.value = JournalContentState.Ready(initialContent.content)
+      _color.value = entry.color
     }
 
-    fun buildJsonDiff(encryptData: (String) -> String) =
-      buildJsonObject {
-        if (_title.value != initialEntry.value!!.title)
-          put("title", _title.value)
-
-        if ((_contentState.value as JournalContentState.Ready).content != (_initialContentState.value as JournalContentState.Ready).content) {
-          if ((_contentState.value as JournalContentState.Ready).content == null) {
-            put("content", null)
-          } else {
-            put(
-              "content",
-              encryptData((_contentState.value as JournalContentState.Ready).content!!)
-            )
-          }
-        }
-
-        if (_color.value != initialEntry.value!!.color)
-          put("color", _color.value)
-      }.toString()
     }
 }

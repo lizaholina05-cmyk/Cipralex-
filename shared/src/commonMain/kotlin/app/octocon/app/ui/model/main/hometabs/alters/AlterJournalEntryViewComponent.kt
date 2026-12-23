@@ -1,10 +1,8 @@
 package app.octocon.app.ui.model.main.hometabs.alters
 
-import app.octocon.app.api.model.APIResponse
 import app.octocon.app.api.model.AlterJournalEntry
 import app.octocon.app.ui.model.CommonInterface
 import app.octocon.app.ui.model.MainComponentContext
-import app.octocon.app.ui.model.interfaces.ApiInterfaceImpl
 import app.octocon.app.ui.model.main.SaveState
 import app.octocon.app.ui.model.main.hometabs.journal.JournalContentState
 import app.octocon.app.utils.colorRegex
@@ -12,9 +10,7 @@ import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.retainedInstance
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.essenty.lifecycle.doOnDestroy
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,10 +19,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 
 interface AlterJournalEntryViewComponent : CommonInterface {
@@ -96,42 +88,15 @@ internal class AlterJournalEntryViewComponentImpl(
 
         if(!model.isLoaded.value) {
           if(model.initialContentState.value != JournalContentState.Initial) return@collect
-          withContext(Dispatchers.Default) {
-            (api as ApiInterfaceImpl).sendAPIRequest<AlterJournalEntry>(
-              HttpMethod.Get,
-              "systems/me/alters/journals/${entryID}"
-            ) { isSuccess, result ->
-              coroutineScope.launch(Dispatchers.Default) {
-                if(isSuccess) {
-                  var shouldInject = true
-                  var textContent = result.data!!.content
-
-                  if(textContent?.startsWith("enc|") == true) {
-                    try {
-                      textContent = platformUtilities.decryptData(textContent, settings.data.value)
-                    } catch (e: IllegalStateException) {
-                      shouldInject = false
-                      componentContext.settings.clearEncryptionKey()
-                      popSelf()
-                    }
-                  } else if (!textContent.isNullOrBlank()) {
-                    _model.displayUnencryptedWarning()
-                  }
-
-                  if(shouldInject) {
-                    _model.injectInitialEntry(result.data, textContent)
-                  }
-                }
-              }
-            }
-          }
+          // Guest journal entries are stored and edited as plain local text.
+          _model.injectInitialEntry(it, it.content)
         }
       }
     }
 
     lifecycle.doOnDestroy {
       if(model.entryHasChanged.value && model.saveState.value == SaveState.NotSaved) {
-        doPatchRequest()
+        commit()
       }
     }
   }
@@ -159,29 +124,17 @@ internal class AlterJournalEntryViewComponentImpl(
     if (!model.isLoaded.value || !model.entryHasChanged.value) return
     model.updateSaveState(SaveState.Saving)
 
-    coroutineScope.launch(Dispatchers.Default) {
-      doPatchRequest { isSuccess, response ->
-        if(isSuccess) {
-          pendingSaveEvent?.invoke()
-        } else {
-          showSnackbar?.invoke(response.error ?: "Failed to save journal entry.")
-        }
-
-        model.updateSaveState(
-          if (isSuccess) SaveState.Saved
-          else SaveState.Error
-        )
-      }
+    val initial = model.initialEntry.value ?: run {
+      model.updateSaveState(SaveState.Error)
+      return
     }
-  }
-
-  private fun doPatchRequest(callback: ((Boolean, APIResponse<JsonElement>) -> Unit)? = null) {
-    (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
-      HttpMethod.Patch,
-      "systems/me/alters/journals/${entryID}",
-      _model.buildJsonDiff { platformUtilities.encryptData(it, settings.data.value) },
-      callback
+    val content = (model.contentState.value as? JournalContentState.Ready)?.content
+    api.updateLocalAlterJournalEntry(
+      alterID,
+      initial.copy(title = model.title.value, content = content, color = model.color.value)
     )
+    model.updateSaveState(SaveState.Saved)
+    pendingSaveEvent?.invoke()
   }
 
   private class ModelImpl(
@@ -221,7 +174,8 @@ internal class AlterJournalEntryViewComponentImpl(
         return@combine false
       }
 
-      title != initialEntry!!.title ||
+      if (initialEntry == null) return@combine false
+      title != initialEntry.title ||
           contentState.content != initialContentState.content ||
           color != initialEntry.color
     }.stateIn(coroutineScope, SharingStarted.Eagerly, false)
@@ -257,41 +211,24 @@ internal class AlterJournalEntryViewComponentImpl(
       _showUnencryptedWarning.value = true
     }
 
-    fun injectInitialEntry(entry: AlterJournalEntry, decryptedContent: String?) {
+    fun injectInitialEntry(entry: AlterJournalEntry, plainContent: String?) {
       _initialEntry.value = entry
       _title.value = entry.title
-      _initialContentState.value = JournalContentState.Ready(decryptedContent)
-      _contentState.value = JournalContentState.Ready(decryptedContent)
+      _initialContentState.value = JournalContentState.Ready(plainContent)
+      _contentState.value = JournalContentState.Ready(plainContent)
       _color.value = entry.color
       _isLoaded.value = true
     }
 
     override fun revertChanges() {
       if (!isLoaded.value) return
-      _title.value = initialEntry.value!!.title
-      _contentState.value =
-        JournalContentState.Ready((_initialContentState.value as JournalContentState.Ready).content)
-      _color.value = initialEntry.value!!.color
+      val entry = initialEntry.value ?: return
+      val initialContent = _initialContentState.value as? JournalContentState.Ready ?: return
+      _title.value = entry.title
+      _contentState.value = JournalContentState.Ready(initialContent.content)
+      _color.value = entry.color
     }
 
-    fun buildJsonDiff(encryptData: (String) -> String) =
-      buildJsonObject {
-        if (_title.value != initialEntry.value!!.title)
-          put("title", _title.value)
 
-        if ((_contentState.value as JournalContentState.Ready).content != (_initialContentState.value as JournalContentState.Ready).content) {
-          if ((_contentState.value as JournalContentState.Ready).content == null) {
-            put("content", null)
-          } else {
-            put(
-              "content",
-              encryptData((_contentState.value as JournalContentState.Ready).content!!)
-            )
-          }
-        }
-
-        if (_color.value != initialEntry.value!!.color)
-          put("color", _color.value)
-      }.toString()
   }
 }

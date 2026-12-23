@@ -19,7 +19,7 @@ interface AlterViewJournalComponent : CommonInterface {
   fun openCreateJournalEntryDialog()
   fun updateCreateJournalEntryDialogFun(openCreateJournalEntryDialog: (Boolean) -> Unit)
 
-  val journals: StateFlow<List<AlterJournalEntry>?>
+  val journals: StateFlow<List<AlterJournalEntry>>
 }
 
 class AlterViewJournalComponentImpl(
@@ -31,14 +31,14 @@ class AlterViewJournalComponentImpl(
 
   override val journals = api.alterJournals
     .map { entries ->
-      val results = entries[model.id] ?: return@map null
+      val results = entries[model.id].orEmpty()
 
       val pinnedEntries = results.filter { it.pinned }
       val unpinnedEntries = results.filter { !it.pinned }
 
       pinnedEntries + unpinnedEntries
     }
-    .stateIn(coroutineScope, SharingStarted.Eagerly, null)
+    .stateIn(coroutineScope, SharingStarted.Eagerly, emptyList())
 
   private var openCreateJournalEntryDialogFun: ((Boolean) -> Unit)? = null
 
@@ -54,9 +54,5 @@ class AlterViewJournalComponentImpl(
     openCreateJournalEntryDialogFun = openCreateJournalEntryDialog
   }
 
-  init {
-    if(journals.value == null) {
-      api.loadAlterJournals(model.id)
-    }
-  }
+  init { api.loadAlterJournals(model.id) }
 }

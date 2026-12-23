@@ -9,6 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -41,6 +45,7 @@ fun MainAppScreen(
   val reduceMotion by derive { settings.reduceMotion }
 
   val useTabletLayout by derive { settings.useTabletLayout }
+  var localChatIsOpen by remember { mutableStateOf(false) }
 
   val innerScreenContents = @Composable {
     Box(
@@ -59,8 +64,7 @@ fun MainAppScreen(
         animation = stackAnimation(if(reduceMotion) FADE_ANIMATOR else ZOOM_ANIMATOR)
       ) {
         when (val child = it.instance) {
-          is MainAppComponent.Child.HomeTabsChild -> HomeTabsScreen(child.component)
-          is MainAppComponent.Child.PollsChild -> PollsScreen(child.component)
+          is MainAppComponent.Child.HomeTabsChild -> HomeTabsScreen(child.component) { isOpen -> localChatIsOpen = isOpen }
           is MainAppComponent.Child.ProfileChild -> ProfileScreen(child.component)
           is MainAppComponent.Child.ResourcesChild -> ResourcesScreen(child.component)
           is MainAppComponent.Child.SettingsChild -> SettingsScreen(child.component)
@@ -107,6 +111,7 @@ fun MainAppScreen(
         OctoconModalNavigationDrawer(
           drawerState = component.drawerState,
           toggleDrawer = component::toggleDrawer,
+          gesturesEnabled = !localChatIsOpen,
           component = component
         ) {
           CompositionLocalProvider(

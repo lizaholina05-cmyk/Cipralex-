@@ -2,6 +2,8 @@ package app.octocon.app.ui.model.main.hometabs
 
 import app.octocon.app.ui.model.MainComponentContext
 import app.octocon.app.ui.model.interfaces.SettingsInterface
+import app.octocon.app.ui.model.interfaces.ApiInterface
+import app.octocon.app.utils.PlatformUtilities
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
@@ -16,7 +18,7 @@ interface HomeTabsComponent {
 
   fun navigateToAlters()
   fun navigateToHistory()
-  fun navigateToFriends()
+  fun navigateToChats()
   fun navigateToJournal()
 
   val onCurrentTabPressed: (() -> Unit)?
@@ -25,7 +27,7 @@ interface HomeTabsComponent {
   sealed interface Child {
     class AltersChild(val component: AltersComponent) : Child
     class FrontHistoryChild(val component: FrontHistoryComponent) : Child
-    class FriendsChild(val component: FriendsComponent) : Child
+    class ChatsChild(val api: ApiInterface, val platformUtilities: PlatformUtilities) : Child
     class JournalChild(val component: JournalComponent) : Child
   }
 }
@@ -41,7 +43,7 @@ class HomeTabsComponentImpl(
       source = navigator,
       serializer = Config.serializer(),
       initialStack = { listOf(
-        if(settings.data.value.isSinglet) Config.Friends else Config.Alters
+        if(settings.data.value.isSinglet) Config.Chats else Config.Alters
       ) },
       handleBackButton = false,
       childFactory = ::child,
@@ -51,14 +53,14 @@ class HomeTabsComponentImpl(
 
   init {
     lifecycle.subscribe(object : Lifecycle.Callbacks {
-      private fun navigateToFriendsIfNecessary() {
+      private fun navigateToChatsIfNecessary() {
         if(settings.data.value.isSinglet) {
-          navigationWrapper(Config.Friends)
+          navigationWrapper(Config.Chats)
         }
       }
 
-      override fun onStart() = navigateToFriendsIfNecessary()
-      override fun onResume() = navigateToFriendsIfNecessary()
+      override fun onStart() = navigateToChatsIfNecessary()
+      override fun onResume() = navigateToChatsIfNecessary()
     })
   }
 
@@ -70,7 +72,7 @@ class HomeTabsComponentImpl(
 
   override fun navigateToAlters() = navigationWrapper(Config.Alters)
   override fun navigateToHistory() = navigationWrapper(Config.FrontHistory)
-  override fun navigateToFriends() = navigationWrapper(Config.Friends)
+  override fun navigateToChats() = navigationWrapper(Config.Chats)
   override fun navigateToJournal() = navigationWrapper(Config.Journal)
 
   private fun child(config: Config, componentContext: MainComponentContext): HomeTabsComponent.Child {
@@ -88,10 +90,8 @@ class HomeTabsComponentImpl(
           FrontHistoryComponentImpl(componentContext = componentContext)
         )
 
-      Config.Friends ->
-        HomeTabsComponent.Child.FriendsChild(
-          FriendsComponentImpl(componentContext = componentContext)
-        )
+      Config.Chats ->
+        HomeTabsComponent.Child.ChatsChild(api, platformUtilities)
 
       Config.Journal ->
         HomeTabsComponent.Child.JournalChild(
@@ -110,7 +110,7 @@ class HomeTabsComponentImpl(
     data object FrontHistory : Config
 
     @Serializable
-    data object Friends : Config
+    data object Chats : Config
 
     @Serializable
     data object Journal : Config

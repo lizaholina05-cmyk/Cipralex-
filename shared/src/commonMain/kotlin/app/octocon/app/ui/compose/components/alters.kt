@@ -76,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -86,6 +87,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.VectorPainter
@@ -130,6 +134,7 @@ import app.octocon.app.utils.compose
 import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.fuse.Fuse
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.platformLog
 import app.octocon.app.utils.savedState
 import app.octocon.app.utils.sortBySimilarity
@@ -207,6 +212,11 @@ private fun InnerAlterCard(
 
   val showAlterIds by derive { settings.showAlterIds }
 
+  val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
+  val localAvatar by produceState<ImageBitmap?>(initialValue = null, localAvatarUrl) {
+    value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
+  }
+
   val name = alter.name ?: Res.string.unnamed_alter.compose
   val containerColor by animateColorAsState(
     if (isFronting) MaterialTheme.colorScheme.secondaryContainer
@@ -222,7 +232,18 @@ private fun InnerAlterCard(
 
   val innerImage = @Composable {
     if (alter.avatarUrl.isNullOrBlank()) {
-      AlterCardPlaceholderImage(isFronting, placeholderPainter, imageModifier)
+      AlterCardPlaceholderImage(alter, imageModifier)
+    } else if (localAvatarUrl != null) {
+      if (localAvatar != null) {
+        Image(
+          bitmap = localAvatar!!,
+          contentDescription = "${alter.name} avatar",
+          contentScale = ContentScale.Crop,
+          modifier = imageModifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+        )
+      } else {
+        AlterCardPlaceholderImage(alter, imageModifier)
+      }
     } else {
       KamelImage(
         {
@@ -234,7 +255,8 @@ private fun InnerAlterCard(
           }
         },
         // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-        onFailure = { AlterCardPlaceholderImage(isFronting, placeholderPainter) },
+        onLoading = { AlterCardPlaceholderImage(alter) },
+        onFailure = { AlterCardPlaceholderImage(alter) },
         contentDescription = "${alter.name} avatar",
         modifier = imageModifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
         animationSpec = effectsSpec()
@@ -474,16 +496,18 @@ private fun SwipeAlterCardWrapper(
       DismissType.NONE -> {}
 
       DismissType.NORMAL -> {
-        if (isFronting) {
-          launchEndFront(alter.id)
-        } else {
+        if (!isFronting) {
+          // First swipe adds a co-fronter; it does not replace the primary alter.
           launchStartFront(alter.id)
+        } else if (!isPrimary) {
+          // Swiping an existing co-fronter promotes it without ending its interval.
+          launchSetPrimaryFront(alter.id)
         }
       }
 
       DismissType.EXTENDED -> {
-        if (isFronting) {
-          launchSetPrimaryFront(if (isPrimary) null else alter.id)
+        if (isFronting && !isPrimary) {
+          launchSetPrimaryFront(alter.id)
         }
       }
     }
@@ -603,15 +627,11 @@ private fun BidirectionalSwipeAlterCardWrapper(
 
     if (willDismiss) {
       if (dragOffset.value < 0) {
-        if (isFronting) {
-          launchEndFront(alter.id)
-        } else {
-          launchStartFront(alter.id)
-        }
-      } else {
-        if (isFronting) {
-          launchSetPrimaryFront(if (isPrimary) null else alter.id)
-        }
+        // Left swipe only adds a missing alter. Removing remains in the context menu.
+        if (!isFronting) launchStartFront(alter.id)
+      } else if (isFronting && !isPrimary) {
+        // Right swipe promotes a co-fronter; other active fronters stay active.
+        launchSetPrimaryFront(alter.id)
       }
     }
   }
@@ -855,34 +875,28 @@ internal fun AlterCard(
 
 @Composable
 internal fun AlterCardPlaceholderImage(
-  isFronting: Boolean,
-  placeholderPainter: Painter,
+  alter: Alter,
   imageModifier: Modifier = Modifier
 ) {
-  val containerColor = animateColorAsState(
-    if (isFronting) MaterialTheme.colorScheme.secondary
-    else MaterialTheme.colorScheme.surfaceContainerHigh
-  )
-
-  val iconColor = animateColorAsState(
-    if (isFronting) MaterialTheme.colorScheme.onSecondary
-    else MaterialTheme.colorScheme.secondary
-  )
-
-  Surface(
-    modifier = imageModifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
-    color = containerColor.value,
+  // ThemeFromColor supplies alter-specific colors; draw a lightweight Compose placeholder
+  // without allocating a Bitmap or creating an AndroidView for every LazyColumn row.
+  val initial = remember(alter.id, alter.name) { alter.name?.firstOrNull()?.uppercaseChar()?.toString() ?: "•" }
+  val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+  val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+  val placeholderBrush = remember(alter.id, alter.color, primaryContainer, tertiaryContainer) {
+    Brush.linearGradient(listOf(primaryContainer, tertiaryContainer))
+  }
+  Box(
+    modifier = imageModifier.fillMaxSize()
+      .clip(MaterialTheme.shapes.medium)
+      .background(placeholderBrush),
+    contentAlignment = Alignment.Center
   ) {
-    Box(
-      contentAlignment = Alignment.Center
-    ) {
-      Icon(
-        painter = placeholderPainter,
-        contentDescription = null,
-        modifier = Modifier.size(32.dp),
-        tint = iconColor.value
-      )
-    }
+    Text(
+      text = initial,
+      color = MaterialTheme.colorScheme.onPrimaryContainer,
+      style = MaterialTheme.typography.headlineMedium
+    )
   }
 }
 
@@ -1432,21 +1446,33 @@ fun LazyAlterList(
 
   var firstItemNotVisible by state(false)
   val fuse = remember { Fuse() }
+  val frontingByAlterId = remember(frontingData) { frontingData.toMap() }
+  val allAltersById = remember(allAlters) { allAlters.associateBy { it.id } }
+  val altersByName = remember(allAlters) {
+    allAlters.filter { !it.name.isNullOrBlank() }
+      .groupBy { it.name!!.trim().lowercase() }
+  }
   var isSearching by state(false)
   var searchQuery by state("")
   var searchResults by state(sortedAlters.filter { it.id !in excludeList })
 
-  LaunchedEffect(searchQuery, sortedAlters) {
+  LaunchedEffect(searchQuery, sortedAlters, excludeList, altersByName) {
+    delay(180)
     var setSearchingJob: Job? = null
     val result = if (searchQuery.isBlank()) {
       sortedAlters.filter { it.id !in excludeList }
     } else {
-      // Set isSearching if search takes more than 100ms
+      // Set isSearching if search takes more than 100ms.
       setSearchingJob = launch {
         delay(100)
         isSearching = true
       }
-      sortedAlters.sortBySimilarity({ it.name ?: unnamed_alter }, searchQuery, fuse = fuse)
+      val exactMatches = altersByName[searchQuery.trim().lowercase()].orEmpty()
+      val exactIds = exactMatches.mapTo(mutableSetOf()) { it.id }
+      val fuzzyMatches = sortedAlters
+        .filter { it.id !in exactIds }
+        .sortBySimilarity({ it.name ?: unnamed_alter }, searchQuery, fuse = fuse)
+      (exactMatches + fuzzyMatches).filter { it.id !in excludeList }.distinctBy { it.id }
     }
 
     setSearchingJob?.cancel()
@@ -1542,7 +1568,7 @@ fun LazyAlterList(
           }
         }
         if (!tagsCollapsed || isNested) {
-          items(tags, key = { it.id }) {
+          items(tags, key = { it.id }, contentType = { "tag" }) {
             TagCard(
               tag = it,
               iconPainter = folderPainter,
@@ -1610,13 +1636,12 @@ fun LazyAlterList(
         item {
           AlterCarousel(
             carouselState = carouselState,
-            alters = remember(
-              allAlters,
-              pinnedAlters
-            ) { pinnedAlters.mapNotNull { id -> allAlters.find { it.id == id } } },
+            alters = remember(allAltersById, pinnedAlters) {
+              pinnedAlters.mapNotNull { id -> allAltersById[id] }
+            },
             onClick = launchViewAlter,
             onDoubleClick = { id ->
-              if (id in frontingData.map { it.first }) {
+              if (id in frontingByAlterId) {
                 launchEndFront(id)
               } else {
                 launchStartFront(id)
@@ -1634,14 +1659,14 @@ fun LazyAlterList(
         }
       }
 
-      items(searchResults.size, key = { searchResults[it].id }) { index ->
+      items(searchResults.size, key = { searchResults[it].id }, contentType = { "alter" }) { index ->
         val alter = searchResults[index]
         AlterCard(
           imageContext = imageContext,
           placeholderPainter = placeholderPainter,
           alter = alter,
-          isFronting = alter.id in frontingData.map { it.first },
-          frontComment = frontingData.find { it.first == alter.id }?.second,
+          isFronting = frontingByAlterId.containsKey(alter.id),
+          frontComment = frontingByAlterId[alter.id],
           isPrimary = primaryFront == alter.id,
           onClick = { launchViewAlter(alter.id) },
           onLongClick = {

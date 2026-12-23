@@ -27,6 +27,10 @@ import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsAppearance
 import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsCustomFieldsScreen
 import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsOpenSourceLicensesScreen
 import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsSecurityScreen
+import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsBackupScreen
+import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsDebugStressTestsScreen
+import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsDebugScreen
+import app.octocon.app.ui.compose.screens.main.settings.pages.SettingsDebugAvatarTestScreen
 import app.octocon.app.ui.model.main.settings.SettingsComponent
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.derive
@@ -54,8 +58,12 @@ fun SettingsScreen(
         is SettingsComponent.DetailsChild.SettingsAppearanceChild -> SettingsAppearanceScreen(child.component)
         is SettingsComponent.DetailsChild.SettingsAccessibilityChild -> SettingsAccessibilityScreen(child.component)
         is SettingsComponent.DetailsChild.SettingsSecurityChild -> SettingsSecurityScreen(child.component)
+        is SettingsComponent.DetailsChild.SettingsBackupChild -> SettingsBackupScreen(child.component)
         is SettingsComponent.DetailsChild.SettingsCustomFieldsChild -> SettingsCustomFieldsScreen(child.component)
         is SettingsComponent.DetailsChild.SettingsOpenSourceLicensesChild -> SettingsOpenSourceLicensesScreen(child.component)
+        is SettingsComponent.DetailsChild.SettingsDebugChild -> SettingsDebugScreen(child.component)
+        is SettingsComponent.DetailsChild.SettingsDebugStressTestsChild -> SettingsDebugStressTestsScreen(child.component)
+        is SettingsComponent.DetailsChild.SettingsDebugAvatarTestChild -> SettingsDebugAvatarTestScreen(child.component)
       }
     },
     reduceMotion = reduceMotion,

@@ -83,6 +83,9 @@ import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.delete_journal_entry
 import octoconapp.shared.generated.resources.edit_journal_entry
 import octoconapp.shared.generated.resources.journal
+import octoconapp.shared.generated.resources.no_journal_entries_title
+import octoconapp.shared.generated.resources.no_journal_entries_body
+import octoconapp.shared.generated.resources.no_journal_entries_button
 import octoconapp.shared.generated.resources.lock_journal_entry
 import octoconapp.shared.generated.resources.permanent_tip_global_journals
 import octoconapp.shared.generated.resources.pin_journal_entry
@@ -169,7 +172,7 @@ fun JournalEntryListScreen(
       )
     },
     floatingActionButton = {
-      if (!ready || settings.encryptedEncryptionKey == null) return@OctoScaffold
+      if (!ready) return@OctoScaffold
       Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.End
@@ -197,35 +200,6 @@ fun JournalEntryListScreen(
       is APIState.Success -> {
         if (!ready) {
           IndeterminateProgressSpinner()
-          return@OctoScaffold
-        }
-
-        if (settings.encryptedEncryptionKey == null) {
-          LazyColumn(
-            contentPadding = PaddingValues(GLOBAL_PADDING),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
-          ) {
-            if(system.ensureData.encryptionInitialized) {
-              item {
-                RecoverEncryptionCard(
-                  api = api,
-                  settings = component.settings,
-                  modifier = Modifier.fillMaxWidth()
-                )
-              }
-              item {
-                ResetEncryptionCard(api = api, modifier = Modifier.fillMaxWidth())
-              }
-            } else {
-              item {
-                SetupEncryptionCard(
-                  api = api,
-                  settings = component.settings
-                )
-              }
-            }
-          }
           return@OctoScaffold
         }
 
@@ -393,12 +367,12 @@ private fun LazyJournalEntryList(
               modifier = Modifier.padding(16.dp).fillMaxWidth()
             ) {
               Text(
-                "You haven't written any journal entries yet!",
+                Res.string.no_journal_entries_title.compose,
                 style = MaterialTheme.typography.titleMedium
               )
               Spacer(modifier = Modifier.height(8.dp))
               Text(
-                "Write one now to keep track of your day:",
+                Res.string.no_journal_entries_body.compose,
                 style = MaterialTheme.typography.bodyMedium.merge(
                   lineHeight = 1.5.em
                 )
@@ -411,7 +385,7 @@ private fun LazyJournalEntryList(
                   contentColor = MaterialTheme.colorScheme.onPrimary
                 )
               ) {
-                Text("Create journal entry")
+                Text(Res.string.no_journal_entries_button.compose)
               }
             }
           }

@@ -2,7 +2,6 @@ package app.octocon.app.ui.model.main.hometabs.alters
 
 import androidx.compose.runtime.Composable
 import app.octocon.app.api.APIState
-import app.octocon.app.api.model.APIResponse
 import app.octocon.app.api.model.MyAlter
 import app.octocon.app.api.model.SecurityLevel
 import app.octocon.app.api.model.UnmarkedAlterCustomField
@@ -29,7 +28,6 @@ import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.retainedInstance
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.essenty.lifecycle.doOnDestroy
-import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +38,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -288,7 +285,7 @@ class AlterViewComponentImpl(
 
     lifecycle.doOnDestroy {
       if(model.alterHasChanged.value && model.saveState.value == SaveState.NotSaved) {
-        doPatchRequest()
+        commit()
       }
     }
   }
@@ -326,28 +323,28 @@ class AlterViewComponentImpl(
 
   override fun commit() {
     if (!model.alterHasChanged.value || model.saveState.value == SaveState.Saving) return
-    model.updateSaveState(SaveState.Saving)
-    doPatchRequest { isSuccess, response ->
-      if (isSuccess) {
-        pendingSaveEvent?.invoke()
-      } else {
-        showSnackbar?.invoke(response.error ?: "Failed to save alter.")
-      }
-      model.updateSaveState(
-        if (isSuccess) SaveState.Saved
-        else SaveState.Error
-      )
+    val initial = model.initialAlter.value ?: run {
+      model.updateSaveState(SaveState.Error)
+      return
     }
-  }
-
-  private fun doPatchRequest(callback: ((Boolean, APIResponse<JsonElement>) -> Unit)? = null) {
-    // TODO: Find a way to not have to cast this
-    (api as ApiInterfaceImpl).sendAPIRequest<JsonElement>(
-      HttpMethod.Patch,
-      "systems/me/alters/${alterID}",
-      _model.buildJsonDiff(),
-      callback
+    model.updateSaveState(SaveState.Saving)
+    (api as ApiInterfaceImpl).updateLocalAlter(
+      initial.copy(
+        name = model.name.value,
+        pronouns = model.pronouns.value,
+        description = model.description.value,
+        color = model.color.value,
+        securityLevel = model.securityLevel.value,
+        fields = model.fields.value,
+        alias = model.alias.value,
+        proxyName = model.proxyName.value,
+        untracked = model.untracked.value,
+        archived = model.archived.value,
+        pinned = model.pinned.value
+      )
     )
+    model.updateSaveState(SaveState.Saved)
+    pendingSaveEvent?.invoke()
   }
 
   @Serializable

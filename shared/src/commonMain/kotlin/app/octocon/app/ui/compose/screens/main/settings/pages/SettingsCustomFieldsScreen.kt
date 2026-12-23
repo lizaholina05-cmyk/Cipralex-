@@ -136,12 +136,12 @@ fun SettingsCustomFieldsScreen(
               modifier = Modifier.padding(16.dp).fillMaxWidth()
             ) {
               Text(
-                "You don't have any custom fields yet!",
+                "Дополнительных полей пока нет.",
                 style = MaterialTheme.typography.titleMedium
               )
               Spacer(modifier = Modifier.height(8.dp))
               Text(
-                "Create one to get started:",
+                "Создайте первое поле, чтобы начать.",
                 style = MaterialTheme.typography.bodyMedium.merge(
                   lineHeight = 1.5.em
                 )
@@ -154,7 +154,7 @@ fun SettingsCustomFieldsScreen(
                   contentColor = MaterialTheme.colorScheme.onPrimary
                 )
               ) {
-                Text("Create a field")
+                Text("Создать поле")
               }
             }
           }

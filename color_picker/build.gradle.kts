@@ -1,7 +1,3 @@
-@file:OptIn(ExperimentalWasmDsl::class)
-
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
-
 plugins {
   kotlin("multiplatform")
   id("com.android.library")
@@ -10,43 +6,16 @@ plugins {
 }
 
 kotlin {
-  jvm("desktop")
-
   androidTarget()
-
-  /*listOf(
-    iosArm64(),
-    iosSimulatorArm64()
-  ).forEach {
-    it.binaries.framework {
-      baseName = "color_picker"
-      isStatic = true
-    }
-  }*/
-
-  iosArm64()
-  iosSimulatorArm64()
-
-  wasmJs { browser() }
-
-  applyDefaultHierarchyTemplate()
 
   sourceSets {
     val commonMain by getting {
       dependencies {
         implementation("com.github.ajalt.colormath:colormath:3.6.1")
-
         compileOnly("org.jetbrains.compose.runtime:runtime:1.11.0-alpha03")
         compileOnly("org.jetbrains.compose.foundation:foundation:1.11.0-alpha03")
         compileOnly("org.jetbrains.compose.material3:material3:1.11.0-alpha03")
-        // compileOnly("org.jetbrains.compose.material3:material3:1.8.0+dev2098")
         compileOnly("org.jetbrains.compose.components:components-resources:1.11.0-alpha03")
-      }
-    }
-
-    val iosMain by getting {
-      dependencies {
-        api("androidx.performance:performance-annotation:1.0.0-alpha01")
       }
     }
   }

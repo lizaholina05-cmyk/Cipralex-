@@ -121,6 +121,54 @@ enum class ExitApplicationType {
 }
 
 interface CommonPlatformUtilities {
+  fun openJsonDocument(onDocumentContent: (String) -> Unit) = Unit
+  fun readLocalData(fileName: String): String? = null
+  fun writeLocalData(fileName: String, contents: String) = Unit
+  fun localBackupInfo(): String? = null
+  fun createLocalBackup(): Boolean = false
+  fun restoreLocalBackup(): Boolean = false
+  fun deleteLocalBackup() = Unit
+  fun shareJsonFile(fileName: String, contents: String): Boolean = false
+  fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String? = null
+  fun storeLocalSystemAvatar(bytes: ByteArray, fileName: String): String? = null
+  fun storeLocalChatAvatar(chatId: String, bytes: ByteArray): String? = null
+  fun deleteLocalChatAvatar(chatId: String) = Unit
+  fun invalidateLocalChatAvatarCache(chatId: String) = Unit
+  fun deleteLocalChatMedia(uri: String) = Unit
+  fun deleteLocalAvatar(avatarPath: String) = Unit
+  fun debugAvatarBackupExists(): Boolean = false
+  fun debugCreateAvatarBackup(avatarUrlsJson: String): Boolean = false
+  fun debugRestoreAvatarFiles(): Boolean = false
+  fun debugDeleteAvatarBackup() = Unit
+  fun debugAvatarStorageReport(): String = "Недоступно на этой платформе"
+  fun debugAvatarMemoryReport(): String = "Недоступно на этой платформе"
+  fun prepareDebugAvatarSquare(bytes: ByteArray): ByteArray = bytes
+  fun prepareDebugAvatarSquareFromUri(uri: String): ByteArray = prepareDebugAvatarSquare(readDebugAvatarImage(uri))
+  fun selectDebugAvatarFolder(onResult: (List<String>, String?) -> Unit) =
+    onResult(emptyList(), "Выбор папки доступен только на Android")
+  fun readDebugAvatarImage(uri: String): ByteArray =
+    error("Чтение изображений из папки недоступно на этой платформе")
+  fun storeDebugChatMedia(uri: String): LocalChatMedia? = null
+  fun debugFileExists(uri: String): Boolean? = null
+  fun debugChatAvatarBackupExists(): Boolean = false
+  fun debugCreateChatAvatarBackup(avatarUrlsJson: String): Boolean = false
+  fun debugRestoreChatAvatarFiles(): Boolean = false
+  fun debugDeleteChatAvatarBackup() = Unit
+  fun readCrashLog(): String? = readLocalData("crash_log.txt")
+  fun clearCrashLog() = writeLocalData("crash_log.txt", "")
+  fun readPerfLog(): String? = readLocalData("perf_log.txt")
+  fun clearPerfLog() = writeLocalData("perf_log.txt", "")
+  fun appendPerfLog(entry: String) {
+    writeLocalData("perf_log.txt", (readPerfLog().orEmpty() + "\n" + entry).takeLast(512 * 1024))
+  }
+  fun startDebugFrameMetrics(label: String): Boolean = false
+  fun stopDebugFrameMetrics(): String = "FrameMetrics недоступен на этой платформе."
+  fun debugBuildInfo(): String = "Версия/commit недоступны на этой платформе."
+  fun debugStorageReport(): String = "Размеры filesDir недоступны на этой платформе."
+  fun debugRoundTripBackup(): String = "Изолированный backup доступен только на Android."
+  fun sendDebugNotification(): Boolean = false
+  fun simulateDebugCrash() = Unit
+
   fun exitApplication(exitApplicationType: ExitApplicationType)
 
   fun saveSettings(settings: Settings)
@@ -146,6 +194,9 @@ interface CommonPlatformUtilities {
   )
 
   fun updateWidgets(sessionInvalidated: Boolean = false)
+
+  // Android can surface the local front state without requiring a network connection.
+  fun updateFrontNotification(names: List<String>, frontChanged: Boolean) = Unit
 
   fun performAdditionalPushNotificationSetup()
 }

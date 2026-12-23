@@ -8,8 +8,6 @@ import app.octocon.app.ui.model.MainComponentContext
 import app.octocon.app.ui.model.MainComponentContextImpl
 import app.octocon.app.ui.model.main.hometabs.HomeTabsComponent
 import app.octocon.app.ui.model.main.hometabs.HomeTabsComponentImpl
-import app.octocon.app.ui.model.main.polls.PollsComponent
-import app.octocon.app.ui.model.main.polls.PollsComponentImpl
 import app.octocon.app.ui.model.main.profile.ProfileComponent
 import app.octocon.app.ui.model.main.profile.ProfileComponentImpl
 import app.octocon.app.ui.model.main.resources.ResourcesComponent
@@ -48,11 +46,10 @@ interface MainAppComponent : BackHandlerOwner {
   fun navigateToAlters()
   fun navigateToHistory()
   fun navigateToJournal()
-  fun navigateToFriends()
+  fun navigateToChats()
 
   fun navigateToHomeTabs()
   fun navigateToProfile()
-  fun navigateToPolls()
   fun navigateToResources()
   fun navigateToSettings()
   fun navigateToSupportUs()
@@ -60,11 +57,11 @@ interface MainAppComponent : BackHandlerOwner {
   fun navigateBack()
 
   fun toggleDrawer(isOpen: Boolean)
+  fun closeDrawerAndNavigate(navigate: () -> Unit)
 
   sealed interface Child {
     class HomeTabsChild(val component: HomeTabsComponent) : Child
     class ProfileChild(val component: ProfileComponent) : Child
-    class PollsChild(val component: PollsComponent) : Child
     class ResourcesChild(val component: ResourcesComponent) : Child
     class SettingsChild(val component: SettingsComponent) : Child
     class SupportUsChild(val component: SupportUsComponent) : Child
@@ -103,12 +100,11 @@ internal class MainAppComponentImpl(
   override fun navigateToAlters() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Alters)
   override fun navigateToHistory() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.FrontHistory)
   override fun navigateToJournal() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Journal)
-  override fun navigateToFriends() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Friends)
+  override fun navigateToChats() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Chats)
 
   override fun navigateToHomeTabs() = navigator.bringToFront(Config.HomeTabs())
   override fun navigateToProfile() = navigator.bringToFront(Config.Profile)
-  override fun navigateToPolls() = navigator.bringToFront(Config.Polls)
-  override fun navigateToResources() = navigator.bringToFront(Config.Resources)
+    override fun navigateToResources() = navigator.bringToFront(Config.Resources)
   override fun navigateToSettings() = navigator.bringToFront(Config.Settings)
   override fun navigateToSupportUs() = navigator.bringToFront(Config.SupportUs)
 
@@ -144,13 +140,6 @@ internal class MainAppComponentImpl(
           )
         )
 
-      Config.Polls ->
-        MainAppComponent.Child.PollsChild(
-          PollsComponentImpl(
-            componentContext = newComponentContext,
-          )
-        )
-
       Config.Resources ->
         MainAppComponent.Child.ResourcesChild(
           ResourcesComponentImpl(componentContext = newComponentContext)
@@ -178,6 +167,26 @@ internal class MainAppComponentImpl(
     drawerScope = coroutineScope
   }
 
+  private var drawerNavigationPending = false
+
+  override fun closeDrawerAndNavigate(navigate: () -> Unit) {
+    if (drawerNavigationPending) return
+    val scope = drawerScope
+    if (scope == null) {
+      navigate()
+      return
+    }
+    drawerNavigationPending = true
+    scope.launch {
+      try {
+        drawerState.close()
+        navigate()
+      } finally {
+        drawerNavigationPending = false
+      }
+    }
+  }
+
   override fun toggleDrawer(isOpen: Boolean) {
     drawerScope?.launch {
       if(isOpen) drawerState.open() else drawerState.close()
@@ -191,9 +200,6 @@ internal class MainAppComponentImpl(
 
     @Serializable
     data object Profile : Config
-
-    @Serializable
-    data object Polls : Config
 
     @Serializable
     data object Resources : Config

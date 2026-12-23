@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.ChannelMessage
 import app.octocon.app.api.model.MySystem
@@ -57,6 +61,7 @@ import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.interfaces.SettingsInterface
 import app.octocon.app.ui.model.main.settings.SettingsRootComponent
 import app.octocon.app.utils.ColorSchemeParams
+import app.octocon.app.utils.currentPlatform
 import app.octocon.app.utils.DevicePlatform
 import app.octocon.app.utils.MarkdownRenderer
 import app.octocon.app.utils.PlatformUtilities
@@ -90,6 +95,7 @@ import octoconapp.shared.generated.resources.import_failed_pk_body
 import octoconapp.shared.generated.resources.import_failed_sp_body
 import octoconapp.shared.generated.resources.import_pk_body
 import octoconapp.shared.generated.resources.import_pk_title
+import octoconapp.shared.generated.resources.import_plural_kit_json
 import octoconapp.shared.generated.resources.import_sp_body
 import octoconapp.shared.generated.resources.import_sp_title
 import octoconapp.shared.generated.resources.importing_data_body
@@ -152,11 +158,9 @@ import octoconapp.shared.generated.resources.wipe_alters_body
 fun SettingsRootScreen(
   component: SettingsRootComponent
 ) {
-  val account_options = Res.string.account_options.compose
   val notifications = Res.string.notifications.compose
   val login_methods = Res.string.login_methods.compose
   val import_alters = Res.string.import_alters.compose
-  val danger_zone = Res.string.danger_zone.compose
   val app_info = Res.string.app_info.compose
   val app = Res.string.app.compose
 
@@ -168,9 +172,7 @@ fun SettingsRootScreen(
   val platformUtilities: PlatformUtilities = component.platformUtilities
   val system by api.systemMe.collectAsState()
 
-  val isSinglet = settingsData.isSinglet
 
-  val setShowPushNotifications = LocalSetShowPushNotifications.current
 
   OctoScaffold(
     topBar = { topAppBarState, scrollBehavior, _ ->
@@ -217,94 +219,45 @@ fun SettingsRootScreen(
               text = Res.string.security.compose,
               spotlightDescription = Res.string.tooltip_settings_security_desc.compose,
               onClick = component::navigateToSecurity
-            ) }
+            ) },
+            *(if (currentPlatform.isAndroid) arrayOf<@Composable (CardGroupPosition) -> Unit>({ position ->
+              SettingsNavigationItem(
+                cardGroupPosition = position,
+                text = "Резервное копирование",
+                spotlightDescription = "Создание копии локальных чатов и профилей альтеров",
+                onClick = component::navigateToBackup
+              )
+            }) else emptyArray()),
+            { SettingsNavigationItem(
+              cardGroupPosition = it,
+              text = "Отладка",
+              spotlightDescription = "Лог ошибок, стресс-тесты и тест аватарок",
+              onClick = component::navigateToDebug
+            ) },
+            { SettingsNavigationItem(
+              cardGroupPosition = it,
+              text = Res.string.custom_fields.compose,
+              spotlightDescription = Res.string.tooltip_custom_fields_desc.compose,
+              onClick = component::navigateToCustomFields
+            ) },
           )
 
           SettingsSection(
-            account_options,
+            import_alters,
             settingsData,
             {
-              if(!isSinglet) {
-                SettingsNavigationItem(
-                  cardGroupPosition = it,
-                  text = Res.string.custom_fields.compose,
-                  spotlightDescription = Res.string.tooltip_custom_fields_desc.compose,
-                  onClick = component::navigateToCustomFields
-                )
-              }
-            },
-            { SettingsSingletMode(if(isSinglet) CardGroupPosition.SINGLE else CardGroupPosition.END, settings) }
-          )
-
-          if(DevicePlatform.isMobile) {
-            SettingsSection(
-              notifications,
-              settingsData,
-              {
-                SettingsShowPushNotifications(it, settings) { enabled ->
-                  setShowPushNotifications(enabled)
-                }
-              }
-            )
-          }
-
-          if(system.isSuccess) {
-            SettingsSection(
-              login_methods,
-              settingsData,
-              {
-                SettingsGoogleAccount(
-                  it,
-                  system.ensureData,
-                  tryLinkGoogle = api::tryLinkGoogle,
-                  tryUnlinkEmail = api::tryUnlinkEmail,
-                  openURL = platformUtilities::openURL
-                )
-              },
-              {
-                SettingsAppleAccount(
-                  it,
-                  system.ensureData,
-                  tryLinkApple = api::tryLinkApple,
-                  tryUnlinkApple = api::tryUnlinkApple,
-                  openURL = platformUtilities::openURL
-                )
-              },
-              {
-                SettingsDiscordAccount(
-                  it,
-                  system.ensureData,
-                  tryLinkDiscord = api::tryLinkDiscord,
-                  tryUnlinkDiscord = api::tryUnlinkDiscord,
-                  openURL = platformUtilities::openURL
-                )
-              },
-              {
-                SettingsLogOut(
-                  it,
-                  logOut = {
-                    component.logOut()
+              SettingsButtonItem(
+                text = Res.string.import_plural_kit_json.compose,
+                buttonText = Res.string.import.compose,
+                spotlightDescription = Res.string.tooltip_plural_kit_import_desc.compose,
+                cardGroupPosition = it,
+                onClick = {
+                  platformUtilities.openJsonDocument { content ->
+                    api.importPluralKitJson(content)
                   }
-                )
-              }
-            )
-          }
-
-          if(!isSinglet) {
-            SettingsSection(
-              import_alters,
-              settingsData,
-              { SettingsImportSP(it, api::importSP, api) },
-              { SettingsImportPK(it, api::importPK, api) }
-            )
-          }
-
-          SettingsSection(
-            danger_zone,
-            settingsData,
-            { SettingsResetSettings(it, settings::nukeEverything) },
-            { if(!isSinglet) { SettingsWipeAlters(it, api) } },
-            { SettingsDeleteAccount(it, api::deleteAccount) }
+                }
+              )
+            }
           )
 
           SettingsSection(
@@ -315,8 +268,7 @@ fun SettingsRootScreen(
               text = Res.string.open_source_licenses.compose,
               spotlightDescription = Res.string.tooltip_open_source_licenses_desc.compose,
               onClick = component::navigateToOpenSourceLicenses
-            ) },
-            { SettingsServerStatus(it, platformUtilities::openURL) }
+            ) }
           )
 
           item {
@@ -326,61 +278,8 @@ fun SettingsRootScreen(
       }
     }
   )
-}
 
-@Composable
-private fun SettingsSingletMode(
-  cardGroupPosition: CardGroupPosition,
-  settings: SettingsInterface
-) {
-  val settingsData by settings.collectAsState()
-  val isSinglet by derive { settingsData.isSinglet }
 
-  var notificationOpen by state(false)
-
-  SettingsToggleItem(
-    text = Res.string.singlet_mode.compose,
-    value = isSinglet,
-    cardGroupPosition = cardGroupPosition,
-    spotlightDescription = Res.string.tooltip_singlet_mode_desc.compose,
-    updateValue = {
-      settings.setIsSinglet(it)
-      if (it) {
-        notificationOpen = true
-      }
-    }
-  )
-
-  if (notificationOpen) {
-    AlertDialog(
-      icon = {
-        Icon(
-          Icons.Rounded.Person,
-          contentDescription = null
-        )
-      },
-      title = {
-        Text(text = Res.string.singlet_mode.compose)
-      },
-      text = {
-        LazyColumn {
-          item {
-            Text(Res.string.singlet_mode_body.compose)
-          }
-        }
-      },
-      onDismissRequest = { notificationOpen = false },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            notificationOpen = false
-          }
-        ) {
-          Text(Res.string.ok.compose)
-        }
-      }
-    )
-  }
 }
 
 @Composable
