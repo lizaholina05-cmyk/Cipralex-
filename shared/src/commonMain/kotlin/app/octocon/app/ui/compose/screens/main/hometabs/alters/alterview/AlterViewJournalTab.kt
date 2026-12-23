@@ -80,8 +80,6 @@ fun AlterViewJournalTab(
   val api = component.api
   val system by api.systemMe.collectAsState()
 
-  val encryptionIsInitializing by api.encryptionIsInitializing.collectAsState()
-
   val journalEntries by component.journals.collectAsState()
 
   var createJournalEntryDialogOpen by state(false)
@@ -96,8 +94,6 @@ fun AlterViewJournalTab(
   val lazyListState = rememberLazyListState()
   val updateLazyListState = LocalUpdateLazyListState.current
 
-  val isLoaded by component.model.isLoaded.collectAsState()
-
   LaunchedEffect(true) {
     updateLazyListState(lazyListState)
     component.updateCreateJournalEntryDialogFun { createJournalEntryDialogOpen = it }
@@ -110,35 +106,13 @@ fun AlterViewJournalTab(
     component.navigateToJournalEntryView(hoistedEvent.entry.id)
   }
 
-  if (DevicePlatform.isWasm || (journalEntries == null || encryptionIsInitializing || !isLoaded)) {
+  if (DevicePlatform.isWasm) {
     IndeterminateProgressSpinner()
     return
   }
 
-  if (settings.encryptedEncryptionKey == null) {
-    LazyColumn(
-      contentPadding = PaddingValues(GLOBAL_PADDING),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-      modifier = Modifier.fillMaxSize()
-    ) {
-      if(system.ensureData.encryptionInitialized) {
-        item {
-          RecoverEncryptionCard(api = api, settings = component.settings, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-          ResetEncryptionCard(api = api, modifier = Modifier.fillMaxWidth())
-        }
-      } else {
-        item {
-          SetupEncryptionCard(api = api, settings = component.settings)
-        }
-      }
-    }
-    return
-  }
-
   LazyJournalEntryList(
-    journalEntries = journalEntries!!,
+    journalEntries = journalEntries,
     lazyListState = lazyListState,
     launchCreateJournalEntry = { createJournalEntryDialogOpen = true },
     launchEditJournalEntry = {
@@ -283,12 +257,12 @@ private fun LazyJournalEntryList(
               modifier = Modifier.padding(16.dp).fillMaxWidth()
             ) {
               Text(
-                "You haven't written any journal entries yet!",
+                "Записей в дневнике пока нет",
                 style = MaterialTheme.typography.titleMedium
               )
               Spacer(modifier = Modifier.height(8.dp))
               Text(
-                "Write one now to keep track of your day:",
+                "Создайте первую запись, чтобы сохранить заметки:",
                 style = MaterialTheme.typography.bodyMedium.merge(
                   lineHeight = 1.5.em
                 )
@@ -301,7 +275,7 @@ private fun LazyJournalEntryList(
                   contentColor = MaterialTheme.colorScheme.onPrimary
                 )
               ) {
-                Text("Create journal entry")
+                Text("Создать запись")
               }
             }
           }

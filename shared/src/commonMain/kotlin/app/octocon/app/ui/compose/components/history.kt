@@ -1,5 +1,6 @@
 package app.octocon.app.ui.compose.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +38,11 @@ import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryTimeType
 import app.octocon.app.ui.compose.theme.ThemeFromColor
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.effectsSpec
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.timeFormat
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.time.Duration.Companion.minutes
 import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
@@ -53,18 +61,38 @@ fun FrontHistoryItemCard(
   placeholderPainter: Painter,
   settings: Settings
 ) {
-  val timeText = when (frontHistoryItem.type) {
-    FrontHistoryTimeType.PARTIAL ->
-      "${frontHistoryItem.timeStarted.timeFormat()} - ${frontHistoryItem.timeEnded.timeFormat()}"
-
-    FrontHistoryTimeType.ALL_DAY ->
-      "All day"
-
-    FrontHistoryTimeType.INFINITIVE_START ->
-      "Until ${frontHistoryItem.timeEnded.timeFormat()}"
-
-    FrontHistoryTimeType.INFINITIVE_END ->
-      "From ${frontHistoryItem.timeStarted.timeFormat()}"
+  val zone = TimeZone.currentSystemDefault()
+  val interval = frontHistoryItem.timeEnded.toInstant(zone) - frontHistoryItem.timeStarted.toInstant(zone)
+  val showSeconds = interval < 1.minutes
+  fun formatTime(time: kotlinx.datetime.LocalDateTime): String =
+    if (showSeconds) {
+      "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}:${time.second.toString().padStart(2, '0')}"
+    } else {
+      time.timeFormat()
+    }
+  val localAvatar by produceState<ImageBitmap?>(null, alter.avatarUrl) {
+    value = if (alter.avatarUrl?.startsWith("file://") == true) {
+      loadLocalAvatarImage(alter.avatarUrl)
+    } else {
+      null
+    }
+  }
+  val startText = formatTime(frontHistoryItem.timeStarted)
+  val endText = formatTime(frontHistoryItem.timeEnded)
+  val timeText = if (frontHistoryItem.isActive) {
+    when (frontHistoryItem.type) {
+      FrontHistoryTimeType.PARTIAL -> "$startText - сейчас"
+      FrontHistoryTimeType.ALL_DAY -> "Весь день"
+      FrontHistoryTimeType.INFINITIVE_START -> "До сейчас"
+      FrontHistoryTimeType.INFINITIVE_END -> "С $startText"
+    }
+  } else {
+    when (frontHistoryItem.type) {
+      FrontHistoryTimeType.PARTIAL -> "$startText - $endText"
+      FrontHistoryTimeType.ALL_DAY -> "Весь день"
+      FrontHistoryTimeType.INFINITIVE_START -> "До $endText"
+      FrontHistoryTimeType.INFINITIVE_END -> "С $startText"
+    }
   }
 
   // var imageFailedToLoad by state(false)
@@ -111,22 +139,34 @@ fun FrontHistoryItemCard(
                 .clip(MaterialTheme.shapes.medium),
               contentScale = ContentScale.Crop
             )*/
-            KamelImage(
-              {
-                asyncPainterResource(alter.avatarUrl) {
-                  coroutineContext = imageContext
-                  requestBuilder {
-                    cacheControl("max-age=31536000, immutable")
+            if (alter.avatarUrl.startsWith("file://")) {
+              if (localAvatar != null) {
+                Image(
+                  bitmap = localAvatar!!,
+                  contentDescription = "${alter.name} avatar",
+                  modifier = Modifier.size(frontHistoryItemCardHeight)
+                    .clip(MaterialTheme.shapes.medium)
+                )
+              } else {
+                FrontHistoryCardPlaceholderImage(placeholderPainter)
+              }
+            } else {
+              KamelImage(
+                {
+                  asyncPainterResource(alter.avatarUrl) {
+                    coroutineContext = imageContext
+                    requestBuilder {
+                      cacheControl("max-age=31536000, immutable")
+                    }
                   }
-                }
-              },
-              // onLoading = { PlaceholderImage(placeholderPainter) },
-              onFailure = { FrontHistoryCardPlaceholderImage(placeholderPainter) },
-              contentDescription = "${alter.name} avatar",
-              modifier = Modifier.size(frontHistoryItemCardHeight)
-                .clip(MaterialTheme.shapes.medium),
-              animationSpec = effectsSpec()
-            )
+                },
+                onFailure = { FrontHistoryCardPlaceholderImage(placeholderPainter) },
+                contentDescription = "${alter.name} avatar",
+                modifier = Modifier.size(frontHistoryItemCardHeight)
+                  .clip(MaterialTheme.shapes.medium),
+                animationSpec = effectsSpec()
+              )
+            }
           }
 
           Column(

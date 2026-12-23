@@ -1,5 +1,6 @@
 package app.octocon.app.ui.compose.screens.main
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +33,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,7 @@ import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.ioDispatcher
 import app.octocon.app.utils.localeFormatNumber
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.platformFileToImageSrc
 import app.octocon.app.utils.state
 import com.mikepenz.markdown.compose.LocalMarkdownColors
@@ -80,7 +84,6 @@ import io.kamel.image.asyncPainterResource
 import kotlinx.coroutines.launch
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.alter_count
-import octoconapp.shared.generated.resources.count_does_not_include_untracked
 import octoconapp.shared.generated.resources.description
 import octoconapp.shared.generated.resources.error_loading_avatar
 import octoconapp.shared.generated.resources.id
@@ -137,7 +140,6 @@ private fun ProfileRoot(
   val settings by component.settings.collectAsState()
 
   val cornerStyle by derive { settings.cornerStyle }
-  val isSinglet by derive { settings.isSinglet }
 
   val system by component.system.collectAsState()
   val alters by component.alters.collectAsState()
@@ -154,6 +156,14 @@ private fun ProfileRoot(
 
   val systemData = system.ensureData
 
+  val localAvatar by produceState<ImageBitmap?>(null, systemData.avatarUrl) {
+    value = if (systemData.avatarUrl?.startsWith("file://") == true) {
+      loadLocalAvatarImage(systemData.avatarUrl)
+    } else {
+      null
+    }
+  }
+
   val markdownColors = markdownColor()
 
   val coroutineScope = rememberCoroutineScope()
@@ -162,6 +172,8 @@ private fun ProfileRoot(
   val cropState = imageCropper?.imageCropper?.cropState
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by state(AvatarState.Loaded)
+  var avatarPreview by state(selectedImage?.value)
+  var avatarSelectionId by state(0L)
 
   var avatarSheetOpen by state(false)
 
@@ -184,17 +196,27 @@ private fun ProfileRoot(
     }
   }
 
-  LaunchedEffect(selectedImage?.value) {
-    if (selectedImage?.value != null) {
-      avatarState = AvatarState.Preparing
-      val bytes = imageCropper.getCompressedImage()
-      avatarState = AvatarState.Loading
-      component.setSystemAvatar(bytes, "avatar.webp")
+  LaunchedEffect(selectedImage?.value, avatarSelectionId) {
+    val image = selectedImage?.value ?: return@LaunchedEffect
+    avatarPreview = image
+    avatarState = AvatarState.Preparing
+    val bytes = runCatching { imageCropper.getCompressedImage() }.getOrElse {
+      avatarPreview = null
+      avatarState = AvatarState.Loaded
+      return@LaunchedEffect
+    }
+    avatarState = AvatarState.Loading
+    component.setSystemAvatar(bytes, "avatar.webp") { saved ->
+      if (!saved) {
+        avatarPreview = null
+        avatarState = AvatarState.Loaded
+      }
     }
   }
 
   LaunchedEffect(systemData.avatarUrl) {
     if (avatarState == AvatarState.Loading && !systemData.avatarUrl.isNullOrBlank()) {
+      avatarPreview = null
       avatarState = AvatarState.Loaded
     }
   }
@@ -208,28 +230,39 @@ private fun ProfileRoot(
     mode = FileKitMode.Single,
     onResult = { file ->
       file?.let {
+        avatarSelectionId += 1L
+        val selectionId = avatarSelectionId
+        component.cancelPendingSystemAvatarUpdate()
+        imageCropper?.clearSelectedImage()
+        avatarPreview = null
+        avatarState = AvatarState.Preparing
         if(DevicePlatform.usesNativeImageCropper) {
           coroutineScope.launch {
             cropImageNatively(
               file = file,
               platformUtilities = component.platformUtilities,
               onCompressionStart = {
-                avatarState = AvatarState.Preparing
+                if (selectionId == avatarSelectionId) avatarState = AvatarState.Preparing
               },
               onImageReady = { bytes ->
-                avatarState = AvatarState.Loading
-                component.setSystemAvatar(bytes, "avatar.webp")
+                if (selectionId == avatarSelectionId) {
+                  avatarState = AvatarState.Loading
+                  component.setSystemAvatar(bytes, "avatar.webp") { saved ->
+                    if (!saved && selectionId == avatarSelectionId) avatarState = AvatarState.Loaded
+                  }
+                }
               },
               onCanceled = {
-                avatarState = AvatarState.Loaded
+                if (selectionId == avatarSelectionId) avatarState = AvatarState.Loaded
               },
               coroutineScope = coroutineScope
             )
           }
         } else {
           coroutineScope.launch {
-            platformFileToImageSrc(file, component.platformUtilities)?.let {
-              imageCropper!!.setSelectedImage(it)
+            val imageSrc = platformFileToImageSrc(file, component.platformUtilities)
+            if (selectionId == avatarSelectionId && imageSrc != null) {
+              imageCropper?.setSelectedImage(imageSrc)
             }
           }
         }
@@ -272,6 +305,14 @@ private fun ProfileRoot(
               contentAlignment = Alignment.Center
             ) {
               when {
+                avatarState != AvatarState.Loaded && avatarPreview != null -> {
+                  Image(
+                    bitmap = avatarPreview!!,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize()
+                  )
+                }
+
                 avatarState != AvatarState.Loaded -> {
                   Box(
                     modifier = Modifier.fillMaxSize().background(
@@ -315,26 +356,38 @@ private fun ProfileRoot(
                 }
 
                 else -> {
-                  KamelImage(
-                    {
-                      asyncPainterResource(systemData.avatarUrl) {
-                        coroutineContext = coroutineScope.coroutineContext + ioDispatcher
-                        requestBuilder {
-                          cacheControl("max-age=31536000, immutable")
-                        }
-                      }
-                    },
-                    // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-                    onFailure = {
-                      Text(Res.string.error_loading_avatar.compose)
-                    },
-                    contentDescription = stringResource(
-                      Res.string.name_avatar,
-                      systemData.username ?: systemData.id
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                    animationSpec = effectsSpec()
+                  val avatarDescription = stringResource(
+                    Res.string.name_avatar,
+                    systemData.username ?: systemData.id
                   )
+                  if (systemData.avatarUrl?.startsWith("file://") == true) {
+                    if (localAvatar != null) {
+                      Image(
+                        bitmap = localAvatar!!,
+                        contentDescription = avatarDescription,
+                        modifier = Modifier.fillMaxSize()
+                      )
+                    } else {
+                      Text(Res.string.error_loading_avatar.compose)
+                    }
+                  } else {
+                    KamelImage(
+                      {
+                        asyncPainterResource(systemData.avatarUrl!!) {
+                          coroutineContext = coroutineScope.coroutineContext + ioDispatcher
+                          requestBuilder {
+                            cacheControl("max-age=31536000, immutable")
+                          }
+                        }
+                      },
+                      onFailure = {
+                        Text(Res.string.error_loading_avatar.compose)
+                      },
+                      contentDescription = avatarDescription,
+                      modifier = Modifier.fillMaxSize(),
+                      animationSpec = effectsSpec()
+                    )
+                  }
                 }
               }
             }
@@ -349,20 +402,12 @@ private fun ProfileRoot(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           OutlinedTextField(
-            modifier = Modifier.weight(2f).onTapUnconsumed { usernameDialogOpen = true },
+            modifier = Modifier.fillMaxWidth().onTapUnconsumed { usernameDialogOpen = true },
             value = system.ensureData.username ?: Res.string.no_username.compose,
             onValueChange = {},
             readOnly = true,
             singleLine = true,
             label = { Text(Res.string.username.compose) }
-          )
-          OutlinedTextField(
-            modifier = Modifier.weight(1f),
-            value = system.ensureData.id,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(Res.string.id.compose) }
           )
         }
       }
@@ -387,80 +432,39 @@ private fun ProfileRoot(
         )*/
       }
 
-      if(!isSinglet) {
-        item {
-          Column(
-            modifier = Modifier.padding(horizontal = GLOBAL_PADDING, vertical = 8.dp)
+      item {
+        Column(
+          modifier = Modifier.padding(horizontal = GLOBAL_PADDING, vertical = 8.dp)
+        ) {
+          Card(
+            colors = CardDefaults.cardColors(
+              containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
           ) {
-            SpotlightTooltip(
-              title = Res.string.tooltip_alter_count_title.compose,
-              description = Res.string.tooltip_alter_count_desc.compose
+            Row(
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.fillMaxWidth().padding(GLOBAL_PADDING)
             ) {
-              Card(
-                colors = CardDefaults.cardColors(
-                  containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-              ) {
-                Row(
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.fillMaxWidth().padding(GLOBAL_PADDING)
-                ) {
-                  Text(
-                    text = Res.string.alter_count.compose,
-                    style = MaterialTheme.typography.labelLarge
+              Text(text = Res.string.alter_count.compose, style = MaterialTheme.typography.labelLarge)
+              Spacer(modifier = Modifier.size(8.dp))
+              if (showAlterCount) {
+                Text(
+                  text = localeFormatNumber(alters.ensureData.filterNot { it.untracked }.size),
+                  style = MaterialTheme.typography.bodyMedium.merge(
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
                   )
-
-                  Spacer(modifier = Modifier.size(8.dp))
-
-                  if (showAlterCount) {
-                    Text(
-                      text = localeFormatNumber(alters.ensureData.filterNot { it.untracked }.size),
-                      style = MaterialTheme.typography.bodyMedium.merge(
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                      )
-                    )
-                  } else {
-                    FilledTonalButton(
-                      onClick = { showAlterCount = true }
-                    ) {
-                      Text(text = Res.string.tap_to_show.compose)
-                    }
-                  }
+                )
+              } else {
+                FilledTonalButton(onClick = { showAlterCount = true }) {
+                  Text(text = Res.string.tap_to_show.compose)
                 }
               }
-            }
-            Column(
-              modifier = Modifier.padding(
-                top = 11.dp,
-                bottom = 16.dp
-              ),
-              verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Info,
-                  modifier = Modifier.size(16.dp),
-                  contentDescription = null
-                )
-                Text(
-                  Res.string.note.compose,
-                  style = MaterialTheme.typography.labelMedium
-                )
-              }
-              Text(
-                Res.string.count_does_not_include_untracked.compose,
-                style = MaterialTheme.typography.bodySmall
-              )
             }
           }
         }
       }
-
       item {
         Spacer(modifier = Modifier.size(16.dp))
       }

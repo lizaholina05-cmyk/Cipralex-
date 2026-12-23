@@ -1,7 +1,3 @@
-@file:OptIn(ExperimentalWasmDsl::class)
-
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
-
 plugins {
   kotlin("multiplatform")
   id("com.android.library")
@@ -10,23 +6,7 @@ plugins {
 }
 
 kotlin {
-  jvm("desktop")
   androidTarget()
-
-  /*listOf(
-    iosArm64(),
-    iosSimulatorArm64()
-  ).forEach {
-    it.binaries.framework {
-      baseName = "markdown_m3"
-      isStatic = true
-    }
-  }*/
-
-  iosArm64()
-  iosSimulatorArm64()
-
-  wasmJs { browser() }
 
   sourceSets {
     val commonMain by getting {
@@ -35,7 +15,6 @@ kotlin {
         api("org.jetbrains:markdown:0.7.3")
         compileOnly("org.jetbrains.compose.runtime:runtime:1.11.0-alpha03")
         compileOnly("org.jetbrains.compose.material3:material3:1.11.0-alpha03")
-        // compileOnly("org.jetbrains.compose.material3:material3:1.8.0+dev2098")
       }
     }
   }

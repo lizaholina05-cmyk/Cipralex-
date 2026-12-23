@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,6 +67,7 @@ import app.octocon.app.ui.compose.theme.ThemeFromColor
 import app.octocon.app.utils.compose
 import app.octocon.app.utils.dateTimeFormat
 import app.octocon.app.utils.effectsSpec
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.savedState
 import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
@@ -377,10 +381,27 @@ fun LazyItemScope.GlobalJournalEntryCard(
                     amoledMode = settings.amoledMode,
                     reduceMotion = settings.reduceMotion
                   ) {
-                    if (alter.avatarUrl == null || alter.avatarUrl == "") {
-                      GlobalJournalCardPlaceholderImage(placeholderPainter)
-                    } else {
-                      KamelImage(
+                    val localAvatar by produceState<ImageBitmap?>(null, alter.avatarUrl) {
+                      value = if (alter.avatarUrl?.startsWith("file://") == true) {
+                        loadLocalAvatarImage(alter.avatarUrl)
+                      } else {
+                        null
+                      }
+                    }
+                    when {
+                      alter.avatarUrl.isNullOrBlank() -> GlobalJournalCardPlaceholderImage(placeholderPainter)
+                      alter.avatarUrl.startsWith("file://") -> {
+                        if (localAvatar != null) {
+                          Image(
+                            bitmap = localAvatar!!,
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                          )
+                        } else {
+                          GlobalJournalCardPlaceholderImage(placeholderPainter)
+                        }
+                      }
+                      else -> KamelImage(
                         {
                           asyncPainterResource(alter.avatarUrl) {
                             coroutineContext = imageContext
@@ -389,10 +410,7 @@ fun LazyItemScope.GlobalJournalEntryCard(
                             }
                           }
                         },
-                        // onLoading = { PlaceholderImage(placeholderPainter) },
-                        onFailure = {
-                          GlobalJournalCardPlaceholderImage(placeholderPainter)
-                        },
+                        onFailure = { GlobalJournalCardPlaceholderImage(placeholderPainter) },
                         contentDescription = null,
                         modifier = Modifier.size(32.dp).clip(CircleShape),
                         animationSpec = effectsSpec(),

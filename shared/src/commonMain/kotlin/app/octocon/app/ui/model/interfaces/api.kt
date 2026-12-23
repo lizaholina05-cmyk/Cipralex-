@@ -12,6 +12,10 @@ import app.octocon.app.api.clusterFrontData
 import app.octocon.app.api.connectToPhoenixChannel
 import app.octocon.app.api.model.APIError
 import app.octocon.app.api.model.APIResponse
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.contentOrNull
+import app.octocon.app.api.model.BareAlter
 import app.octocon.app.api.model.AlterJournalEntry
 import app.octocon.app.api.model.CollatedFriendData
 import app.octocon.app.api.model.CollatedFriendDataRaw
@@ -34,6 +38,7 @@ import app.octocon.app.api.toState
 import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryItem
 import app.octocon.app.utils.MonthYearPair
 import app.octocon.app.utils.PlatformUtilities
+import app.octocon.app.utils.DebugTestDataFactory
 import app.octocon.app.utils.globalSerializer
 import app.octocon.app.utils.ioDispatcher
 import app.octocon.app.utils.monthDays
@@ -59,6 +64,9 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
@@ -67,6 +75,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Instant
@@ -123,6 +133,12 @@ interface ApiInterface {
   fun loadAlter(alterID: Int)
   fun setAlterPinned(alterID: Int, pinned: Boolean)
   fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any
+  suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean
+  suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>)
+  suspend fun debugGenerateAlters(count: Int): Int
+  suspend fun debugGenerateFrontHistory(days: Int): Int
+  suspend fun debugReloadLocalData(): String
+  suspend fun debugClearGeneratedData(): Int
   fun removeAlterAvatar(alterID: Int)
 
   /* --------------- FRIENDS --------------- */
@@ -145,6 +161,8 @@ interface ApiInterface {
 
   /* --------------- GLOBAL JOURNALS --------------- */
   fun createGlobalJournalEntry(title: String)
+  fun updateLocalGlobalJournalEntry(entry: GlobalJournalEntry)
+  fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry)
   fun deleteGlobalJournalEntry(entryID: String)
   fun lockGlobalJournalEntry(entryID: String)
   fun unlockGlobalJournalEntry(entryID: String)
@@ -192,11 +210,14 @@ interface ApiInterface {
   fun tryLinkApple(openUri: (String) -> Unit)
   fun tryUnlinkApple()
 
+  fun updateLocalSystemId(id: String)
   fun updateUsername(username: String)
   fun updateDescription(description: String?)
-  fun setSystemAvatar(bytes: ByteArray, fileName: String)
+  fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
+  fun cancelPendingSystemAvatarUpdate()
   fun removeSystemAvatar()
 
+  fun importPluralKitJson(json: String)
   fun importSP(spToken: String)
   fun importPK(pkToken: String)
 
@@ -215,6 +236,13 @@ internal class ApiInterfaceImpl(
   override var firebaseMessagingToken: String? = null
 
   var socketSession: PhoenixSocketSession? = null
+
+  private val localWriteMutex = Mutex()
+  private val avatarWriteMutex = Mutex()
+  private var systemAvatarRequestId = 0L
+  private val alterAvatarRequestIds = MutableStateFlow<Map<Int, Long>>(emptyMap())
+  private var localFrontSequence = 0L
+  private var localAltersPersistJob: Job? = null
 
   private val _initComplete = MutableStateFlow(false)
   override val initComplete: StateFlow<Boolean> = _initComplete
@@ -278,55 +306,63 @@ internal class ApiInterfaceImpl(
   private val _encryptionIsInitializing: MutableStateFlow<Boolean> = MutableStateFlow(false)
   override val encryptionIsInitializing: StateFlow<Boolean> = _encryptionIsInitializing
 
-  @OptIn(ExperimentalEncodingApi::class)
   override fun loadClient(initialToken: String, settingsInterface: SettingsInterface) =
     coroutineScope.launch {
-      platformLog("Loading client")
-      val parts = initialToken.split(".")
-      val payload = globalSerializer.decodeFromString<JsonObject>(
-        Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(parts[1])
-          .decodeToString()
-      )
-      val userID = payload["sub"]!!.jsonPrimitive.content
-
-      token.value = initialToken
-      try {
-        withContext(ioDispatcher) {
-          if (!_initComplete.value) {
-            socketSession =
-              connectToPhoenixChannel(
-                token.value,
-                userID,
-                _eventFlow,
-                _errorFlow,
-                coroutineScope
-              ) { json ->
-                if (!_initComplete.value) {
-                  println(json)
-                  val response = globalSerializer.decodeFromString<SocketInitResponse>(json)
-
-                  _systemMe.tryEmit(APIState.Success(response.system))
-                  if(response.batched) return@connectToPhoenixChannel
-
-                  _alters.tryEmit(APIState.Success(response.alters!!))
-                  _tags.tryEmit(APIState.Success(response.tags!!.sortedLocaleAware { it.name }))
-                  _fronts.tryEmit(APIState.Success(response.fronts!!))
-
-                  if(settingsInterface.data.value.isSinglet) {
-                    reloadFriends(false)
-                    reloadFriendRequests(false)
-                  }
-
-                  _initComplete.tryEmit(true)
-                }
-              }
-
-            eventFlow.onEach { message ->
-              handleChannelMessage(message, settingsInterface)
-            }.launchIn(coroutineScope)
+      // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
+      token.value = ""
+      if (!_initComplete.value) {
+        val defaultSystem = MySystem(
+          autoproxyMode = "off", id = "local-guest", lifetimeAlterCount = 0,
+          showSystemTag = false, fields = emptyList(), encryptionInitialized = false
+        )
+        val savedSystem = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-system.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<MySystem>(it) }.getOrNull() }
+        }
+        _systemMe.tryEmit(APIState.Success(savedSystem ?: defaultSystem))
+        val savedAlters = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-alters.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+            .orEmpty()
+        }
+        _alters.tryEmit(APIState.Success(savedAlters))
+        _loadedAlters.tryEmit(emptyMap())
+        val savedTags = readLocalList<MyTag>("octocon-local-tags.json")
+        val savedJournals = readLocalList<GlobalJournalEntry>("octocon-local-journal.json")
+        val savedFronts = withContext(Dispatchers.IO) {
+          val rawFronts = platformUtilities.readLocalData("octocon-local-fronts.json")
+          val frontModels = rawFronts?.let { raw ->
+            runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }.getOrNull()
+              ?: runCatching { globalSerializer.decodeFromString<List<MyFrontItem>>(raw).map { it.front } }.getOrNull()
+          }.orEmpty()
+          frontModels.map { front ->
+            val alter = savedAlters.firstOrNull { it.id == front.alterID }
+            val bare = alter?.let {
+              BareAlter(id = it.id, avatarUrl = it.avatarUrl, color = it.color, name = it.name, pronouns = it.pronouns, pinned = it.pinned)
+            } ?: BareAlter(id = front.alterID)
+            MyFrontItem(
+              alter = bare,
+              front = front,
+              primary = front.timeEnd == null && savedSystem?.primaryFront == front.alterID
+            )
           }
         }
-      } catch (_: Exception) {
+        val savedAlterJournals = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-alter-journals.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
+            .orEmpty()
+        }
+        _tags.tryEmit(APIState.Success(savedTags))
+        _globalJournals.tryEmit(APIState.Success(savedJournals))
+        _alterJournals.tryEmit(savedAlterJournals)
+        _polls.tryEmit(APIState.Success(emptyList()))
+        _fronts.tryEmit(APIState.Success(savedFronts))
+        platformUtilities.updateFrontNotification(
+          savedFronts.filter { it.front.timeEnd == null }.map { it.alter.name ?: "Альтер #${it.alter.id}" },
+          frontChanged = false
+        )
+        _friends.tryEmit(APIState.Success(emptyList()))
+        _initComplete.tryEmit(true)
       }
     }
 
@@ -972,11 +1008,20 @@ internal class ApiInterfaceImpl(
     )
 
   override fun reloadFronts(pushLoadingState: Boolean) =
-    loadResourceOverSocket(
-      _fronts,
-      endpoint = "systems/me/fronting",
-      pushLoadingState = pushLoadingState
-    )
+    if (socketSession == null) {
+      // The local front list is the source of truth in guest mode; never replace it with an empty API result.
+      coroutineScope.launch {
+        if (_fronts.value !is APIState.Success) {
+          _fronts.emit(APIState.Success(emptyList()))
+        }
+      }
+    } else {
+      loadResourceOverSocket(
+        _fronts,
+        endpoint = "systems/me/fronting",
+        pushLoadingState = pushLoadingState
+      )
+    }
 
   override fun loadFrontHistory(
     monthYearPair: MonthYearPair,
@@ -1007,6 +1052,19 @@ internal class ApiInterfaceImpl(
         .toInstant(TimeZone.currentSystemDefault())
         .toEpochMilliseconds() / 1000
 
+    if (socketSession == null) {
+      val localFronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        .map { it.front }
+        .filter { it.timeStart.toEpochMilliseconds() <= endAnchor * 1000 && (it.timeEnd?.toEpochMilliseconds() ?: Long.MAX_VALUE) >= startAnchor * 1000 }
+      val clustered = runCatching { clusterFrontData(localFronts, monthYearPair.second, monthYearPair.first) }
+        .getOrElse { emptyList() }
+      _frontHistory.tryEmit(_frontHistory.value.toMutableMap().apply {
+        this[monthYearPair] = APIState.Success(clustered)
+      })
+      successCallback?.invoke()
+      return
+    }
+
     if (
       !force
       && _frontHistory.value[monthYearPair] != null
@@ -1028,7 +1086,7 @@ internal class ApiInterfaceImpl(
         _frontHistory.tryEmit(
           _frontHistory.value.toMutableMap().apply {
             this[monthYearPair] =
-              APIState.Success(clusterFrontData(response.data!!, monthYearPair.second))
+              APIState.Success(clusterFrontData(response.data!!, monthYearPair.second, monthYearPair.first))
           }
         )
       } else {
@@ -1071,17 +1129,12 @@ internal class ApiInterfaceImpl(
       pushLoadingState = pushLoadingState
     )
 
-  override fun loadAlterJournals(alterID: Int) =
-    sendAPIRequest(
-      Get,
-      "systems/me/alters/$alterID/journals"
-    ) { isSuccess, response ->
-      if (isSuccess) {
-        _alterJournals.tryEmit(
-          _alterJournals.value.plus(alterID to response.data!!)
-        )
-      }
+  override fun loadAlterJournals(alterID: Int) {
+    // Alter journals are local-only in guest mode; the local store is loaded at startup.
+    if (alterID !in _alterJournals.value) {
+      _alterJournals.value = _alterJournals.value + (alterID to emptyList())
     }
+  }
 
   override fun reloadPolls(pushLoadingState: Boolean) =
     loadResourceOverSocket(
@@ -1097,6 +1150,19 @@ internal class ApiInterfaceImpl(
     noinline postProcessorFunction: ((ResponseType) -> ResponseType)? = null
   ) =
     coroutineScope.launch {
+      // No socket exists in guest mode. Complete list resources locally instead
+      // of publishing Loading and waiting for a response that can never arrive.
+      if (socketSession == null) {
+        @Suppress("UNCHECKED_CAST")
+        val emptyValue: ResponseType = when (endpoint) {
+          "systems/me/alters", "systems/me/tags", "systems/me/fronting",
+          "friends", "journals", "polls" -> emptyList<Any>() as ResponseType
+          "friend-requests" -> FriendRequests() as ResponseType
+          else -> return@launch
+        }
+        stateFlow.emit(APIState.Success(postProcessorFunction?.invoke(emptyValue) ?: emptyValue))
+        return@launch
+      }
       if (pushLoadingState) {
         stateFlow.emit(APIState.Loading())
       }
@@ -1135,144 +1201,309 @@ internal class ApiInterfaceImpl(
 
   /* --------------- ALTERS --------------- */
 
-  override fun createAlter(name: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(name)
-        )
-      )
+  override fun createAlter(name: String) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    val now = kotlin.time.Clock.System.now()
+    val alter = MyAlter(
+      fields = emptyList(),
+      id = (current.maxOfOrNull { it.id } ?: 0) + 1,
+      name = cleanName,
+      securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+      insertedAt = now,
+      updatedAt = now,
+      userID = "local-guest"
     )
+    _alters.tryEmit(APIState.Success(current + alter))
+    _loadedAlters.value = _loadedAlters.value + (alter.id to APIState.Success(alter))
+    persistLocalAlters()
+  }
 
-  override fun deleteAlter(alterID: Int) =
-    sendAPIRequest<JsonElement>(
-      Delete,
-      "systems/me/alters/$alterID"
-    ) { isSuccess, _ ->
-      if (isSuccess) {
-        platformUtilities.updateWidgets()
+  override fun deleteAlter(alterID: Int) {
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    _alters.tryEmit(APIState.Success(current.filterNot { it.id == alterID }))
+    _loadedAlters.value = _loadedAlters.value - alterID
+    val currentFronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
+    _fronts.tryEmit(APIState.Success(currentFronts.filterNot { it.front.alterID == alterID }))
+    if ((_systemMe.value as? APIState.Success)?.data?.primaryFront == alterID) {
+      (_systemMe.value as? APIState.Success)?.data?.let { system ->
+        _systemMe.tryEmit(APIState.Success(system.copy(primaryFront = null)))
       }
     }
+    persistLocalAlters()
+    platformUtilities.updateWidgets()
+  }
 
+  override fun loadAlter(alterID: Int) {
+    val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID }
+    _loadedAlters.value = _loadedAlters.value + (alterID to (alter?.let { APIState.Success(it) } ?: APIState.Error("Alter not found locally")))
+  }
 
-  override fun loadAlter(alterID: Int) =
-    sendAPIRequest<MyAlter>(
-      Get,
-      "systems/me/alters/$alterID"
-    ) { isSuccess, response ->
-      _loadedAlters.tryEmit(
-        _loadedAlters.value.toMutableMap().apply {
-          this[alterID] = if (isSuccess) {
-            APIState.Success(response.data!!)
-          } else {
-            APIState.Error("Failed to load alter")
-          }
-        }
-      )
+  override fun setAlterPinned(alterID: Int, pinned: Boolean) {
+    val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID } ?: return
+    updateLocalAlter(alter.copy(pinned = pinned))
+  }
+
+  override suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+    val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withContext false
+    val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withContext false
+    val versionedPath = localPath.substringBefore('?') + "?v=" + kotlin.time.Clock.System.now().toEpochMilliseconds()
+    updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+    true
+  }
+
+  override suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>) = withContext(Dispatchers.IO) {
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    val updated = current.map { alter ->
+      if (urls.containsKey(alter.id)) alter.copy(avatarUrl = urls[alter.id]) else alter
     }
+    _alters.tryEmit(APIState.Success(updated))
+    _loadedAlters.value = _loadedAlters.value + updated.associate { it.id to APIState.Success(it) }
+    localWriteMutex.withLock {
+      platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(updated))
+    }
+  }
 
-  override fun setAlterPinned(alterID: Int, pinned: Boolean) =
-    sendAPIRequest(
-      HttpMethod.Patch,
-      "systems/me/alters/${alterID}",
-      buildRequestBody(
-        mapOf(
-          "pinned" to globalSerializer.encodeToJsonElement(pinned)
+  override suspend fun debugGenerateAlters(count: Int): Int = withContext(Dispatchers.IO) {
+    require(count in setOf(100, 1000, 3200)) { "Поддерживаются наборы 100, 1000 или 3200 альтеров." }
+    localWriteMutex.withLock {
+      val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+      val firstId = (current.maxOfOrNull { it.id } ?: 0) + 1
+      val now = kotlin.time.Clock.System.now()
+      val generated = (0 until count).map { index ->
+        app.octocon.app.api.model.MyAlter(
+          fields = emptyList(),
+          id = firstId + index,
+          name = "Тестовый альтер " + (index + 1),
+          alias = "debug-generated",
+          color = DebugTestDataFactory.colors[index % DebugTestDataFactory.colors.size],
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now,
+          updatedAt = now,
+          userID = "local-guest"
         )
-      )
-    )
-
-  override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String) =
-    launchIO {
-      app.octocon.app.api.setAlterAvatar(token.value, alterID, bytes, fileName).emitError()
+      }
+      val updated = current + generated
+      _alters.value = APIState.Success(updated)
+      _loadedAlters.value = _loadedAlters.value + generated.associate { it.id to APIState.Success(it) }
+      platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(updated))
+      val currentTags = (_tags.value as? APIState.Success)?.data.orEmpty()
+      val groupCount = 8
+      val debugTags = (0 until groupCount).map { group ->
+        val members = generated.filterIndexed { index, _ -> index % groupCount == group }.map { it.id }
+        app.octocon.app.api.model.MyTag(
+          id = "debug-group-" + firstId + "-" + group,
+          name = "Тестовая группа " + (group + 1),
+          color = DebugTestDataFactory.colors[group % DebugTestDataFactory.colors.size],
+          userId = "local-guest",
+          alters = members,
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now,
+          updatedAt = now
+        )
+      }
+      val updatedTags = currentTags.filterNot { it.id.startsWith("debug-group-") } + debugTags
+      _tags.value = APIState.Success(updatedTags)
+      platformUtilities.writeLocalData("octocon-local-tags.json", globalSerializer.encodeToString(updatedTags))
+      generated.size
     }
+  }
 
-  override fun removeAlterAvatar(alterID: Int) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/alters/$alterID/avatar"
-    )
+  override suspend fun debugGenerateFrontHistory(days: Int): Int = withContext(Dispatchers.IO) {
+    require(days == 7 || days == 30) { "Можно сгенерировать историю за 7 или 30 дней." }
+    localWriteMutex.withLock {
+      val alters = (_alters.value as? APIState.Success)?.data.orEmpty()
+      require(alters.size >= 3) { "Для генерации истории нужны хотя бы три альтера." }
+      val selected = alters.takeLast(3)
+      val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+      val startMs = nowMs - days.toLong() * 24L * 60L * 60L * 1000L
+      val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs)
+        .mapIndexed { index, front -> front.copy(id = "debug-front-" + nowMs + "-" + index) }
+      val wrappers = intervals.map { front ->
+        val alter = selected.first { it.id == front.alterID }
+        MyFrontItem(
+          alter = BareAlter(
+            id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color,
+            name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned
+          ),
+          front = front,
+          primary = false
+        )
+      }
+      val combined = (_fronts.value as? APIState.Success)?.data.orEmpty() + wrappers
+      _fronts.value = APIState.Success(combined)
+      persistLocalFrontsLocked(combined)
+      intervals.size
+    }
+  }
+
+  override suspend fun debugReloadLocalData(): String = withContext(Dispatchers.IO) {
+    localWriteMutex.withLock {
+      val alters = platformUtilities.readLocalData("octocon-local-alters.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+        ?: emptyList()
+      val tags = platformUtilities.readLocalData("octocon-local-tags.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<List<MyTag>>(it) }.getOrNull() }
+        ?: emptyList()
+      val rawFronts = platformUtilities.readLocalData("octocon-local-fronts.json")
+      val fronts = rawFronts?.let { raw ->
+        runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }.getOrNull()
+      }.orEmpty().map { front ->
+        val alter = alters.firstOrNull { it.id == front.alterID }
+        MyFrontItem(
+          alter = alter?.let { BareAlter(it.id, it.avatarUrl, it.color, it.name, it.pronouns, it.pinned) }
+            ?: BareAlter(front.alterID),
+          front = front,
+          primary = front.timeEnd == null
+        )
+      }
+      val system = platformUtilities.readLocalData("octocon-local-system.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<MySystem>(it) }.getOrNull() }
+      val journals = platformUtilities.readLocalData("octocon-local-journal.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<List<GlobalJournalEntry>>(it) }.getOrNull() }
+        ?: emptyList()
+      val alterJournals = platformUtilities.readLocalData("octocon-local-alter-journals.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
+        ?: emptyMap()
+      system?.let { _systemMe.value = APIState.Success(it) }
+      _globalJournals.value = APIState.Success(journals)
+      _alterJournals.value = alterJournals
+      _alters.value = APIState.Success(alters)
+      _loadedAlters.value = emptyMap()
+      _tags.value = APIState.Success(tags)
+      _fronts.value = APIState.Success(fronts)
+      "Перечитано с диска: " + alters.size + " альтеров, " + tags.size +
+        " тегов, " + fronts.size + " интервалов фронта, " + journals.size + " записей дневника."
+    }
+  }
+
+  override suspend fun debugClearGeneratedData(): Int = withContext(Dispatchers.IO) {
+    localWriteMutex.withLock {
+      val alters = (_alters.value as? APIState.Success)?.data.orEmpty()
+      val removedIds = alters.filter { it.alias == "debug-generated" }.map { it.id }.toSet()
+      val remainingAlters = alters.filterNot { it.id in removedIds }
+      val fronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.front.id.startsWith("debug-front-") || it.front.alterID in removedIds }
+      val tags = (_tags.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.id.startsWith("debug-group-") }
+      _alters.value = APIState.Success(remainingAlters)
+      _loadedAlters.value = _loadedAlters.value.filterKeys { it !in removedIds }
+      _fronts.value = APIState.Success(fronts)
+      _tags.value = APIState.Success(tags)
+      platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(remainingAlters))
+      platformUtilities.writeLocalData("octocon-local-fronts.json", globalSerializer.encodeToString(fronts.map { it.front }))
+      platformUtilities.writeLocalData("octocon-local-tags.json", globalSerializer.encodeToString(tags))
+      removedIds.size
+    }
+  }
+
+
+  override fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String): Any {
+    val requestId = (alterAvatarRequestIds.value[alterID] ?: 0L) + 1L
+    alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to requestId)
+    return coroutineScope.launch(Dispatchers.IO) {
+      avatarWriteMutex.withLock {
+        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
+        val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock
+        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock
+        val cacheVersion = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val versionedPath = localPath.substringBefore('?') + "?v=$cacheVersion-$requestId"
+        val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
+        updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+      }
+    }
+  }
+
+  override fun removeAlterAvatar(alterID: Int) {
+    alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to ((alterAvatarRequestIds.value[alterID] ?: 0L) + 1L))
+    coroutineScope.launch(Dispatchers.IO) {
+      avatarWriteMutex.withLock {
+        val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID } ?: return@withLock
+        alter.avatarUrl?.substringBefore('?')?.let(platformUtilities::deleteLocalAvatar)
+        updateLocalAlter(alter.copy(avatarUrl = null))
+      }
+    }
+  }
 
   /* --------------- FRONTS --------------- */
 
-  override fun endFront(alterID: Int) =
-    sendAPIRequest<JsonElement>(
-      Post,
-      "systems/me/front/end",
-      buildRequestBody(
-        mapOf(
-          "id" to globalSerializer.encodeToJsonElement(alterID)
+  override fun endFront(alterID: Int) {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val now = kotlin.time.Clock.System.now()
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val hadActiveInterval = current.any { it.front.alterID == alterID && it.front.timeEnd == null }
+        val updated = current.map { item ->
+          if (item.front.alterID == alterID && item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
+        }
+        _fronts.value = APIState.Success(updated)
+        val system = (_systemMe.value as? APIState.Success)?.data
+        if (system?.primaryFront == alterID) _systemMe.value = APIState.Success(system.copy(primaryFront = null))
+        persistLocalFrontsLocked(updated)
+        platformUtilities.updateFrontNotification(
+          updated.filter { it.front.timeEnd == null }.map { it.alter.name ?: "Альтер #${it.alter.id}" },
+          frontChanged = hadActiveInterval
         )
-      )
-    ) { isSuccess, _ ->
-      if (isSuccess) {
-        platformUtilities.updateWidgets()
       }
+      clearAllFrontHistory()
+      platformUtilities.updateWidgets()
     }
+  }
 
-  override fun startFront(alterID: Int) =
-    sendAPIRequest<JsonElement>(
-      Post,
-      "systems/me/front/start",
-      buildRequestBody(
-        mapOf(
-          "id" to globalSerializer.encodeToJsonElement(alterID)
-        )
-      )
-    ) { isSuccess, _ ->
-      if (isSuccess) {
-        platformUtilities.updateWidgets()
+  // Adding a co-fronter preserves every other active alter; setting a front replaces the current set.
+  override fun startFront(alterID: Int) = addLocalFront(alterID, closeExisting = false)
+
+  override fun setFront(alterID: Int) = addLocalFront(alterID, closeExisting = true)
+
+  override fun setPrimaryFront(alterID: Int?) {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val activeAlterIds = current.asSequence()
+          .filter { it.front.timeEnd == null }
+          .map { it.front.alterID }
+          .toSet()
+        val selectedPrimary = alterID?.takeIf { it in activeAlterIds }
+        (_systemMe.value as? APIState.Success)?.data?.let {
+          _systemMe.value = APIState.Success(it.copy(primaryFront = selectedPrimary))
+        }
+        // Closed history records are never marked as current primary.
+        val updated = current.map { item ->
+          item.copy(primary = item.front.timeEnd == null && item.front.alterID == selectedPrimary)
+        }
+        _fronts.value = APIState.Success(updated)
+        persistLocalFrontsLocked(updated)
       }
+      platformUtilities.updateWidgets()
     }
+  }
 
-  override fun setFront(alterID: Int) =
-    sendAPIRequest<JsonElement>(
-      Post,
-      "systems/me/front/set",
-      buildRequestBody(
-        mapOf(
-          "id" to globalSerializer.encodeToJsonElement(alterID)
-        )
-      )
-    ) { isSuccess, _ ->
-      if (isSuccess) {
-        platformUtilities.updateWidgets()
+  override fun editFrontComment(frontID: String, comment: String) {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val updated = current.map { item ->
+          if (item.front.id == frontID) item.copy(front = item.front.copy(comment = comment.ifBlank { null })) else item
+        }
+        _fronts.value = APIState.Success(updated)
+        persistLocalFrontsLocked(updated)
       }
+      clearAllFrontHistory()
     }
+  }
 
-  override fun setPrimaryFront(alterID: Int?) =
-    sendAPIRequest<JsonElement>(
-      Post,
-      "systems/me/front/primary",
-      buildRequestBody(
-        mapOf(
-          "id" to globalSerializer.encodeToJsonElement(alterID)
-        )
-      )
-    ) { isSuccess, _ ->
-      if (isSuccess) {
-        platformUtilities.updateWidgets()
+  override fun deleteFront(frontID: String) {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        val updated = current.filterNot { it.front.id == frontID }
+        _fronts.value = APIState.Success(updated)
+        persistLocalFrontsLocked(updated)
       }
+      clearAllFrontHistory()
     }
-
-  override fun editFrontComment(frontID: String, comment: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/front/$frontID/comment",
-      buildRequestBody(
-        mapOf(
-          "comment" to globalSerializer.encodeToJsonElement(comment)
-        )
-      )
-    )
-
-  override fun deleteFront(frontID: String) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/front/$frontID"
-    )
+  }
 
   /* --------------- FRIENDS --------------- */
 
@@ -1344,179 +1575,262 @@ internal class ApiInterfaceImpl(
 
   /* --------------- JOURNALS --------------- */
 
-  override fun createGlobalJournalEntry(title: String) =
-    sendAPIRequest(
-      Post,
-      "journals",
-      buildRequestBody(
-        mapOf(
-          "title" to globalSerializer.encodeToJsonElement(title)
-        )
+  override fun createGlobalJournalEntry(title: String) {
+    val now = kotlin.time.Clock.System.now()
+    val entry = GlobalJournalEntry(
+      id = "local-${now.toEpochMilliseconds()}", title = title, content = null,
+      color = null, locked = false, pinned = false, insertedAt = now,
+      updatedAt = now, userId = "local-guest", alters = emptyList()
+    )
+    val current = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+    _globalJournals.tryEmit(APIState.Success(current + entry))
+    persistLocalJournals()
+  }
+
+  private suspend inline fun <reified T> readLocalList(fileName: String): List<T> =
+    withContext(Dispatchers.IO) {
+      platformUtilities.readLocalData(fileName)
+        ?.let { runCatching { globalSerializer.decodeFromString<List<T>>(it) }.getOrNull() }
+        .orEmpty()
+    }
+
+  private fun persistLocalTags() = persistLocalList("octocon-local-tags.json", (_tags.value as? APIState.Success)?.data.orEmpty())
+  // Snapshot is read only after acquiring the mutex; callers that already hold it use the Locked variant.
+  private fun persistLocalFronts() {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        persistLocalFrontsLocked((_fronts.value as? APIState.Success)?.data.orEmpty())
+      }
+    }
+  }
+
+  private suspend fun persistLocalFrontsLocked(fronts: List<MyFrontItem>) {
+    // Store the append-only interval list, not the UI wrapper containing alter/primary metadata.
+    runCatching {
+      platformUtilities.writeLocalData(
+        "octocon-local-fronts.json",
+        globalSerializer.encodeToString(fronts.map { it.front })
       )
-    )
+    }.onFailure { platformLog("Failed to save octocon-local-fronts.json: ${it.message}") }
+  }
+  private fun persistLocalJournals() = persistLocalList("octocon-local-journal.json", (_globalJournals.value as? APIState.Success)?.data.orEmpty())
 
-  override fun deleteGlobalJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Delete,
-      "journals/$entryID"
-    )
+  private inline fun <reified T> persistLocalList(fileName: String, value: T) {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching { platformUtilities.writeLocalData(fileName, globalSerializer.encodeToString(value)) }
+          .onFailure { platformLog("Failed to save $fileName: ${it.message}") }
+      }
+    }
+  }
 
-  override fun lockGlobalJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "journals/$entryID/lock"
-    )
+  private fun persistLocalAlterJournals() {
+    val snapshot = _alterJournals.value
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching {
+          platformUtilities.writeLocalData("octocon-local-alter-journals.json", globalSerializer.encodeToString(snapshot))
+        }.onFailure { platformLog("Failed to save local alter journals: ${it.message}") }
+      }
+    }
+  }
 
-  override fun unlockGlobalJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "journals/$entryID/unlock"
+  private fun createLocalTag(name: String, parentTagID: String?) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    val now = kotlin.time.Clock.System.now()
+    val current = (_tags.value as? APIState.Success)?.data.orEmpty()
+    val tag = MyTag(
+      id = "local-${now.toEpochMilliseconds()}-${current.size}", name = cleanName,
+      userId = "local-guest", alters = emptyList(),
+      securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+      parentTagID = parentTagID, insertedAt = now, updatedAt = now
     )
+    _tags.tryEmit(APIState.Success(current + tag))
+    persistLocalTags()
+  }
 
-  override fun pinGlobalJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "journals/$entryID/pin"
-    )
+  private fun addLocalFront(alterID: Int, closeExisting: Boolean) {
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val alter = (_alters.value as? APIState.Success)?.data.orEmpty().find { it.id == alterID }
+          ?: return@withLock
+        val now = kotlin.time.Clock.System.now()
+        val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        if (!closeExisting && current.any { it.front.alterID == alterID && it.front.timeEnd == null }) return@withLock
 
-  override fun unpinGlobalJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "journals/$entryID/unpin"
-    )
-
-  override fun attachAlterToGlobalJournalEntry(entryID: String, alterID: Int) =
-    sendAPIRequest(
-      Post,
-      "journals/$entryID/alter",
-      buildRequestBody(
-        mapOf(
-          "alter_id" to globalSerializer.encodeToJsonElement(alterID)
+        // Close all active intervals before appending the new interval; never alter closed records.
+        val closed = if (closeExisting) current.map { item ->
+          if (item.front.timeEnd == null) item.copy(front = item.front.copy(timeEnd = now)) else item
+        } else current
+        val currentPrimary = (_systemMe.value as? APIState.Success)?.data?.primaryFront
+        val newIsPrimary = closeExisting
+        val front = MyFront(
+          id = "local-front-${now.toEpochMilliseconds()}-${localFrontSequence++}-${alterID}",
+          alterID = alterID, timeStart = now, timeEnd = null, userID = "local-guest"
         )
-      )
-    )
-
-  override fun detachAlterFromGlobalJournalEntry(entryID: String, alterID: Int) =
-    sendAPIRequest(
-      Delete,
-      "journals/$entryID/alter",
-      buildRequestBody(
-        mapOf(
-          "alter_id" to globalSerializer.encodeToJsonElement(alterID)
+        val bare = BareAlter(
+          id = alter.id, avatarUrl = alter.avatarUrl, color = alter.color,
+          name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned
         )
-      )
-    )
-
-  override fun createAlterJournalEntry(alterID: Int, title: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters/$alterID/journals",
-      buildRequestBody(
-        mapOf(
-          "title" to globalSerializer.encodeToJsonElement(title)
+        val updated = closed.map { item ->
+          item.copy(primary = item.front.timeEnd == null && item.front.alterID == currentPrimary && !closeExisting)
+        } + MyFrontItem(alter = bare, front = front, primary = newIsPrimary)
+        _fronts.value = APIState.Success(updated)
+        if (closeExisting) {
+          (_systemMe.value as? APIState.Success)?.data?.let {
+            _systemMe.value = APIState.Success(it.copy(primaryFront = alterID))
+          }
+        }
+        persistLocalFrontsLocked(updated)
+        platformUtilities.updateFrontNotification(
+          updated.filter { it.front.timeEnd == null }.map { it.alter.name ?: "Альтер #${it.alter.id}" },
+          frontChanged = true
         )
-      )
-    )
+      }
+      clearAllFrontHistory()
+      platformUtilities.updateWidgets()
+    }
+  }
 
-  override fun deleteAlterJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/alters/journals/$entryID"
-    )
+  private fun updateGlobalJournalEntry(entryID: String, transform: (GlobalJournalEntry) -> GlobalJournalEntry) {
+    val current = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+    _globalJournals.tryEmit(APIState.Success(current.map { if (it.id == entryID) transform(it) else it }))
+    persistLocalJournals()
+  }
 
-  override fun lockAlterJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters/journals/$entryID/lock"
-    )
+  private fun updateAlterJournalEntry(entryID: String, transform: (AlterJournalEntry) -> AlterJournalEntry) {
+    _alterJournals.value = _alterJournals.value.mapValues { (_, entries) -> entries.map { if (it.id == entryID) transform(it) else it } }
+    persistLocalAlterJournals()
+  }
 
-  override fun unlockAlterJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters/journals/$entryID/unlock"
-    )
+  fun updateLocalAlter(alter: MyAlter) {
+    val current = (_alters.value as? APIState.Success)?.data.orEmpty()
+    val updated = if (current.any { it.id == alter.id }) {
+      current.map { if (it.id == alter.id) alter else it }
+    } else {
+      current + alter
+    }
+    _alters.tryEmit(APIState.Success(updated))
+    _loadedAlters.value = _loadedAlters.value + (alter.id to APIState.Success(alter))
+    persistLocalAlters()
+  }
 
-  override fun pinAlterJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters/journals/$entryID/pin"
-    )
+  private fun persistLocalAlters() {
+    // Coalesce bursts of edits (e.g. rapid field changes) into one background JSON write.
+    localAltersPersistJob?.cancel()
+    localAltersPersistJob = coroutineScope.launch(Dispatchers.IO) {
+      delay(250)
+      localWriteMutex.withLock {
+        val snapshot = (_alters.value as? APIState.Success)?.data ?: return@withLock
+        runCatching {
+          platformUtilities.writeLocalData(
+            "octocon-local-alters.json",
+            globalSerializer.encodeToString(snapshot)
+          )
+        }.onFailure { platformLog("Failed to save local alters: ${it.message}") }
+      }
+    }
+  }
 
-  override fun unpinAlterJournalEntry(entryID: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/alters/journals/$entryID/unpin"
+  fun updateLocalTag(tag: MyTag) {
+    val current = (_tags.value as? APIState.Success)?.data.orEmpty()
+    val updated = if (current.any { it.id == tag.id }) {
+      current.map { if (it.id == tag.id) tag else it }
+    } else {
+      current + tag
+    }
+    _tags.tryEmit(APIState.Success(updated))
+    persistLocalTags()
+  }
+
+  override fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry) {
+    val current = _alterJournals.value[alterID].orEmpty()
+    val updated = if (current.any { it.id == entry.id }) current.map { if (it.id == entry.id) entry else it } else current + entry
+    _alterJournals.value = _alterJournals.value + (alterID to updated)
+    persistLocalAlterJournals()
+  }
+
+  override fun updateLocalGlobalJournalEntry(entry: GlobalJournalEntry) {
+    val current = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+    val updated = if (current.any { it.id == entry.id }) current.map { if (it.id == entry.id) entry else it } else current + entry
+    _globalJournals.tryEmit(APIState.Success(updated))
+    persistLocalJournals()
+  }
+
+  override fun deleteGlobalJournalEntry(entryID: String) {
+    _globalJournals.tryEmit(APIState.Success((_globalJournals.value as? APIState.Success)?.data.orEmpty().filterNot { it.id == entryID }))
+    persistLocalJournals()
+  }
+
+  override fun lockGlobalJournalEntry(entryID: String) = updateGlobalJournalEntry(entryID) { it.copy(locked = true) }
+
+  override fun unlockGlobalJournalEntry(entryID: String) = updateGlobalJournalEntry(entryID) { it.copy(locked = false) }
+
+  override fun pinGlobalJournalEntry(entryID: String) = updateGlobalJournalEntry(entryID) { it.copy(pinned = true) }
+
+  override fun unpinGlobalJournalEntry(entryID: String) = updateGlobalJournalEntry(entryID) { it.copy(pinned = false) }
+
+  override fun attachAlterToGlobalJournalEntry(entryID: String, alterID: Int) = updateGlobalJournalEntry(entryID) { it.copy(alters = (it.alters + alterID).distinct()) }
+
+  override fun detachAlterFromGlobalJournalEntry(entryID: String, alterID: Int) = updateGlobalJournalEntry(entryID) { it.copy(alters = it.alters.filterNot { id -> id == alterID }) }
+
+  override fun createAlterJournalEntry(alterID: Int, title: String) {
+    val now = kotlin.time.Clock.System.now()
+    val entry = AlterJournalEntry(
+      id = "local-${now.toEpochMilliseconds()}", title = title, content = null, color = null,
+      locked = false, pinned = false, insertedAt = now, updatedAt = now,
+      userId = "local-guest", alterID = alterID
     )
+    val updated = _alterJournals.value + (alterID to (_alterJournals.value[alterID].orEmpty() + entry))
+    _alterJournals.value = updated
+    persistLocalAlterJournals()
+  }
+
+  override fun deleteAlterJournalEntry(entryID: String) {
+    _alterJournals.value = _alterJournals.value.mapValues { (_, entries) -> entries.filterNot { it.id == entryID } }
+    persistLocalAlterJournals()
+  }
+
+  override fun lockAlterJournalEntry(entryID: String) = updateAlterJournalEntry(entryID) { it.copy(locked = true) }
+
+  override fun unlockAlterJournalEntry(entryID: String) = updateAlterJournalEntry(entryID) { it.copy(locked = false) }
+
+  override fun pinAlterJournalEntry(entryID: String) = updateAlterJournalEntry(entryID) { it.copy(pinned = true) }
+
+  override fun unpinAlterJournalEntry(entryID: String) = updateAlterJournalEntry(entryID) { it.copy(pinned = false) }
 
   /* --------------- TAGS --------------- */
 
-  override fun createTag(name: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/tags",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(name)
-        )
-      )
-    )
+  override fun createTag(name: String) = createLocalTag(name, null)
 
-  override fun createTag(name: String, parentTagID: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/tags",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(name),
-          "parent_tag_id" to globalSerializer.encodeToJsonElement(parentTagID)
-        )
-      )
-    )
+  override fun createTag(name: String, parentTagID: String) = createLocalTag(name, parentTagID)
 
-  override fun deleteTag(tagID: String) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/tags/$tagID"
-    )
+  override fun deleteTag(tagID: String) {
+    val updated = (_tags.value as? APIState.Success)?.data.orEmpty().filterNot { it.id == tagID }.map { if (it.parentTagID == tagID) it.copy(parentTagID = null) else it }
+    _tags.tryEmit(APIState.Success(updated))
+    persistLocalTags()
+  }
 
-  override fun attachAlterToTag(tagID: String, alterID: Int) =
-    sendAPIRequest(
-      Post,
-      "systems/me/tags/$tagID/alter",
-      buildRequestBody(
-        mapOf(
-          "alter_id" to globalSerializer.encodeToJsonElement(alterID)
-        )
-      )
-    )
+  override fun attachAlterToTag(tagID: String, alterID: Int) {
+    val tag = (_tags.value as? APIState.Success)?.data.orEmpty().find { it.id == tagID } ?: return
+    updateLocalTag(tag.copy(alters = (tag.alters + alterID).distinct()))
+  }
 
-  override fun detachAlterFromTag(tagID: String, alterID: Int) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/tags/$tagID/alter",
-      buildRequestBody(
-        mapOf(
-          "alter_id" to globalSerializer.encodeToJsonElement(alterID)
-        )
-      )
-    )
+  override fun detachAlterFromTag(tagID: String, alterID: Int) {
+    val tag = (_tags.value as? APIState.Success)?.data.orEmpty().find { it.id == tagID } ?: return
+    updateLocalTag(tag.copy(alters = tag.alters.filterNot { it == alterID }))
+  }
 
-  override fun setParentTagID(tagID: String, parentTagID: String) =
-    sendAPIRequest(
-      Post,
-      "systems/me/tags/$tagID/parent",
-      buildRequestBody(
-        mapOf(
-          "parent_tag_id" to globalSerializer.encodeToJsonElement(parentTagID)
-        )
-      )
-    )
+  override fun setParentTagID(tagID: String, parentTagID: String) {
+    val tag = (_tags.value as? APIState.Success)?.data.orEmpty().find { it.id == tagID } ?: return
+    updateLocalTag(tag.copy(parentTagID = parentTagID))
+  }
 
-  override fun removeParentTagID(tagID: String) =
-    sendAPIRequest(
-      Delete,
-      "systems/me/tags/$tagID/parent"
-    )
+  override fun removeParentTagID(tagID: String) {
+    val tag = (_tags.value as? APIState.Success)?.data.orEmpty().find { it.id == tagID } ?: return
+    updateLocalTag(tag.copy(parentTagID = null))
+  }
 
   /* --------------- POLLS --------------- */
 
@@ -1562,47 +1876,47 @@ internal class ApiInterfaceImpl(
     }
   }
 
-  override fun createCustomField(name: String, type: CustomFieldType) =
-    sendAPIRequest(
-      Post,
-      "settings/fields",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(name),
-          "type" to globalSerializer.encodeToJsonElement(type.internalName)
-        )
-      )
-    )
+  private fun updateLocalSystem(transform: (MySystem) -> MySystem) {
+    val current = (_systemMe.value as? APIState.Success)?.data ?: return
+    val updated = transform(current)
+    _systemMe.tryEmit(APIState.Success(updated))
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching {
+          platformUtilities.writeLocalData("octocon-local-system.json", globalSerializer.encodeToString(updated))
+        }.onFailure { platformLog("Failed to save local system profile: ${it.message}") }
+      }
+    }
+  }
 
-  override fun deleteCustomField(id: String) =
-    sendAPIRequest(
-      Delete,
-      "settings/fields/$id"
-    )
+  override fun createCustomField(name: String, type: CustomFieldType) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    updateLocalSystem { system -> system.copy(fields = system.fields + CustomField(
+      id = "local-field-$now", name = cleanName, type = type,
+      securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE
+    )) }
+  }
 
-  override fun editCustomField(id: String, field: CustomField) =
-    sendAPIRequest(
-      HttpMethod.Patch,
-      "settings/fields/$id",
-      buildRequestBody(
-        mapOf(
-          "name" to globalSerializer.encodeToJsonElement(field.name),
-          "security_level" to globalSerializer.encodeToJsonElement(field.securityLevel.internalName),
-          "locked" to globalSerializer.encodeToJsonElement(field.locked)
-        )
-      )
-    )
+  override fun deleteCustomField(id: String) {
+    updateLocalSystem { system -> system.copy(fields = system.fields.filterNot { it.id == id }) }
+  }
 
-  override fun relocateCustomField(id: String, index: Int) =
-    sendAPIRequest(
-      Post,
-      "settings/fields/$id/relocate",
-      buildRequestBody(
-        mapOf(
-          "index" to globalSerializer.encodeToJsonElement(index)
-        )
-      )
-    )
+  override fun editCustomField(id: String, field: CustomField) {
+    updateLocalSystem { system -> system.copy(fields = system.fields.map { if (it.id == id) field else it }) }
+  }
+
+  override fun relocateCustomField(id: String, index: Int) {
+    updateLocalSystem { system ->
+      val fields = system.fields.toMutableList()
+      val oldIndex = fields.indexOfFirst { it.id == id }
+      if (oldIndex < 0) return@updateLocalSystem system
+      val item = fields.removeAt(oldIndex)
+      fields.add(index.coerceIn(0, fields.size), item)
+      system.copy(fields = fields)
+    }
+  }
 
   override fun tryLinkDiscord(openUri: (String) -> Unit) {
     if (_systemMe.value !is APIState.Success) return
@@ -1673,43 +1987,163 @@ internal class ApiInterfaceImpl(
     )
   }
 
+  override fun updateLocalSystemId(id: String) {
+    updateLocalSystem { it.copy(id = id) }
+  }
+
   override fun updateUsername(username: String) {
-    if (_systemMe.value !is APIState.Success) return
-    sendAPIRequest(
-      Post,
-      "settings/username",
-      buildRequestBody(
-        mapOf(
-          "username" to globalSerializer.encodeToJsonElement(username)
-        )
-      )
-    )
+    val clean = username.trim().ifBlank { "local-guest" }
+    updateLocalSystem { it.copy(username = clean) }
   }
 
   override fun updateDescription(description: String?) {
-    if (_systemMe.value !is APIState.Success) return
-    sendAPIRequest(
-      Post,
-      "settings/description",
-      buildRequestBody(
-        mapOf(
-          "description" to globalSerializer.encodeToJsonElement(description)
-        )
-      )
-    )
+    updateLocalSystem { it.copy(description = description?.takeIf(String::isNotBlank)) }
   }
 
-  override fun setSystemAvatar(bytes: ByteArray, fileName: String) {
-    launchIO {
-      app.octocon.app.api.setSystemAvatar(token.value, bytes, fileName).emitError()
+  override fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit) {
+    val requestId = ++systemAvatarRequestId
+    coroutineScope.launch(Dispatchers.IO) {
+      val savedPath = avatarWriteMutex.withLock {
+        if (requestId != systemAvatarRequestId) return@withLock null
+        val uniqueName = "avatar-$requestId-${kotlin.time.Clock.System.now().toEpochMilliseconds()}.${fileName.substringAfterLast('.', "webp")}"
+        val path = platformUtilities.storeLocalSystemAvatar(bytes, uniqueName) ?: return@withLock null
+        if (requestId != systemAvatarRequestId) {
+          platformUtilities.deleteLocalAvatar(path)
+          return@withLock null
+        }
+        path.substringBefore('?') + "?v=$requestId"
+      }
+      withContext(Dispatchers.Main) {
+        if (requestId == systemAvatarRequestId && savedPath != null) {
+          updateLocalSystem { it.copy(avatarUrl = savedPath) }
+          onComplete(true)
+        } else if (requestId == systemAvatarRequestId) {
+          onComplete(false)
+        }
+      }
     }
   }
 
-  override fun removeSystemAvatar() =
-    sendAPIRequest(
-      Delete,
-      "settings/avatar"
-    )
+  override fun cancelPendingSystemAvatarUpdate() {
+    ++systemAvatarRequestId
+  }
+
+  override fun removeSystemAvatar() {
+    ++systemAvatarRequestId
+    updateLocalSystem { it.copy(avatarUrl = null) }
+  }
+
+  override fun importPluralKitJson(json: String) {
+    coroutineScope.launch(Dispatchers.IO) {
+      val result = runCatching {
+      val root = globalSerializer.parseToJsonElement(json).jsonObject
+      val system = root["system"]?.jsonObject ?: root
+      fun text(obj: kotlinx.serialization.json.JsonObject, key: String): String? =
+        obj[key]?.jsonPrimitive?.contentOrNull
+      fun list(obj: kotlinx.serialization.json.JsonObject, key: String) =
+        obj[key]?.jsonArray ?: kotlinx.serialization.json.JsonArray(emptyList())
+      val members = list(system, "members").ifEmpty { list(root, "members") }
+      val groups = list(system, "groups").ifEmpty { list(root, "groups") }
+      val switches = list(system, "switches").ifEmpty { list(root, "switches") }
+      val altersNow = (_alters.value as? APIState.Success)?.data.orEmpty().toMutableList()
+      val tagsNow = (_tags.value as? APIState.Success)?.data.orEmpty().toMutableList()
+      val frontsNow = (_fronts.value as? APIState.Success)?.data.orEmpty().toMutableList()
+      val memberMap = platformUtilities.readLocalData("octocon-pk-member-map.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<Map<String, Int>>(it) }.getOrNull() }
+        .orEmpty().toMutableMap()
+      val imported = platformUtilities.readLocalData("octocon-pk-imported.json")
+        ?.let { runCatching { globalSerializer.decodeFromString<Set<String>>(it) }.getOrNull() }
+        .orEmpty().toMutableSet()
+      var nextId = (altersNow.maxOfOrNull { it.id } ?: 0) + 1
+      var added = 0
+      members.forEach { item ->
+        val obj = item.jsonObject
+        val pkId = text(obj, "id") ?: return@forEach
+        val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
+        val rawColor = text(obj, "color")
+        val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        val id = memberMap[pkId] ?: nextId++
+        val now = kotlin.time.Clock.System.now()
+        val alter = MyAlter(
+          color = color, description = text(obj, "description"), fields = emptyList(),
+          id = id, name = name, pronouns = text(obj, "pronouns"),
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now, updatedAt = now, userID = "local-guest"
+        )
+        val oldIndex = altersNow.indexOfFirst { it.id == id }
+        if (oldIndex >= 0) altersNow[oldIndex] = alter else altersNow.add(alter)
+        memberMap[pkId] = id
+        imported.add("member:$pkId")
+        added++
+      }
+      groups.forEach { item ->
+        val obj = item.jsonObject
+        val pkId = text(obj, "id") ?: return@forEach
+        val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
+        val now = kotlin.time.Clock.System.now()
+        val groupMembers = list(obj, "members").mapNotNull { it.jsonPrimitive.contentOrNull?.let(memberMap::get) }
+        val rawColor = text(obj, "color")
+        val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        tagsNow.removeAll { it.id == "pk-group-$pkId" }
+        tagsNow.add(MyTag(
+          id = "pk-group-$pkId", name = name, color = color, description = text(obj, "description"),
+          userId = "local-guest", alters = groupMembers.distinct(),
+          securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+          insertedAt = now, updatedAt = now
+        ))
+        imported.add("group:$pkId")
+      }
+      val switchData = switches.mapNotNull { item ->
+        val obj = item.jsonObject
+        val timestamp = text(obj, "timestamp") ?: text(obj, "created") ?: return@mapNotNull null
+        val instant = runCatching { Instant.parse(timestamp) }.getOrNull() ?: return@mapNotNull null
+        val ids = list(obj, "members").mapNotNull { it.jsonPrimitive.contentOrNull }
+        val pkId = text(obj, "id") ?: "$timestamp:${ids.joinToString(",")}"
+        Triple(pkId, instant, ids)
+      }.sortedBy { it.second }
+      switchData.forEachIndexed { index, entry ->
+        val end = switchData.getOrNull(index + 1)?.second
+        entry.third.forEachIndexed memberLoop@{ memberIndex, pkId ->
+          val alterId = memberMap[pkId] ?: return@memberLoop
+          val alter = altersNow.find { it.id == alterId } ?: return@memberLoop
+          val front = MyFront(
+            id = "pk-front-${entry.first}-$alterId", alterID = alterId,
+            timeStart = entry.second, timeEnd = end, userID = "local-guest"
+          )
+          frontsNow.removeAll { it.front.id == front.id }
+          frontsNow.add(MyFrontItem(
+            alter = BareAlter(id = alter.id, avatarUrl = null, color = alter.color, name = alter.name, pronouns = alter.pronouns, pinned = alter.pinned),
+            front = front, primary = memberIndex == 0
+          ))
+        }
+        imported.add("switch:${entry.first}")
+      }
+      _alters.tryEmit(APIState.Success(altersNow))
+      _tags.tryEmit(APIState.Success(tagsNow))
+      _fronts.tryEmit(APIState.Success(frontsNow))
+      _loadedAlters.value = altersNow.associate { it.id to APIState.Success(it) }
+      persistLocalAlters()
+      persistLocalTags()
+      persistLocalFronts()
+      platformUtilities.writeLocalData("octocon-pk-member-map.json", globalSerializer.encodeToString(memberMap))
+      platformUtilities.writeLocalData("octocon-pk-imported.json", globalSerializer.encodeToString(imported))
+      frontsNow.filter { it.primary }.lastOrNull()?.front?.alterID?.let(::setPrimaryFront)
+      added
+      }
+      val importedCount = result.getOrElse { error ->
+        val detail = error.message ?: "ошибка формата"
+        withContext(Dispatchers.Main) {
+          platformUtilities.showAlert("Не удалось импортировать JSON: $detail")
+        }
+        return@launch
+      }
+      if (importedCount > 0) {
+        withContext(Dispatchers.Main) {
+          platformUtilities.showAlert("Импортировано альтеров: $importedCount")
+        }
+      }
+    }
+  }
 
   override fun importSP(spToken: String) =
     sendAPIRequest(
@@ -1764,18 +2198,9 @@ internal class ApiInterfaceImpl(
     body: String = "",
     noinline callback: ((Boolean, APIResponse<ResponseType>) -> Unit)? = null
   ) {
-    launchIO {
-      socketSession?.sendMessage(
-        "endpoint",
-        buildEndpointPayload(method, path, body)
-      ) {
-        val (isSuccess, response) = responseFromAdapterMessage<ResponseType>(it)
-        callback?.invoke(isSuccess, response)
-        if (!isSuccess) {
-          _errorFlow.emit("Error: ${response.error ?: "Unknown error"}")
-        }
-      }
-    }
+    // Guest mode is intentionally network-isolated. Endpoint calls are ignored;
+    // local guest state is initialized by loadClient().
+    return
   }
 
   inline fun launchIO(crossinline block: suspend CoroutineScope.() -> Unit) =

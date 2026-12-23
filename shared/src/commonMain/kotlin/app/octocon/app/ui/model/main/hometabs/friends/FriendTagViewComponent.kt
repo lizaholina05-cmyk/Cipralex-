@@ -1,18 +1,12 @@
 package app.octocon.app.ui.model.main.hometabs.friends
 
 import app.octocon.app.api.model.ExternalTag
-import app.octocon.app.api.parseAmbiguousID
 import app.octocon.app.ui.model.CommonInterface
 import app.octocon.app.ui.model.MainComponentContext
-import app.octocon.app.ui.model.interfaces.ApiInterfaceImpl
 import app.octocon.app.ui.model.main.hometabs.friends.FriendTagViewComponent.TagState
 import app.octocon.app.ui.registerStateHandler
 import app.octocon.app.ui.retainStateHandler
-import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import io.ktor.http.HttpMethod
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 interface FriendTagViewComponent : CommonInterface {
@@ -55,7 +49,6 @@ class FriendTagViewComponentImpl(
   override val friendID: String,
   override val tagID: String
 ) : FriendTagViewComponent, MainComponentContext by componentContext {
-  private val coroutineScope = coroutineScope(coroutineContext + SupervisorJob())
   private val handler = retainStateHandler { FriendTagViewComponent.Model() }
   init {
     registerStateHandler(handler)
@@ -75,33 +68,10 @@ class FriendTagViewComponentImpl(
   }
 
   init {
-    coroutineScope.launch {
-      try {
-        (api as ApiInterfaceImpl).sendAPIRequest<ExternalTag>(
-          HttpMethod.Get,
-          "systems/${parseAmbiguousID(friendID)}/tags/${tagID}"
-        ) { isSuccess, response ->
-          if (isSuccess) {
-            handler.model.tryEmit(
-              handler.model.value.copy(
-                tag = TagState.Success(response.data!!)
-              )
-            )
-          } else {
-            handler.model.tryEmit(
-              handler.model.value.copy(
-                tag = TagState.Error("Failed to load tag")
-              )
-            )
-          }
-        }
-      } catch (e: Exception) {
-        handler.model.emit(
-          handler.model.value.copy(
-            tag = TagState.Error("Failed to load tag")
-          )
-        )
-      }
-    }
+    handler.model.tryEmit(
+      handler.model.value.copy(
+        tag = TagState.Error("Социальные функции отключены в локальном режиме")
+      )
+    )
   }
 }

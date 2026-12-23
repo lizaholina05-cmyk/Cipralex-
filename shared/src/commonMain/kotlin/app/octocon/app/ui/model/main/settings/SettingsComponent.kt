@@ -23,9 +23,13 @@ interface SettingsComponent : CommonInterface, BackHandlerOwner {
 
   fun navigateToAppearance()
   fun navigateToAccessibility()
+  fun navigateToBackup()
   fun navigateToSecurity()
   fun navigateToCustomFields()
   fun navigateToOpenSourceLicenses()
+  fun navigateToDebug()
+  fun navigateToDebugStressTests()
+  fun navigateToDebugAvatarTest()
 
   fun onBackPressed()
 
@@ -35,8 +39,12 @@ interface SettingsComponent : CommonInterface, BackHandlerOwner {
     class SettingsAppearanceChild(val component: SettingsAppearanceComponent) : DetailsChild
     class SettingsAccessibilityChild(val component: SettingsAccessibilityComponent) : DetailsChild
     class SettingsSecurityChild(val component: SettingsSecurityComponent) : DetailsChild
+    class SettingsBackupChild(val component: SettingsBackupComponent) : DetailsChild
     class SettingsCustomFieldsChild(val component: SettingsCustomFieldsComponent) : DetailsChild
     class SettingsOpenSourceLicensesChild(val component: SettingsOpenSourceLicensesComponent) : DetailsChild
+    class SettingsDebugChild(val component: SettingsDebugComponent) : DetailsChild
+    class SettingsDebugStressTestsChild(val component: SettingsDebugStressTestsComponent) : DetailsChild
+    class SettingsDebugAvatarTestChild(val component: SettingsDebugAvatarTestComponent) : DetailsChild
   }
 }
 
@@ -58,8 +66,10 @@ class SettingsComponentImpl(
           navigateToAppearanceFun = ::navigateToAppearance,
           navigateToAccessibilityFun = ::navigateToAccessibility,
           navigateToSecurityFun = ::navigateToSecurity,
+          navigateToBackupFun = ::navigateToBackup,
           navigateToCustomFieldsFun = ::navigateToCustomFields,
           navigateToOpenSourceLicensesFun = ::navigateToOpenSourceLicenses,
+          navigateToDebugFun = ::navigateToDebug,
           navigateToLoginScreenFun = navigateToLoginScreen
         )
       },
@@ -71,8 +81,12 @@ class SettingsComponentImpl(
   override fun navigateToAppearance() = navigator.activateDetails(DetailsConfig.Appearance)
   override fun navigateToAccessibility() = navigator.activateDetails(DetailsConfig.Accessibility)
   override fun navigateToSecurity() = navigator.activateDetails(DetailsConfig.Security)
+  override fun navigateToBackup() = navigator.activateDetails(DetailsConfig.Backup)
   override fun navigateToCustomFields() = navigator.activateDetails(DetailsConfig.CustomFields)
   override fun navigateToOpenSourceLicenses() = navigator.activateDetails(DetailsConfig.OpenSourceLicenses)
+  override fun navigateToDebug() = navigator.activateDetails(DetailsConfig.Debug)
+  override fun navigateToDebugStressTests() = navigator.activateDetails(DetailsConfig.DebugStressTests)
+  override fun navigateToDebugAvatarTest() = navigator.activateDetails(DetailsConfig.DebugAvatarTest)
 
   override fun onBackPressed() = navigator.pop()
 
@@ -96,6 +110,8 @@ class SettingsComponentImpl(
           )
         )
 
+      is DetailsConfig.Backup -> DetailsChild.SettingsBackupChild(SettingsBackupComponentImpl(componentContext, navigator::pop))
+
       is DetailsConfig.Security ->
         DetailsChild.SettingsSecurityChild(
           SettingsSecurityComponentImpl(
@@ -111,6 +127,10 @@ class SettingsComponentImpl(
             popSelf = navigator::pop
           )
         )
+
+      is DetailsConfig.Debug -> DetailsChild.SettingsDebugChild(SettingsDebugComponentImpl(componentContext, navigator::pop, ::navigateToDebugStressTests, ::navigateToDebugAvatarTest))
+      is DetailsConfig.DebugStressTests -> DetailsChild.SettingsDebugStressTestsChild(SettingsDebugStressTestsComponentImpl(componentContext, navigator::pop))
+      is DetailsConfig.DebugAvatarTest -> DetailsChild.SettingsDebugAvatarTestChild(SettingsDebugAvatarTestComponentImpl(componentContext, navigator::pop))
 
       is DetailsConfig.OpenSourceLicenses ->
         DetailsChild.SettingsOpenSourceLicensesChild(
@@ -131,6 +151,9 @@ class SettingsComponentImpl(
     data object Accessibility : DetailsConfig
 
     @Serializable
+    data object Backup : DetailsConfig
+
+    @Serializable
     data object Security : DetailsConfig
 
     @Serializable
@@ -138,5 +161,12 @@ class SettingsComponentImpl(
 
     @Serializable
     data object OpenSourceLicenses : DetailsConfig
+
+    @Serializable
+    data object Debug : DetailsConfig
+    @Serializable
+    data object DebugStressTests : DetailsConfig
+    @Serializable
+    data object DebugAvatarTest : DetailsConfig
   }
 }

@@ -17,7 +17,7 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/octo_launcher"
-        android:label="Octocon"
+        android:label="Cipracon"
         android:roundIcon="@mipmap/octo_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Octocon.Main"
@@ -129,7 +129,7 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:value="@drawable/ic_stat_name" />
+            android:value="@drawable/ic_stat_app" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:value="#4F89FD" /> <!-- Required: set your sentry.io project identifier (DSN) -->

@@ -100,7 +100,8 @@ data class FrontHistoryItem(
   val comment: String?,
   val timeStarted: LocalDateTime,
   val timeEnded: LocalDateTime,
-  val type: FrontHistoryTimeType
+  val type: FrontHistoryTimeType,
+  val isActive: Boolean = false
 )
 
 @Composable
@@ -118,14 +119,10 @@ fun FrontHistoryScreen(
 
   val frontHistoryMap by component.frontHistory.collectAsState()
   val clusteredFrontHistory: List<Pair<Triple<Int, Month, Int>, List<FrontHistoryItem>>> by derive {
-    if (
-      frontHistoryMap[currentMonth.value] == null
-      || !frontHistoryMap[currentMonth.value]!!.isSuccess
-    ) {
-      emptyList()
-    } else {
-      frontHistoryMap[currentMonth.value]!!.ensureData
-    }
+    frontHistoryMap[currentMonth.value]
+      ?.takeIf { it.isSuccess }
+      ?.ensureData
+      .orEmpty()
   }
 
   val ready by derive {
@@ -148,12 +145,12 @@ fun FrontHistoryScreen(
         toggleExpanded = { expanded = it },
         isExpanded = expanded,
         expandAll = {
-          if (!frontHistoryMap.contains(currentMonth.value) || !frontHistoryMap[currentMonth.value]!!.isSuccess)
+          if (!frontHistoryMap.contains(currentMonth.value) || frontHistoryMap[currentMonth.value]?.isSuccess != true)
             return@TopBarActions
           collapsedStates.keys.forEach { collapsedStates[it] = false }
         },
         collapseAll = {
-          if (!frontHistoryMap.contains(currentMonth.value) || !frontHistoryMap[currentMonth.value]!!.isSuccess)
+          if (!frontHistoryMap.contains(currentMonth.value) || frontHistoryMap[currentMonth.value]?.isSuccess != true)
             return@TopBarActions
           collapsedStates.keys.forEach { collapsedStates[it] = true }
         }
@@ -165,7 +162,7 @@ fun FrontHistoryScreen(
     apiViewModel.loadFrontHistory(currentMonth.value)
   }*/
 
-  LaunchedEffect(currentMonth.value) {
+  LaunchedEffect(currentMonth.value, frontHistoryMap.containsKey(currentMonth.value)) {
     if (frontHistoryMap.contains(currentMonth.value)) return@LaunchedEffect
 
     component.loadFrontHistory(currentMonth.value)
@@ -216,12 +213,12 @@ fun FrontHistoryScreen(
               toggleExpanded = { expanded = it },
               isExpanded = expanded,
               expandAll = {
-                if (!frontHistoryMap.contains(currentMonth.value) || !frontHistoryMap[currentMonth.value]!!.isSuccess)
+                if (!frontHistoryMap.contains(currentMonth.value) || frontHistoryMap[currentMonth.value]?.isSuccess != true)
                   return@TopBarActions
                 collapsedStates.keys.forEach { collapsedStates[it] = false }
               },
               collapseAll = {
-                if (!frontHistoryMap.contains(currentMonth.value) || !frontHistoryMap[currentMonth.value]!!.isSuccess)
+                if (!frontHistoryMap.contains(currentMonth.value) || frontHistoryMap[currentMonth.value]?.isSuccess != true)
                   return@TopBarActions
                 collapsedStates.keys.forEach { collapsedStates[it] = true }
               }
@@ -293,7 +290,7 @@ fun FrontHistoryScreen(
                 horizontalArrangement = Arrangement.Center
               ) {
                 Text(
-                  "No front history for this month.",
+                  "История фронта за этот месяц отсутствует.",
                   style = MaterialTheme.typography.bodyMedium
                 )
               }
@@ -399,7 +396,7 @@ fun FrontHistoryScreen(
         FrontHistoryItemContextSheet(
           onDismissRequest = { selectedFrontItem = null },
           launchDeleteFront = {
-            component.deleteFront(selectedFrontItem!!.frontID)
+            selectedFrontItem?.let { component.deleteFront(it.frontID) }
           }
         )
       }

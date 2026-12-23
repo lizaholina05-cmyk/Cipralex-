@@ -114,6 +114,7 @@ private fun Modifier.withKeyboardNestedScrollConnection(): Modifier {
 @Composable
 fun OctoScaffold(
   topBar: @Composable ((TopAppBarState, TopAppBarScrollBehavior, showSnackbar: (String) -> Unit) -> Unit)? = null,
+  bottomBar: @Composable (() -> Unit)? = null,
   floatingActionButton: @Composable (ColumnScope.() -> Unit)? = null,
   padContentOnLargerScreens: Boolean = false,
   hasHoistedBottomBar: Boolean = false,
@@ -207,6 +208,7 @@ fun OctoScaffold(
   Scaffold(
     topBar = topBarComposable,
     floatingActionButton = fabComposable,
+    bottomBar = { bottomBar?.invoke() },
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     content = { padding ->
       CompositionLocalProvider(
@@ -267,42 +269,46 @@ fun OctoTopBar(
   topAppBarState: TopAppBarState = rememberTopAppBarState(),
   scrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
     topAppBarState
-  )
+  ),
+  titleContent: (@Composable () -> Unit)? = null
 ) {
   MediumFlexibleTopAppBar(
     actions = actions,
     navigationIcon = navigation,
     title = {
-      @Composable
-      fun InnerText() {
-        Text(
-          text = titleTextState.title,
-          maxLines = if (titleTextState.oneLine) 1 else 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.let {
-            if (titleTextState.onClick != null) {
-              it.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-              ) { titleTextState.onClick.invoke() }
-            } else {
-              it
-            }
-          }
-        )
-      }
-
-      if(titleTextState.spotlightText == null) {
-        InnerText()
+      if (titleContent != null) {
+        titleContent()
       } else {
-        SpotlightTooltip(
-          title = titleTextState.spotlightText.first,
-          description = titleTextState.spotlightText.second
-        ) {
+        @Composable
+        fun InnerText() {
+          Text(
+            text = titleTextState.title,
+            maxLines = if (titleTextState.oneLine) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.let {
+              if (titleTextState.onClick != null) {
+                it.clickable(
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null
+                ) { titleTextState.onClick.invoke() }
+              } else {
+                it
+              }
+            }
+          )
+        }
+
+        if(titleTextState.spotlightText == null) {
           InnerText()
+        } else {
+          SpotlightTooltip(
+            title = titleTextState.spotlightText.first,
+            description = titleTextState.spotlightText.second
+          ) {
+            InnerText()
+          }
         }
       }
-
     },
     scrollBehavior = scrollBehavior
   )

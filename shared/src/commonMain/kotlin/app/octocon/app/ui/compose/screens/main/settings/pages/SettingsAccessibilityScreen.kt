@@ -38,16 +38,11 @@ import octoconapp.shared.generated.resources.font_choice
 import octoconapp.shared.generated.resources.font_size
 import octoconapp.shared.generated.resources.reduce_motion
 import octoconapp.shared.generated.resources.show_permanent_tips
-import octoconapp.shared.generated.resources.spotlight_enabled
-import octoconapp.shared.generated.resources.spotlight_long_press_timeout
-import octoconapp.shared.generated.resources.spotlight_tooltips
 import octoconapp.shared.generated.resources.tooltip_color_contrast_level_desc
 import octoconapp.shared.generated.resources.tooltip_font_choice_desc
 import octoconapp.shared.generated.resources.tooltip_font_size_desc
 import octoconapp.shared.generated.resources.tooltip_reduce_motion_desc
 import octoconapp.shared.generated.resources.tooltip_show_permanent_tips_desc
-import octoconapp.shared.generated.resources.tooltip_spotlight_desc
-import octoconapp.shared.generated.resources.tooltip_spotlight_long_press_timeout_desc
 
 @OptIn(ExperimentalDecomposeApi::class)
 @Composable
@@ -57,8 +52,6 @@ fun SettingsAccessibilityScreen(
 
   val settings: SettingsInterface = component.settings
   val settingsData by component.settings.collectAsState()
-
-  val spotlight = Res.string.spotlight_tooltips.compose
 
   OctoScaffold(
     topBar = { topAppBarState, scrollBehavior, _ ->
@@ -83,7 +76,6 @@ fun SettingsAccessibilityScreen(
           null,
           settingsData,
           // { SettingsShowHelpFAB(it) },
-          { SettingsShowPermanentTips(it, settings) },
           { SettingsFontChoice(it, settings) },
           { SettingsFontSizeScalar(it, settings) },
           { SettingsColorContrastLevel(it, settings) },
@@ -92,12 +84,6 @@ fun SettingsAccessibilityScreen(
           // { SettingsScreenTransitionType(it, settings) },
         )
 
-        SettingsSection(
-          spotlight,
-          settingsData,
-          { SettingsSpotlightEnabled(it, settings) },
-          { SettingsSpotlightLongPressTimeout(it, settings) }
-        )
 
         item {
           Spacer(modifier = Modifier.height(GLOBAL_PADDING))
@@ -107,20 +93,6 @@ fun SettingsAccessibilityScreen(
   )
 }
 
-
-@Composable
-private fun SettingsShowPermanentTips(cardGroupPosition: CardGroupPosition, settings: SettingsInterface) {
-  val settingsData by settings.collectAsState()
-  val showPermanentTips by derive { settingsData.showPermanentTips }
-
-  SettingsToggleItem(
-    text = Res.string.show_permanent_tips.compose,
-    value = showPermanentTips,
-    spotlightDescription = Res.string.tooltip_show_permanent_tips_desc.compose,
-    cardGroupPosition = cardGroupPosition,
-    updateValue = settings::setShowPermanentTips
-  )
-}
 
 @Composable
 private fun SettingsFontChoice(cardGroupPosition: CardGroupPosition, settings: SettingsInterface) {
@@ -231,31 +203,3 @@ private fun SettingsScreenTransitionType(cardGroupPosition: CardGroupPosition, s
   }
 }*/
 
-@Composable
-private fun SettingsSpotlightEnabled(cardGroupPosition: CardGroupPosition, settings: SettingsInterface) {
-  val settingsData by settings.collectAsState()
-  val spotlightEnabled by derive { settingsData.spotlightEnabled }
-
-  SettingsToggleItem(
-    text = Res.string.spotlight_enabled.compose,
-    value = spotlightEnabled,
-    spotlightDescription = Res.string.tooltip_spotlight_desc.compose,
-    cardGroupPosition = cardGroupPosition,
-    updateValue = settings::setSpotlightEnabled
-  )
-}
-
-@Composable
-private fun SettingsSpotlightLongPressTimeout(cardGroupPosition: CardGroupPosition, settings: SettingsInterface) {
-  val settingsData by settings.collectAsState()
-  val spotlightLongPressTimeout by derive { settingsData.spotlightLongPressTimeout }
-
-  SettingsSliderItem(
-    text = Res.string.spotlight_long_press_timeout.compose,
-    value = spotlightLongPressTimeout,
-    textualValue = { it.displayName },
-    spotlightDescription = Res.string.tooltip_spotlight_long_press_timeout_desc.compose,
-    cardGroupPosition = cardGroupPosition,
-    updateValue = settings::setSpotlightLongPressTimeout
-  )
-}

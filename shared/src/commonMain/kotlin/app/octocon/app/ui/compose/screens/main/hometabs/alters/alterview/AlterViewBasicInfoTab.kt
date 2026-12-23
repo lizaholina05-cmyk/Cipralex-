@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -42,7 +43,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -53,19 +53,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.APIState
 import app.octocon.app.api.model.MyTag
-import app.octocon.app.api.model.SecurityLevel
 import app.octocon.app.ui.compose.LocalUpdateLazyListState
 import app.octocon.app.ui.compose.components.LocalFieldFocusRequester
 import app.octocon.app.ui.compose.components.shared.AttachTagDialog
@@ -90,6 +91,7 @@ import app.octocon.app.utils.cropImageNatively
 import app.octocon.app.utils.derive
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.ioDispatcher
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.platformFileToImageSrc
 import app.octocon.app.utils.savedState
 import app.octocon.app.utils.state
@@ -130,14 +132,12 @@ import octoconapp.shared.generated.resources.preparing_avatar
 import octoconapp.shared.generated.resources.pronouns
 import octoconapp.shared.generated.resources.proxy_name
 import octoconapp.shared.generated.resources.remove_alter_from_tag
-import octoconapp.shared.generated.resources.security_level
 import octoconapp.shared.generated.resources.tags
 import octoconapp.shared.generated.resources.tap_to_set_avatar
 import octoconapp.shared.generated.resources.tooltip_alter_avatars_desc
 import octoconapp.shared.generated.resources.tooltip_alter_avatars_title
 import octoconapp.shared.generated.resources.tooltip_tags_desc
 import octoconapp.shared.generated.resources.unnamed_alter
-import octoconapp.shared.generated.resources.untracked
 import octoconapp.shared.generated.resources.uploading_avatar
 import octoconapp.shared.generated.resources.what_does_this_mean
 import org.jetbrains.compose.resources.stringResource
@@ -164,8 +164,6 @@ fun AlterViewBasicInfoTab(
   val alias by model.alias.collectAsState()
   val proxyName by model.proxyName.collectAsState()
   val color by model.color.collectAsState()
-  val securityLevel by model.securityLevel.collectAsState()
-  val untracked by model.untracked.collectAsState()
 
   var avatarSheetOpen by savedState(false)
   var colorDialogOpen by savedState(false)
@@ -193,7 +191,6 @@ fun AlterViewBasicInfoTab(
     allTags.filter { tag -> tag.alters.contains(model.id) }
   }
 
-  val allSecurityLevels = remember { SecurityLevel.entries }
   val folderPainter = rememberVectorPainter(Icons.Rounded.Folder)
 
   val focusRequester = remember { FocusRequester() }
@@ -213,6 +210,14 @@ fun AlterViewBasicInfoTab(
   val unnamed_alter = Res.string.unnamed_alter.compose
 
   val apiAlter by model.apiAlter.collectAsState()
+  val avatarUrl = apiAlter?.takeIf { it.isSuccess }?.ensureData?.avatarUrl
+  val localAvatar by produceState<ImageBitmap?>(null, avatarUrl) {
+    value = if (avatarUrl?.startsWith("file://") == true) {
+      loadLocalAvatarImage(avatarUrl)
+    } else {
+      null
+    }
+  }
 
   LaunchedEffect(apiAlter) {
     if (apiAlter != null && apiAlter!!.isSuccess && avatarState == AvatarState.Loading && !apiAlter!!.ensureData.avatarUrl.isNullOrBlank()) {
@@ -350,10 +355,10 @@ fun AlterViewBasicInfoTab(
                       horizontalAlignment = Alignment.CenterHorizontally,
                       verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Person,
-                        modifier = Modifier.size(48.dp),
-                        contentDescription = Res.string.no_avatar.compose
+                      Text(
+                        name?.firstOrNull()?.toString()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                       )
                       Text(
                         Res.string.tap_to_set_avatar.compose,
@@ -364,27 +369,39 @@ fun AlterViewBasicInfoTab(
                 }
 
                 else -> {
-                  KamelImage(
-                    {
-                      asyncPainterResource(apiAlter!!.ensureData.avatarUrl!!) {
-                        coroutineContext =
-                          coroutineScope.coroutineContext + ioDispatcher
-                        requestBuilder {
-                          cacheControl("max-age=31536000, immutable")
-                        }
-                      }
-                    },
-                    // onLoading = { PlaceholderImage(isFronting, placeholderPainter) },
-                    onFailure = {
-                      Text(Res.string.error_loading_avatar.compose)
-                    },
-                    contentDescription = stringResource(
-                      Res.string.name_avatar,
-                      name ?: unnamed_alter
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                    animationSpec = effectsSpec()
+                  val description = stringResource(
+                    Res.string.name_avatar,
+                    name ?: unnamed_alter
                   )
+                  if (avatarUrl?.startsWith("file://") == true) {
+                    if (localAvatar != null) {
+                      Image(
+                        bitmap = localAvatar!!,
+                        contentDescription = description,
+                        modifier = Modifier.fillMaxSize()
+                      )
+                    } else {
+                      Text(Res.string.error_loading_avatar.compose)
+                    }
+                  } else {
+                    KamelImage(
+                      {
+                        asyncPainterResource(avatarUrl!!) {
+                          coroutineContext =
+                            coroutineScope.coroutineContext + ioDispatcher
+                          requestBuilder {
+                            cacheControl("max-age=31536000, immutable")
+                          }
+                        }
+                      },
+                      onFailure = {
+                        Text(Res.string.error_loading_avatar.compose)
+                      },
+                      contentDescription = description,
+                      modifier = Modifier.fillMaxSize(),
+                      animationSpec = effectsSpec()
+                    )
+                  }
                 }
               }
             }
@@ -471,86 +488,6 @@ fun AlterViewBasicInfoTab(
             } else null,
             label = { Text(Res.string.color.compose) }
           )
-        }
-      }
-
-      item {
-        var expanded by state(false)
-
-        ExposedDropdownMenuBox(
-          expanded = expanded,
-          onExpandedChange = { expanded = !expanded },
-        ) {
-          OutlinedTextField(
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
-              .padding(horizontal = GLOBAL_PADDING),
-            readOnly = true,
-            value = securityLevel.displayName,
-            onValueChange = {},
-            label = { Text(Res.string.security_level.compose) },
-            trailingIcon = {
-              Icon(
-                securityLevel.icon,
-                contentDescription = null // securityLevel.description("alter")
-              )
-            },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-          )
-          ExposedDropdownMenu(
-            modifier = Modifier.padding(horizontal = GLOBAL_PADDING),
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-          ) {
-            allSecurityLevels.forEach { level ->
-              DropdownMenuItem(
-                text = { Text(level.displayName) },
-                trailingIcon = {
-                  Icon(
-                    level.icon,
-                    contentDescription = null, // level.description("alter"),
-                    modifier = Modifier.offset(x = 4.dp)
-                  )
-                },
-                onClick = {
-                  model.updateSecurityLevel(level)
-                  expanded = false
-                },
-                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-              )
-            }
-          }
-        }
-      }
-
-      item {
-        OutlinedCard(
-          shape = MaterialTheme.shapes.extraSmall,
-          // Use same outline color as text fields
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-          modifier = Modifier.fillMaxWidth().padding(horizontal = GLOBAL_PADDING)
-        ) {
-          Row(
-            modifier = Modifier.fillMaxSize()
-              .padding(horizontal = GLOBAL_PADDING, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = Res.string.untracked.compose,
-              style = MaterialTheme.typography.labelLarge,
-              modifier = Modifier.weight(1f)
-            )
-
-            Switch(
-              checked = untracked,
-              onCheckedChange = {
-                model.updateUntracked(it)
-                haptics.performHapticFeedback(
-                  if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
-                )
-              }
-            )
-          }
         }
       }
 
