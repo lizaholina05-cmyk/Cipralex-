@@ -1375,17 +1375,18 @@ fun LocalChatsScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = {
+                        val deleteWholeGroup = deleteMessageWholeGroup
                         scope.launch {
-                            runCatching { store.deleteMessage(target.id, deleteMessageWholeGroup) }
+                            runCatching { store.deleteMessage(target.id, deleteWholeGroup) }
                                 .onSuccess { removedIds ->
-                                    if (reply in removedIds) reply = null
-                                    if (editing?.id in removedIds) { editing = null; editDraft = "" }
-                                    if (viewingMediaMessageId in removedIds) {
+                                    if (reply?.let { it in removedIds } == true) reply = null
+                                    if (editing?.id?.let { it in removedIds } == true) { editing = null; editDraft = "" }
+                                    if (viewingMediaMessageId?.let { it in removedIds } == true) {
                                         viewingMedia = null
                                         viewingMediaMessageId = null
                                     }
-                                    if (messageAction?.id in removedIds) messageAction = null
-                                    if (mediaAction?.id in removedIds) mediaAction = null
+                                    if (messageAction?.id?.let { it in removedIds } == true) messageAction = null
+                                    if (mediaAction?.id?.let { it in removedIds } == true) mediaAction = null
                                 }
                                 .onFailure { platform.showAlert(it.message ?: "Не удалось удалить сообщение") }
                         }
