@@ -1,0 +1,93 @@
+# Rebuild the signed release APK after configuring persistent signing secrets.
+# Retry after updating the persistent signing key password.
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master, feature/local-offline-mode]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Assemble debug and signed release APK
+    runs-on: ubuntu-latest
+    env:
+      CIPRACON_KEYSTORE_BASE64: ${{ secrets.CIPRACON_KEYSTORE_BASE64 }}
+      CIPRACON_STORE_PASSWORD: ${{ secrets.CIPRACON_STORE_PASSWORD }}
+      CIPRACON_KEY_ALIAS: ${{ secrets.CIPRACON_KEY_ALIAS }}
+      CIPRACON_KEY_PASSWORD: ${{ secrets.CIPRACON_KEY_PASSWORD }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace
+
+      - name: Run JVM unit tests
+        run: ./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Restore persistent release keystore
+        if: env.CIPRACON_KEYSTORE_BASE64 != '' && env.CIPRACON_STORE_PASSWORD != '' && env.CIPRACON_KEY_ALIAS != '' && env.CIPRACON_KEY_PASSWORD != ''
+        run: |
+          echo "$CIPRACON_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cipracon-release.jks"
+          echo "CIPRACON_KEYSTORE_PATH=$RUNNER_TEMP/cipracon-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: env.CIPRACON_KEYSTORE_BASE64 != '' && env.CIPRACON_STORE_PASSWORD != '' && env.CIPRACON_KEY_ALIAS != '' && env.CIPRACON_KEY_PASSWORD != ''
+        run: ./gradlew :androidApp:assembleRelease --no-daemon --stacktrace
+        env:
+          CIPRACON_KEYSTORE_PATH: ${{ runner.temp }}/cipracon-release.jks
+
+      - name: Explain skipped release signing
+        if: env.CIPRACON_KEYSTORE_BASE64 == '' || env.CIPRACON_STORE_PASSWORD == '' || env.CIPRACON_KEY_ALIAS == '' || env.CIPRACON_KEY_PASSWORD == ''
+        run: echo "::warning::Release APK was not built because persistent signing secrets are not configured. Debug APK is not suitable for stable updates."
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed release APK
+        if: env.CIPRACON_KEYSTORE_BASE64 != '' && env.CIPRACON_STORE_PASSWORD != '' && env.CIPRACON_KEY_ALIAS != '' && env.CIPRACON_KEY_PASSWORD != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-signed
+          path: androidApp/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload JVM test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+            shared/build/reports/tests/testDebugUnitTest/
+            androidApp/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
