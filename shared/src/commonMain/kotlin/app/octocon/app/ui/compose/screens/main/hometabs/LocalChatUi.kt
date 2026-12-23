@@ -48,6 +48,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet as Material3ModalBottomSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -62,6 +63,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1085,270 +1087,40 @@ internal fun LocalChatBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Dialog(
+    // Material3 owns the sheet window and its IME/system-bar insets. A Dialog-based
+    // sheet does not reliably receive keyboard insets on Android.
+    Material3ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        modifier = modifier,
+        shape = RoundedCornerShape(
+            topStart = LocalChatDimens.sheetCorner,
+            topEnd = LocalChatDimens.sheetCorner
+        ),
+        containerColor = colors.panel,
+        scrimColor = colors.scrim,
+        dragHandle = null
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                ),
-            contentAlignment = Alignment.BottomCenter
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .heightIn(max = LocalChatDimens.sheetMaxHeight)
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .heightIn(max = LocalChatDimens.sheetMaxHeight)
-                    .clip(RoundedCornerShape(topStart = LocalChatDimens.sheetCorner, topEnd = LocalChatDimens.sheetCorner))
-                    .background(colors.panel)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Box(
+                Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier.width(36.dp).height(4.dp).clip(CircleShape)
-                            .background(colors.secondaryText.copy(alpha = .35f))
-                    )
-                }
-                content()
+                    Modifier.width(36.dp).height(4.dp).clip(CircleShape)
+                        .background(colors.secondaryText.copy(alpha = .35f))
+                )
             }
+            content()
         }
     }
-}
-
-@Composable
-internal fun LocalChatPopupMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    colors: LocalChatColors,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    if (!expanded) return
-    Popup(alignment = Alignment.TopEnd, onDismissRequest = onDismiss) {
-        LocalChatPanel(
-            modifier = Modifier.padding(top = 8.dp, end = 8.dp).widthIn(min = 210.dp, max = 280.dp),
-            color = colors.panel,
-            shape = RoundedCornerShape(18.dp),
-            elevation = 14.dp
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                content = content
-            )
-        }
-    }
-}
-
-/* ============================================================================================
- * 11. СЛОВАРЬ ВЫЗОВОВ (сигнатуры сохранены — остальной код проекта не ломается)
- * ============================================================================================ */
-@Composable
-internal fun Text(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = Color.Unspecified,
-    style: TextStyle = TextStyle.Default,
-    fontWeight: FontWeight? = null,
-    maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip,
-    textAlign: TextAlign? = null
-) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = style.merge(TextStyle(color = color, fontWeight = fontWeight, textAlign = textAlign ?: style.textAlign ?: androidx.compose.ui.text.style.TextAlign.Start)),
-        maxLines = maxLines,
-        overflow = overflow
-    )
-}
-
-@Composable
-internal fun Text(
-    text: AnnotatedString,
-    modifier: Modifier = Modifier,
-    color: Color = Color.Unspecified,
-    style: TextStyle = TextStyle.Default,
-    maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip,
-    textAlign: TextAlign? = null
-) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = style.merge(TextStyle(color = color, textAlign = textAlign ?: style.textAlign ?: androidx.compose.ui.text.style.TextAlign.Start)),
-        maxLines = maxLines,
-        overflow = overflow
-    )
-}
-
-@Composable
-internal fun Icon(
-    imageVector: ImageVector,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    tint: Color = Color.Unspecified
-) {
-    Image(
-        imageVector = imageVector,
-        contentDescription = contentDescription,
-        modifier = modifier,
-        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint)
-    )
-}
-
-@Composable
-internal fun IconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    Row(
-        modifier = modifier.size(LocalChatDimens.iconButton).clip(CircleShape).clickable(
-            enabled = enabled,
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick
-        ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
-}
-
-@Composable
-internal fun TextButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    Row(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(
-            enabled = enabled,
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick
-        ).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
-}
-
-@Composable
-internal fun Button(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    val colors = rememberLocalChatColors()
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (enabled) Brush.linearGradient(listOf(colors.accent, colors.accentDeep))
-                else Brush.linearGradient(listOf(colors.secondaryText.copy(alpha = .3f), colors.secondaryText.copy(alpha = .3f)))
-            )
-            .clickable(
-                enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 18.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
-}
-
-@Composable
-internal fun FilledIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    val colors = rememberLocalChatColors()
-    Row(
-        modifier = modifier.clip(CircleShape)
-            .background(if (enabled) colors.accent else colors.secondaryText.copy(alpha = .35f))
-            .clickable(
-                enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
-}
-
-@Composable
-internal fun FloatingActionButton(
-    onClick: () -> Unit,
-    content: @Composable RowScope.() -> Unit
-) {
-    val colors = rememberLocalChatColors()
-    val shape = RoundedCornerShape(LocalChatDimens.fabCorner)
-    Row(
-        modifier = Modifier
-            .padding(16.dp)
-            .size(LocalChatDimens.fabSize)
-            .shadow(10.dp, shape)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(colors.accent, colors.accentDeep)))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
-}
-
-@Composable
-internal fun Badge(content: @Composable RowScope.() -> Unit) {
-    val colors = rememberLocalChatColors()
-    Row(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 21.dp, minHeight = 21.dp)
-            .clip(CircleShape)
-            .background(colors.accent)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        content = content
-    )
-}
-
-@Composable
-internal fun DropdownMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    LocalChatPopupMenu(expanded, onDismissRequest, rememberLocalChatColors(), content)
 }
 
 @Composable
