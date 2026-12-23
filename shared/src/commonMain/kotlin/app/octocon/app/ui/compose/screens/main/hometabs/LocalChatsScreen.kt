@@ -1346,7 +1346,7 @@ fun LocalChatsScreen(
                     mediaAction = null
                 }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
                     leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) })
-                if (photo.groupId != null) {
+                if (albumItems.size > 1) {
                     LocalChatAction("Удалить всё сообщение", {
                         deleteMessageTarget = photo
                         deleteMessageWholeGroup = true
