@@ -372,7 +372,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
 
     // Do not leave replies pointing at messages that no longer exist.
     remaining = remaining.map { message ->
-      if (message.replyToId in deletedIds) message.copy(replyToId = null) else message
+      if (message.replyToId?.let { it in deletedIds } == true) message.copy(replyToId = null) else message
     }
 
     val removedUris = _messages.value.filter { it.id in deletedIds }
