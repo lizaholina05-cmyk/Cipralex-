@@ -1516,16 +1516,32 @@ internal class ApiInterfaceImpl(
   }
 
   override fun editFrontComment(frontID: String, comment: String) {
+    val updatedComment = comment.take(20).ifBlank { null }
     coroutineScope.launch(Dispatchers.IO) {
       localWriteMutex.withLock {
         val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
         val updated = current.map { item ->
-          if (item.front.id == frontID) item.copy(front = item.front.copy(comment = comment.take(20).ifBlank { null })) else item
+          if (item.front.id == frontID) {
+            item.copy(front = item.front.copy(comment = updatedComment))
+          } else item
         }
         _fronts.value = APIState.Success(updated)
         persistLocalFrontsLocked(updated)
+
+        // Update the visible history in place instead of clearing it and triggering
+        // a full-screen loading state while the edited comment is saved.
+        _frontHistory.value = _frontHistory.value.mapValues { (_, state) ->
+          if (state is APIState.Success) {
+            APIState.Success(
+              state.data.map { (day, items) ->
+                day to items.map { item ->
+                  if (item.frontID == frontID) item.copy(comment = updatedComment) else item
+                }.toMutableList()
+              }
+            )
+          } else state
+        }
       }
-      clearAllFrontHistory()
     }
   }
 
