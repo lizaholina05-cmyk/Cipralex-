@@ -619,15 +619,18 @@ class MainActivity : AppCompatActivity() {
           true
         ).also { if (it !== decoded) decoded.recycle() }
       } else decoded
-      return java.io.ByteArrayOutputStream().use { output ->
-        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
-        } else {
-          android.graphics.Bitmap.CompressFormat.WEBP
+      return try {
+        java.io.ByteArrayOutputStream().use { output ->
+          val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
+          } else {
+            android.graphics.Bitmap.CompressFormat.WEBP
+          }
+          check(resized.compress(format, 92, output)) { "Не удалось сжать аватар" }
+          output.toByteArray()
         }
-        check(resized.compress(format, 92, output)) { "Не удалось сжать аватар" }
-        if (resized !== decoded) resized.recycle()
-        output.toByteArray()
+      } finally {
+        resized.recycle()
       }
     }
 
