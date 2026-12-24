@@ -165,7 +165,7 @@ fun FrontHistoryItemCard(
           }
 
           Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxSize(),
             verticalArrangement = Arrangement.Center
           ) {
             Text(
@@ -175,33 +175,31 @@ fun FrontHistoryItemCard(
               overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            Text(
-              timeText,
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                timeText,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              if (!frontHistoryItem.comment.isNullOrBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                  frontHistoryItem.comment,
+                  modifier = Modifier.weight(0.8f),
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.secondary,
+                  maxLines = 1,
+                  textAlign = TextAlign.End,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
           }
-        }
-      }
-
-      if (!frontHistoryItem.comment.isNullOrBlank()) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Notes,
-            contentDescription = "Front comment",
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(12.dp)
-          )
-          Text(
-            frontHistoryItem.comment,
-            style = MaterialTheme.typography.bodySmall.merge(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.secondary,
-          )
         }
       }
     }
