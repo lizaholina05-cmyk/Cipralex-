@@ -107,7 +107,9 @@ internal class MainAppComponentImpl(
 
   override fun openJournalEntry(entryID: String) {
     if (entryID.isBlank()) return
-    navigator.bringToFront(Config.HomeTabs("journal:$entryID"))
+    navigator.bringToFront(Config.HomeTabs())
+    val homeTabs = stack.value.active.instance as? MainAppComponent.Child.HomeTabsChild
+    homeTabs?.component?.openJournalEntry(entryID)
   }
   override fun navigateToChats() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Chats)
 
