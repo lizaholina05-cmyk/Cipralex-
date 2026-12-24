@@ -447,7 +447,64 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
     require(target.mediaUri != null) { "У сообщения нет изображения." }
     // Deleting from the full-screen viewer removes only the currently displayed photo.
-    deleteMessagesLocked(target.chatId, setOf(messageId))
+    deleteSingleMessageLocked(messageId)
+  }
+
+  private suspend fun deleteSingleMessageLocked(messageId: String) {
+    val current = _messages.value
+    val target = current.firstOrNull { it.id == messageId } ?: return
+    val album = target.groupId?.let { groupId ->
+      current.filter { it.chatId == target.chatId && it.groupId == groupId }
+    }.orEmpty()
+    val isAlbumFirst = album.size > 1 && album.firstOrNull()?.id == target.id
+    val successor = if (isAlbumFirst) album.getOrNull(1) else null
+    val replyReplacement = successor?.id ?: album.firstOrNull { it.id != target.id }?.id
+
+    var remaining = current.filterNot { it.id == target.id }
+    if (successor != null) {
+      remaining = remaining.map { message ->
+        when {
+          message.id == successor.id -> message.copy(
+            text = target.text,
+            replyToId = target.replyToId,
+            editedAt = target.editedAt
+          )
+          message.replyToId == target.id -> message.copy(replyToId = successor.id)
+          else -> message
+        }
+      }
+    } else {
+      remaining = remaining.map { message ->
+        if (message.replyToId == target.id) message.copy(replyToId = replyReplacement) else message
+      }
+    }
+
+    _messages.value = remaining
+    val latest = remaining.lastOrNull { it.chatId == target.chatId }
+    val latestGroup = if (latest?.groupId != null) {
+      remaining.filter { it.chatId == target.chatId && it.groupId == latest.groupId }
+    } else latest?.let { listOf(it) }.orEmpty()
+    val caption = latestGroup.firstOrNull { it.text.isNotBlank() }?.text.orEmpty()
+    val preview = caption.ifBlank {
+      if (latest?.mediaUri != null) {
+        if (latestGroup.size > 1) "📷 ${latestGroup.size} изображений" else "📷 Изображение"
+      } else ""
+    }
+    _chats.value = _chats.value.map { chat ->
+      if (chat.id == target.chatId) chat.copy(
+        lastMessageAt = latest?.createdAt ?: chat.createdAt,
+        lastMessagePreview = preview,
+        lastMessageSenderName = latest?.senderName.orEmpty()
+      ) else chat
+    }
+    persistLocked()
+
+    val mediaUri = target.mediaUri
+    if (mediaUri != null && remaining.none { it.mediaUri == mediaUri }) {
+      withContext(Dispatchers.IO) {
+        runCatching { platform.deleteLocalChatMedia(mediaUri) }
+      }
+    }
   }
 
   private suspend fun deleteMessagesLocked(chatId: String, idsToDelete: Set<String>) {
@@ -458,7 +515,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val remaining = current
       .filterNot { it.id in idsToDelete }
       .map { message ->
-        if (message.replyToId in idsToDelete) message.copy(replyToId = null) else message
+        if (message.replyToId?.let { it in idsToDelete } == true) message.copy(replyToId = null) else message
       }
 
     _messages.value = remaining
