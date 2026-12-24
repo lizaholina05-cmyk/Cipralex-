@@ -20,6 +20,7 @@ interface HomeTabsComponent {
   fun navigateToHistory()
   fun navigateToChats()
   fun navigateToJournal()
+  fun openJournalEntry(entryID: String)
 
   val onCurrentTabPressed: (() -> Unit)?
   fun updateOnCurrentTabPressed(onCurrentTabPressed: () -> Unit)
@@ -59,7 +60,7 @@ class HomeTabsComponentImpl(
   init {
     lifecycle.subscribe(object : Lifecycle.Callbacks {
       private fun navigateToChatsIfNecessary() {
-        if(settings.data.value.isSinglet) {
+        if(settings.data.value.isSinglet && initialJournalEntryID == null) {
           navigationWrapper(Config.Chats)
         }
       }
@@ -79,6 +80,13 @@ class HomeTabsComponentImpl(
   override fun navigateToHistory() = navigationWrapper(Config.FrontHistory)
   override fun navigateToChats() = navigationWrapper(Config.Chats)
   override fun navigateToJournal() = navigationWrapper(Config.Journal)
+
+  override fun openJournalEntry(entryID: String) {
+    if (entryID.isBlank()) return
+    navigationWrapper(Config.Journal)
+    val journal = stack.value.active.instance as? HomeTabsComponent.Child.JournalChild
+    journal?.component?.navigateToJournalEntryView(entryID)
+  }
 
   private fun child(config: Config, componentContext: MainComponentContext): HomeTabsComponent.Child {
     return when (config) {
