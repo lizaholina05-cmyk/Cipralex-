@@ -332,7 +332,7 @@ fun StatisticsScreen(
                                     val isSelected = selectedAlterId == slice.alterId
                                     val alter = alterMap[slice.alterId]
                                     val pct = frontPercentages[slice.alterId] ?: 0
-                                    val pctLabel = if (slice.value > 0L && pct == 0) "<1%" else "$pct%"
+                                    val pctLabel = if (slice.value > 0L && slice.value * 100L < frontTotal) "<1%" else "$pct%"
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -358,7 +358,7 @@ fun StatisticsScreen(
                             val alter = alterMap[selected.first]
                             val selectedShare = result.sharedFrontMillisByAlter[selected.first] ?: 0L
                             val pct = frontPercentages[selected.first] ?: 0
-                            val pctLabel = if (selectedShare > 0L && pct == 0) "<1%" else "$pct%"
+                            val pctLabel = if (selectedShare > 0L && selectedShare * 100L < frontTotal) "<1%" else "$pct%"
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                 color = colors.surfaceContainer,
