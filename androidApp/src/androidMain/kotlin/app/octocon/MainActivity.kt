@@ -1,12 +1,16 @@
 package app.octocon
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.app.AlarmManager
 import android.content.Intent
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings as AndroidSettings
 import android.os.Build
 import android.os.Bundle
 import android.util.Base64
@@ -33,6 +37,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import app.octocon.app.AndroidAppWrapper
 import app.octocon.app.Settings
+import app.octocon.app.ui.model.RootComponent
 import app.octocon.app.ui.model.RootComponentImpl
 import app.octocon.app.utils.BuildConfig
 import app.octocon.app.utils.ColorSchemeParams
@@ -107,6 +112,13 @@ class MainActivity : AppCompatActivity() {
     }
   }
   private lateinit var context: Context
+  private var rootComponent: RootComponent? = null
+  private var journalReminderReceiverRegistered = false
+  private val journalReminderClearedReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+      rootComponent?.api?.refreshLocalGlobalJournals()
+    }
+  }
   private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
   private var pendingDebugAvatarFolderCallback: ((List<String>, String?) -> Unit)? = null
   private var debugAvatarTreeUri: Uri? = null
@@ -237,6 +249,37 @@ class MainActivity : AppCompatActivity() {
     override fun saveSettings(settings: Settings) {
       this@MainActivity.saveSettings(settings)
     }
+
+    override fun areJournalReminderNotificationsEnabled(): Boolean =
+      JournalReminderScheduler.areNotificationsEnabled(this@MainActivity)
+
+    override fun openJournalReminderNotificationSettings() {
+      val intent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName)
+      }
+      runCatching { startActivity(intent) }
+    }
+
+    override fun canScheduleExactJournalReminders(): Boolean =
+      JournalReminderScheduler.canScheduleExactAlarms(this@MainActivity)
+
+    override fun openExactJournalReminderSettings() {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(Uri.parse("package:$packageName"))
+      } else {
+        Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+      }
+      runCatching { startActivity(intent) }
+    }
+
+    override fun scheduleJournalReminder(entryID: String, triggerAtMillis: Long, exact: Boolean): Boolean =
+      JournalReminderScheduler.schedule(this@MainActivity, entryID, triggerAtMillis, exact)
+
+    override fun cancelJournalReminder(entryID: String) =
+      JournalReminderScheduler.cancel(this@MainActivity, entryID)
+
+    override fun rescheduleJournalReminders() =
+      JournalReminderScheduler.rescheduleAll(this@MainActivity)
 
     override fun openJsonDocument(onDocumentContent: (String) -> Unit) {
       pendingJsonDocumentCallback = onDocumentContent
@@ -534,7 +577,8 @@ class MainActivity : AppCompatActivity() {
       true
     }.getOrDefault(false)
 
-    override fun restoreLocalBackup(): Boolean = runCatching {
+    override fun restoreLocalBackup(): Boolean {
+      val restored = runCatching {
       check(fullBackupFile.isFile)
       val stage = context.filesDir.resolve("backup-restore-stage").apply { deleteRecursively(); mkdirs() }
       java.util.zip.ZipInputStream(fullBackupFile.inputStream().buffered()).use { zip ->
@@ -579,7 +623,10 @@ class MainActivity : AppCompatActivity() {
         throw error
       } finally { stage.deleteRecursively(); rollback.deleteRecursively() }
       true
-    }.getOrDefault(false)
+      }.getOrDefault(false)
+      if (restored) JournalReminderScheduler.rescheduleAll(this@MainActivity)
+      return restored
+    }
 
     override fun deleteLocalBackup() {
       fullBackupFile.delete()
@@ -1098,9 +1145,40 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
+  private fun registerJournalReminderClearedReceiver() {
+    if (journalReminderReceiverRegistered) return
+    val filter = IntentFilter(JournalReminderScheduler.ACTION_REMINDER_CLEARED)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      registerReceiver(journalReminderClearedReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    } else {
+      @Suppress("DEPRECATION")
+      registerReceiver(journalReminderClearedReceiver, filter)
+    }
+    journalReminderReceiverRegistered = true
+  }
+
   override fun onResume() {
     super.onResume()
     refreshFrontNotification()
+    platformUtilities.rescheduleJournalReminders()
+    rootComponent?.api?.refreshLocalGlobalJournals()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val entryID = intent.getStringExtra(JournalReminderScheduler.EXTRA_ENTRY_ID)
+    if (intent.action == JournalReminderScheduler.ACTION_OPEN_JOURNAL_ENTRY && !entryID.isNullOrBlank()) {
+      rootComponent?.openJournalEntry(entryID)
+    }
+  }
+
+  override fun onDestroy() {
+    if (journalReminderReceiverRegistered) {
+      runCatching { unregisterReceiver(journalReminderClearedReceiver) }
+      journalReminderReceiverRegistered = false
+    }
+    super.onDestroy()
   }
 
   @OptIn(DelicateCoroutinesApi::class)
@@ -1140,16 +1218,21 @@ class MainActivity : AppCompatActivity() {
       }
     }
 
-    val rootComponent = RootComponentImpl(
+    val notificationEntryID = intent.getStringExtra(JournalReminderScheduler.EXTRA_ENTRY_ID)
+      ?.takeIf { intent.action == JournalReminderScheduler.ACTION_OPEN_JOURNAL_ENTRY && it.isNotBlank() }
+    val root = RootComponentImpl(
       componentContext = defaultComponentContext(),
       coroutineContext = Dispatchers.Main.immediate,
       initialSettings = initialSettings,
       platformUtilities = platformUtilities,
-      platformEventFlow = platformEventFlow
+      platformEventFlow = platformEventFlow,
+      deepLinkURL = notificationEntryID?.let { "journal:$it" }
     )
+    rootComponent = root
+    registerJournalReminderClearedReceiver()
 
     setContent {
-      AndroidAppWrapper(rootComponent = rootComponent)
+      AndroidAppWrapper(rootComponent = root)
     }
   }
 
