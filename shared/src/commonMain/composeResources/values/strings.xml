@@ -927,4 +927,5 @@
     <string name="statistics_month_dec">Dec</string>
     <string name="statistics_scale_max">Maximum: %1$d</string>
     <string name="statistics_data_since">Data since %1$s</string>
+    <string name="statistics_messages_suffix">messages</string>
 </resources>
