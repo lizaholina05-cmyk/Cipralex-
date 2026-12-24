@@ -31,6 +31,8 @@
     <string name="unset_main_front">Убрать основной фронт</string>
     <string name="front_comment">Комментарий к фронту</string>
     <string name="edit_front_comment">Изменить комментарий</string>
+    <string name="delete_front">Удалить фронт</string>
+    <string name="tooltip_delete_front_desc">Удалить эту запись фронта из истории.</string>
     <string name="add_to_front">Добавить во фронт</string>
     <string name="set_as_front">Заменить весь фронт</string>
     <string name="remove_from_front">Убрать из фронта</string>
