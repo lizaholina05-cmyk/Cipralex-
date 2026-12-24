@@ -91,6 +91,14 @@
     <string name="tags">Tags</string>
     <string name="journal">Journal</string>
     <string name="open_journal">Open journal</string>
+    <string name="meal_toggle_content_description">Toggle meal mark</string>
+    <string name="overall_state">How are you feeling overall?</string>
+    <string name="mood_not_set">Not specified</string>
+    <string name="mood_very_bad">Very bad</string>
+    <string name="mood_bad">Bad</string>
+    <string name="mood_normal">Okay</string>
+    <string name="mood_good">Good</string>
+    <string name="mood_excellent">Excellent</string>
 
     <string name="update_username">Update username</string>
     <string name="alter_count">Alter count:</string>
