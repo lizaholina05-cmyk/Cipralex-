@@ -913,4 +913,17 @@
     <string name="statistics_front_by_days">Front time by day: %1$s</string>
     <string name="statistics_messages_by_days">Messages by day</string>
     <string name="statistics_mood_entries_count">Mood entries</string>
+    <string name="statistics_month_jan">Jan</string>
+    <string name="statistics_month_feb">Feb</string>
+    <string name="statistics_month_mar">Mar</string>
+    <string name="statistics_month_apr">Apr</string>
+    <string name="statistics_month_may">May</string>
+    <string name="statistics_month_jun">Jun</string>
+    <string name="statistics_month_jul">Jul</string>
+    <string name="statistics_month_aug">Aug</string>
+    <string name="statistics_month_sep">Sep</string>
+    <string name="statistics_month_oct">Oct</string>
+    <string name="statistics_month_nov">Nov</string>
+    <string name="statistics_month_dec">Dec</string>
+    <string name="statistics_scale_max">Max: %1$d</string>
 </resources>
