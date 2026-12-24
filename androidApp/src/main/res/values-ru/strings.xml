@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cipracon</string>
+    <string name="journal_reminders_channel">Напоминания дневника</string>
+    <string name="journal_reminders_channel_description">Личные напоминания о сохранённых записях дневника.</string>
+    <string name="journal_reminder_private">У вас есть напоминание.</string>
+    <string name="journal_reminder_empty_body">Откройте запись дневника.</string>
+    <string name="journal_reminder_title">Запись дневника</string>
+</resources>
