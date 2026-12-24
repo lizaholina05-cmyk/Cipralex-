@@ -1111,6 +1111,11 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun renderFrontNotification(names: List<String>, frontChanged: Boolean) {
+    if (getSavedSettings(sharedPreferences).disableFrontStatusNotification) {
+      NotificationManagerCompat.from(this).cancel(FRONT_NOTIFICATION_ID)
+      return
+    }
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return
