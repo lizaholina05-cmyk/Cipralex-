@@ -1114,7 +1114,7 @@ internal fun LocalChatBottomSheet(
         }
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            Modifier.fillMaxWidth().imePadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content
         )
