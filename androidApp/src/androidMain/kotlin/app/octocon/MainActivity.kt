@@ -227,8 +227,15 @@ class MainActivity : AppCompatActivity() {
   private val sharedPreferences by lazy { createSharedPreferences(context) }
 
   private fun saveSettings(settings: Settings) {
+    val previousDisableFrontNotification =
+      getSavedSettings(sharedPreferences).disableFrontStatusNotification
     val json = settings.serialize()
     sharedPreferences.edit { putString(SETTINGS_KEY, json) }
+
+    if (previousDisableFrontNotification != settings.disableFrontStatusNotification) {
+      // Update only the persistent front-status notification; leave other notifications untouched.
+      refreshFrontNotification()
+    }
   }
 
   private val settings: Settings
