@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -294,7 +293,7 @@ private fun FrontDonut(
           if (size.width > 0) rotation = (rotation + drag.x / size.width * 360f) % 360f
         }
       }
-      .pointerInput(values, rotation) {
+      .pointerInput(values) {
         detectTapGestures { point ->
           val dx = point.x - size.width / 2f
           val dy = point.y - size.height / 2f
