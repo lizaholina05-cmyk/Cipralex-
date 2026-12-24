@@ -1,6 +1,9 @@
 package app.octocon.app.ui.model.main.hometabs
 
 import app.octocon.app.ui.model.MainComponentContext
+import app.octocon.app.ui.model.interfaces.ApiInterface
+import app.octocon.app.ui.model.main.hometabs.LocalChatStore
+import app.octocon.app.utils.PlatformUtilities
 import app.octocon.app.ui.model.interfaces.SettingsInterface
 import app.octocon.app.ui.model.main.hometabs.journal.JournalEntryListComponent
 import app.octocon.app.ui.model.main.hometabs.journal.JournalEntryListComponentImpl
@@ -25,6 +28,9 @@ interface JournalComponent : BackHandlerOwner {
   val panels: Value<ChildPanels<*, JournalEntryListComponent, *, JournalEntryViewComponent, Nothing, Nothing>>
 
   val settings: SettingsInterface
+  val api: ApiInterface
+  val localChatStore: LocalChatStore
+  val platformUtilities: PlatformUtilities
 
   fun navigateToJournalEntryView(entryID: String)
 
