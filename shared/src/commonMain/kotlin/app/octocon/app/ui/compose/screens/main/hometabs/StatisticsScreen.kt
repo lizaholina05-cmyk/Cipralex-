@@ -508,36 +508,64 @@ private fun DailyBars(values: List<Float>, color: Color, modifier: Modifier = Mo
 
 @Composable
 private fun MoodLineChart(values: List<Float?>, color: Color, modifier: Modifier = Modifier) {
+    val surfaceColor = MaterialTheme.colorScheme.surface
+
     Canvas(modifier.fillMaxWidth().height(100.dp)) {
         if (values.isEmpty()) return@Canvas
-        val max = 4f
-        val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width / 2f
-        val linePath = Path()
-        val areaPath = Path()
+
+        val max = 4f // шкала настроения 0-4
+        val stepX = if (values.size > 1) size.width / (values.size - 1) else 0f
+        val pointRadius = 4f
+        val lineWidth = 3f
+
+        // Рисуем отдельные сегменты: дни без оценки остаются разрывами,
+        // а не превращаются в искусственное значение 0.
+        var segment = mutableListOf<Pair<Offset, Float>>()
+
+        fun drawSegment(points: List<Pair<Offset, Float>>) {
+            if (points.isEmpty()) return
+
+            if (points.size > 1) {
+                val linePath = Path()
+                points.forEachIndexed { index, point ->
+                    if (index == 0) linePath.moveTo(point.first.x, point.first.y)
+                    else linePath.lineTo(point.first.x, point.first.y)
+                }
+
+                val areaPath = Path().apply {
+                    moveTo(points.first().first.x, size.height)
+                    lineTo(points.first().first.x, points.first().first.y)
+                    points.drop(1).forEach { lineTo(it.first.x, it.first.y) }
+                    lineTo(points.last().first.x, size.height)
+                    close()
+                }
+
+                drawPath(areaPath, color = color.copy(alpha = 0.15f))
+                drawPath(
+                    path = linePath,
+                    color = color,
+                    style = Stroke(width = lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            points.forEach { (point, _) ->
+                drawCircle(color = color, radius = pointRadius, center = point)
+                drawCircle(color = surfaceColor, radius = 2f, center = point)
+            }
+        }
+
         values.forEachIndexed { index, value ->
-            val x = index * stepX
-            val y = size.height - 4f - ((value ?: 0f) / max) * (size.height - 8f)
-            if (index == 0) {
-                linePath.moveTo(x, y)
-                areaPath.moveTo(x, size.height)
-                areaPath.lineTo(x, y)
+            if (value == null) {
+                drawSegment(segment)
+                segment = mutableListOf()
             } else {
-                linePath.lineTo(x, y)
-                areaPath.lineTo(x, y)
+                val x = if (values.size == 1) size.width / 2f else index * stepX
+                val normalized = value.coerceIn(0f, max)
+                val y = size.height - 4f - (normalized / max) * (size.height - 8f)
+                segment.add(Offset(x, y) to normalized)
             }
         }
-        areaPath.lineTo(size.width, size.height)
-        areaPath.close()
-        drawPath(areaPath, color = color.copy(alpha = 0.15f))
-        drawPath(path = linePath, color = color, style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        values.forEachIndexed { index, value ->
-            if (value != null) {
-                val x = index * stepX
-                val y = size.height - 4f - (value / max) * (size.height - 8f)
-                drawCircle(color = color, radius = 4f, center = Offset(x, y))
-                drawCircle(color = MaterialTheme.colorScheme.surface, radius = 2f, center = Offset(x, y))
-            }
-        }
+        drawSegment(segment)
     }
 }
 
