@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
@@ -270,7 +271,8 @@ fun OctoTopBar(
   scrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
     topAppBarState
   ),
-  titleContent: (@Composable () -> Unit)? = null
+  titleContent: (@Composable () -> Unit)? = null,
+  titleFontSizeScale: Float = 1f
 ) {
   MediumFlexibleTopAppBar(
     actions = actions,
@@ -283,6 +285,9 @@ fun OctoTopBar(
         fun InnerText() {
           Text(
             text = titleTextState.title,
+            style = LocalTextStyle.current.copy(
+              fontSize = LocalTextStyle.current.fontSize * titleFontSizeScale
+            ),
             maxLines = if (titleTextState.oneLine) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.let {
@@ -323,6 +328,7 @@ fun OctoLargeTopBar(
   scrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
     topAppBarState
   ),
+  titleFontSizeScale: Float = 1f
 ) {
   LargeFlexibleTopAppBar(
     actions = actions,
@@ -332,6 +338,9 @@ fun OctoLargeTopBar(
       fun InnerText() {
         Text(
           text = titleTextState.title,
+            style = LocalTextStyle.current.copy(
+              fontSize = LocalTextStyle.current.fontSize * titleFontSizeScale
+            ),
           maxLines = if (titleTextState.oneLine) 1 else 2,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.let {
