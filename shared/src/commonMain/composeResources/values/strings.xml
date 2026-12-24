@@ -896,4 +896,13 @@
     <string name="statistics_weekday_sun">Sun</string>
     <string name="statistics_hours_short">h</string>
     <string name="statistics_minutes_short">m</string>
+    <string name="debug_statistics_history_title">Statistics history test data</string>
+    <string name="debug_statistics_history_desc">Generate local fronting, meal and mood history for 7 or 30 days. All generated entries are marked debug- and can be removed separately.</string>
+    <string name="debug_statistics_history_days">History period</string>
+    <string name="debug_generate_front_history">Generate fronting history</string>
+    <string name="debug_generate_meal_history">Generate meal history</string>
+    <string name="debug_generate_mood_history">Generate mood history</string>
+    <string name="debug_generate_all_history">Generate all statistics history</string>
+    <string name="debug_clear_statistics_history">Clear generated statistics history</string>
+    <string name="debug_history_running">Generating test history…</string>
 </resources>
