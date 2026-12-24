@@ -483,7 +483,12 @@ fun StatisticsScreen(
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
-                    FoodCalendar(days = result.days, colors = colors, allTime = period == StatisticsPeriod.ALL_TIME)
+                    FoodCalendar(
+                        days = result.days,
+                        colors = colors,
+                        allTime = period == StatisticsPeriod.ALL_TIME,
+                        resetDate = resetAtMillis?.let { kotlin.time.Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.currentSystemDefault()).date }
+                    )
                 }
 
                 // --- 5. Топ альтеров ---
@@ -707,12 +712,12 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
                 Canvas(Modifier.fillMaxWidth().height(148.dp).padding(vertical = 8.dp)) {
                     if (values.isEmpty()) return@Canvas
                     val radius = 5.dp.toPx()
-                    val left = radius + 2.dp.toPx()
-                    val right = size.width - radius - 2.dp.toPx()
+                    val stepX = size.width / values.size
+                    val left = stepX / 2f
+                    val right = size.width - stepX / 2f
                     val top = radius + 2.dp.toPx()
                     val bottom = size.height - radius - 2.dp.toPx()
                     val plotHeight = bottom - top
-                    val stepX = if (values.size > 1) (right - left) / (values.size - 1) else 0f
                     for (level in 0..4) {
                         val y = bottom - level / 4f * plotHeight
                         drawLine(scheme.outlineVariant, Offset(left, y), Offset(right, y), 1.dp.toPx())
@@ -720,7 +725,7 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
                     val points = values.mapIndexedNotNull { index, value ->
                         value?.let {
                             index to Offset(
-                                if (values.size > 1) left + index * stepX else size.width / 2f,
+                                left + index * stepX,
                                 bottom - it.coerceIn(0f, 4f) / 4f * plotHeight
                             )
                         }
@@ -758,7 +763,8 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
 private fun FoodCalendar(
     days: List<app.octocon.app.statistics.StatisticsDay>,
     colors: ColorScheme,
-    allTime: Boolean = false
+    allTime: Boolean = false,
+    resetDate: LocalDate? = null
 ) {
     val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
     val firstDate = days.firstOrNull()?.date ?: today
@@ -837,7 +843,7 @@ private fun FoodCalendar(
     visibleDates.chunked(7).forEach { week ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             week.forEach { date ->
-                val withinPeriod = date >= firstDate && (allTime || date <= lastDate)
+                val withinPeriod = date >= firstDate && date <= lastDate && (resetDate == null || date >= resetDate)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     FoodDayCell(date, date in marked, date == today, withinPeriod, colors)
                 }
