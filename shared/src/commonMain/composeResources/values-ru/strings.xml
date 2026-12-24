@@ -12,6 +12,14 @@
     <string name="history">История</string>
     <string name="journal">Дневник</string>
     <string name="open_journal">Открыть дневник</string>
+    <string name="meal_toggle_content_description">Отметка о приёме пищи</string>
+    <string name="overall_state">Ваше общее состояние?</string>
+    <string name="mood_not_set">Не указано</string>
+    <string name="mood_very_bad">Очень плохо</string>
+    <string name="mood_bad">Плохо</string>
+    <string name="mood_normal">Нормально</string>
+    <string name="mood_good">Хорошо</string>
+    <string name="mood_excellent">Отлично</string>
     <string name="friends">Друзья</string>
     <string name="chats">Чаты</string>
     <string name="local_chat_coming_soon">Локальный групповой чат готовится.</string>
