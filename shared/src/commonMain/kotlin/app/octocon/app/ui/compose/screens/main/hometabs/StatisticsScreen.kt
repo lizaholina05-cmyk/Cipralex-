@@ -275,6 +275,9 @@ fun StatisticsScreen(
 
                 // --- 1. Время фронта ---
                 StatisticsCard(Res.string.statistics_front_time.compose) {
+                    if (period == StatisticsPeriod.ALL_TIME) {
+                        Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     if (result.frontMillisByAlter.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
@@ -389,6 +392,9 @@ fun StatisticsScreen(
 
                 // --- 2. Сообщения ---
                 StatisticsCard(Res.string.statistics_messages.compose) {
+                    if (period == StatisticsPeriod.ALL_TIME) {
+                        Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     if (result.totalMessages == 0) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
@@ -426,6 +432,9 @@ fun StatisticsScreen(
 
                 // --- 3. Общее состояние ---
                 StatisticsCard(Res.string.statistics_overall_state.compose) {
+                    if (period == StatisticsPeriod.ALL_TIME) {
+                        Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     val moods = result.days.map { it.moodAverage?.toFloat() }
                     if (moods.all { it == null }) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
@@ -437,7 +446,7 @@ fun StatisticsScreen(
                         } else result.days
                         MoodLineChart(
                             values = moodChartDays.map { it.moodAverage?.toFloat() },
-                            dateLabels = moodChartDays.map { if (period == StatisticsPeriod.ALL_TIME && result.days.size > 31) formatMonthKey(it.date.toString().take(7)) else formatShortDate(it.date) },
+                            dateLabels = moodChartDays.map { if (period == StatisticsPeriod.ALL_TIME && result.days.size > 31) monthName(it.date.monthNumber) + " " + it.date.year else formatShortDate(it.date) },
                             color = colors.tertiary
                         )
                         Text(Res.string.statistics_mood_entries_count.compose + ": " + result.moodEntryCount, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -462,6 +471,9 @@ fun StatisticsScreen(
 
                 // --- 4. Еда ---
                 StatisticsCard(Res.string.statistics_food.compose) {
+                    if (period == StatisticsPeriod.ALL_TIME) {
+                        Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     Text(
                         "${Res.string.statistics_meals_marked.compose} ${result.mealDays.size} / ${result.days.size}",
                         style = MaterialTheme.typography.bodyMedium,
