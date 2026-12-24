@@ -159,8 +159,9 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val chat = _chats.value.firstOrNull { it.id == chatId } ?: return@withLock
     if (chat.type == ChatType.GENERAL && !clearOnly) error("Общий чат нельзя удалить.")
     val removedMessages = _messages.value.filter { it.chatId == chatId }
-    val mediaUris = removedMessages.mapNotNull { it.mediaUri }.distinct()
     _messages.value = _messages.value.filterNot { it.chatId == chatId }
+    val mediaUris = removedMessages.mapNotNull { it.mediaUri }.distinct()
+      .filter { uri -> _messages.value.none { it.mediaUri == uri } }
     if (!clearOnly) _chats.value = _chats.value.filterNot { it.id == chatId }
     else _chats.value = _chats.value.map { if (it.id == chatId) it.copy(lastMessageAt = it.createdAt, lastOpenedAt = 0L, lastMessagePreview = "", lastMessageSenderName = "") else it }
     persistLocked()
