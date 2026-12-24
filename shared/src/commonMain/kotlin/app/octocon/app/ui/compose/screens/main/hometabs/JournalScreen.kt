@@ -11,20 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.octocon.app.ui.compose.components.DoublePanels
@@ -48,12 +41,7 @@ fun JournalScreen(
   val settings by component.settings.collectAsState()
   val reduceMotion by derive { settings.reduceMotion }
 
-  var showStatistics by remember { mutableStateOf(false) }
-
-  if (showStatistics) {
-    StatisticsScreen(component = component, onBack = { showStatistics = false })
-  } else {
-    Box(Modifier.fillMaxSize()) {
+  Box(Modifier.fillMaxSize()) {
       DoublePanels(
         panelsValue = component.panels,
         setMode = component::setMode,
@@ -64,17 +52,6 @@ fun JournalScreen(
         placeholder = { JournalPanelPlaceholder(reduceMotion) },
         reduceMotion = reduceMotion
       )
-      IconButton(
-        onClick = { showStatistics = true },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.BarChart,
-          contentDescription = "Statistics",
-          tint = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-      }
-    }
   }
 }
 
