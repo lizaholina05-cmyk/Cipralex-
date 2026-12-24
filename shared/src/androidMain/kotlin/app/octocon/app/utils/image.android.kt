@@ -29,6 +29,7 @@ import io.github.vinceglb.filekit.dialogs.uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.ByteArrayOutputStream
 
 /*actual fun newDiskCache(platformContext: PlatformContext): DiskCache? {
@@ -112,6 +113,7 @@ private object LocalAvatarBitmapCache {
     val sourcePath = runCatching { Uri.parse(url).path }.getOrNull()
       ?.takeIf { it.isNotBlank() } ?: return@withContext null
     val source = File(sourcePath)
+    repeat(3) { if (!source.isFile) delay(150) }
     if (!source.isFile) return@withContext null
     val key = "${source.absolutePath}:${source.length()}:${source.lastModified()}:$url"
     val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
@@ -131,14 +133,23 @@ private object LocalAvatarBitmapCache {
       }
       val decoded = cachedBitmap ?: run {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(source.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
-        var sample = 1
-        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) sample *= 2
-        BitmapFactory.decodeFile(source.absolutePath, BitmapFactory.Options().apply {
-          inSampleSize = sample
-          inPreferredConfig = Bitmap.Config.ARGB_8888
-        }) ?: return@withContext null
+        var sourceBitmap: Bitmap? = null
+        repeat(3) { attempt ->
+          val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+          BitmapFactory.decodeFile(source.absolutePath, bounds)
+          if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            var sample = 1
+            while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) sample *= 2
+            sourceBitmap = runCatching {
+              BitmapFactory.decodeFile(source.absolutePath, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+              })
+            }.getOrNull()
+          }
+          if (sourceBitmap == null && attempt < 2) delay(150)
+        }
+        sourceBitmap ?: return@withContext null
       }
       synchronized(memory) { memory.put(key, decoded) }
       if (cachedBitmap == null) {
