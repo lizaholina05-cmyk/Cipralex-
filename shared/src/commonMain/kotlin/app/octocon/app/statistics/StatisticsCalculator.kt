@@ -23,7 +23,7 @@ data class StatisticsDay(
   val frontMillisByAlter: Map<Int, Long>,
   val messagesByAlter: Map<Int, Int>,
   val messageCount: Int,
-  val moodAverage: Double?,
+  val moodValue: Int?,
   val mealMarked: Boolean
 )
 
@@ -37,9 +37,9 @@ data class StatisticsResult(
   val messagesByChat: Map<String, Int>,
   val journalEntriesByAlter: Map<Int, Int>,
   val totalMessages: Int,
-  val moodByDay: Map<LocalDate, Double>,
+  val moodByDay: Map<LocalDate, Int>,
+  val moodByMonth: Map<String, Int>,
   val mostFrequentMood: Int?,
-  val mostFrequentMoods: Set<Int>,
   val moodEntryCount: Int,
   val mealDays: Set<LocalDate>
 )
@@ -185,12 +185,22 @@ object StatisticsCalculator {
         entry.moodDate!! >= effectiveStartDate && entry.moodDate!! < endExclusive &&
         (resetDate == null || entry.moodDate!! >= resetDate)
     }
+    fun mostFrequentMood(entries: List<GlobalJournalEntry>): Int? {
+      if (entries.isEmpty()) return null
+      val counts = entries.mapNotNull { it.mood?.toInt()?.coerceIn(0, 4) }.groupingBy { it }.eachCount()
+      val maxCount = counts.values.maxOrNull() ?: return null
+      val tiedMoods = counts.filterValues { it == maxCount }.keys
+      return tiedMoods.maxByOrNull { mood ->
+        entries.filter { it.mood?.toInt()?.coerceIn(0, 4) == mood }
+          .maxWithOrNull(compareBy<GlobalJournalEntry> { it.moodDate }.thenBy { it.updatedAt })!!
+          .let { it.moodDate.toString() + "|" + it.updatedAt.toString() }
+      }
+    }
     val moodsByDay = validMoodEntries.groupBy { it.moodDate!! }
-      .mapValues { (_, entries) -> entries.mapNotNull { it.mood }.average() }
-    val moodCounts = validMoodEntries.mapNotNull { it.mood?.toInt()?.coerceIn(0, 4) }.groupingBy { it }.eachCount()
-    val maxMoodCount = moodCounts.values.maxOrNull() ?: 0
-    val mostFrequentMoods = moodCounts.filterValues { it == maxMoodCount }.keys
-    val mostFrequentMood = mostFrequentMoods.minOrNull()
+      .mapValues { (_, entries) -> mostFrequentMood(entries)!! }
+    val moodsByMonth = validMoodEntries.groupBy { it.moodDate!!.toString().take(7) }
+      .mapValues { (_, entries) -> mostFrequentMood(entries)!! }
+    val mostFrequentMood = mostFrequentMood(validMoodEntries)
     val mealDays = journals.mapNotNull { it.mealDate }
       .filter { it >= effectiveStartDate && it < endExclusive && (resetDate == null || it >= resetDate) }.toSet()
 
@@ -211,7 +221,7 @@ object StatisticsCalculator {
           frontMillisByAlter = frontByDay[date].orEmpty(),
           messagesByAlter = dailyMessages,
           messageCount = dailyMessages.values.sum(),
-          moodAverage = moodsByDay[date],
+          moodValue = moodsByDay[date],
           mealMarked = date in mealDays
         ))
         date = date.plus(DatePeriod(days = 1))
@@ -230,8 +240,8 @@ object StatisticsCalculator {
       journalEntriesByAlter = journalEntriesByAlter,
       totalMessages = totalMessages,
       moodByDay = moodsByDay,
+      moodByMonth = moodsByMonth,
       mostFrequentMood = mostFrequentMood,
-      mostFrequentMoods = mostFrequentMoods,
       moodEntryCount = validMoodEntries.size,
       mealDays = mealDays
     )
