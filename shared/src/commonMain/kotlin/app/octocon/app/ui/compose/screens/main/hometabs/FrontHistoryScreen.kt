@@ -33,7 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -183,6 +183,7 @@ fun FrontHistoryScreen(
   }
 
   var firstItemNotVisible by state(false)
+  var statisticsFabVisible by state(true)
 
   val imageScope = rememberCoroutineScope()
   val placeholderPainter = rememberVectorPainter(Icons.Rounded.Person)
@@ -195,11 +196,16 @@ fun FrontHistoryScreen(
   var showCommentDialog by state(false)
 
   LaunchedEffect(lazyListState) {
-    snapshotFlow { lazyListState.firstVisibleItemIndex }
-      .distinctUntilChanged()
-      .collect {
-        firstItemNotVisible = it > 0
+    var previousPosition = 0
+    snapshotFlow {
+      lazyListState.firstVisibleItemIndex * 100000 + lazyListState.firstVisibleItemScrollOffset
+    }.distinctUntilChanged().collect { position ->
+      firstItemNotVisible = lazyListState.firstVisibleItemIndex > 0
+      if (position != previousPosition) {
+        statisticsFabVisible = position < previousPosition
+        previousPosition = position
       }
+    }
   }
 
   val updateLazyListState = LocalUpdateLazyListState.current
@@ -210,6 +216,18 @@ fun FrontHistoryScreen(
 
   OctoScaffold(
     hasHoistedBottomBar = true,
+    floatingActionButton = {
+      if (statisticsFabVisible) {
+        FloatingActionButton(
+          onClick = { showStatistics = true },
+          shape = RoundedCornerShape(18.dp),
+          containerColor = MaterialTheme.colorScheme.primaryContainer,
+          contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ) {
+          Icon(Icons.Rounded.BarChart, contentDescription = "Статистика")
+        }
+      }
+    },
     topBar = { topAppBarState, scrollBehavior, _ ->
       OctoTopBar(
         titleTextState = TitleTextState(
@@ -407,16 +425,6 @@ fun FrontHistoryScreen(
         item {
           Spacer(modifier = Modifier.size(16.dp))
         }
-      }
-
-      SmallFloatingActionButton(
-        onClick = { showStatistics = true },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-        shape = RoundedCornerShape(18.dp),
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-      ) {
-        Icon(Icons.Rounded.BarChart, contentDescription = "Статистика")
       }
 
       if (selectedFrontItem != null) {
