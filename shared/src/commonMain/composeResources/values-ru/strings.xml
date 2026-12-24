@@ -256,4 +256,17 @@
     <string name="statistics_top_journal">По записям дневника</string>
     <string name="statistics_show_all">Показать всех</string>
     <string name="statistics_show_top_five">Показать топ-5</string>
+    <string name="statistics_percent_of_total">от общего времени</string>
+    <string name="statistics_total_messages_label">всего сообщений</string>
+    <string name="statistics_mood_most_frequent">Самое частое:</string>
+    <string name="statistics_meals_marked">Отмечено</string>
+    <string name="statistics_weekday_mon">Пн</string>
+    <string name="statistics_weekday_tue">Вт</string>
+    <string name="statistics_weekday_wed">Ср</string>
+    <string name="statistics_weekday_thu">Чт</string>
+    <string name="statistics_weekday_fri">Пт</string>
+    <string name="statistics_weekday_sat">Сб</string>
+    <string name="statistics_weekday_sun">Вс</string>
+    <string name="statistics_hours_short">ч</string>
+    <string name="statistics_minutes_short">м</string>
 </resources>
