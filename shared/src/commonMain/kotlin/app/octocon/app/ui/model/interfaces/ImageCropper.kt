@@ -66,19 +66,24 @@ class ImageCropper(
 
   suspend fun cropAndCompress(imageSrc: ImageSrc): Pair<ImageBitmap, ByteArray> {
     val requestId = ++selectionRequestId
-    val image = when (val result = imageCropper.cropSrc(imageSrc)) {
-      CropResult.Cancelled -> error("Avatar crop was cancelled")
-      is CropError -> {
-        if (requestId == selectionRequestId) _cropError.value = result
-        error("Avatar crop failed")
-      }
-      is CropResult.Success -> {
-        if (requestId != selectionRequestId) error("Avatar selection was superseded")
-        result.bitmap.also { _selectedImage.value = it }
+    val result = withContext(Dispatchers.Main) { imageCropper.cropSrc(imageSrc) }
+    val image = withContext(Dispatchers.Main) {
+      when (result) {
+        CropResult.Cancelled -> error("Avatar crop was cancelled")
+        is CropError -> {
+          if (requestId == selectionRequestId) _cropError.value = result
+          error("Avatar crop failed")
+        }
+        is CropResult.Success -> {
+          if (requestId != selectionRequestId) error("Avatar selection was superseded")
+          result.bitmap.also { _selectedImage.value = it }
+        }
       }
     }
     val bytes = withContext(Dispatchers.Default) { image.compress() }
-    if (requestId == selectionRequestId) _selectedImage.value = null
+    withContext(Dispatchers.Main) {
+      if (requestId == selectionRequestId) _selectedImage.value = null
+    }
     return image to bytes
   }
 
