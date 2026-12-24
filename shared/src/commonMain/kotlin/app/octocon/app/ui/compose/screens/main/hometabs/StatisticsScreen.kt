@@ -660,6 +660,10 @@ private fun DailyBars(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val slotWidth = if (values.size == 7) maxWidth / 7 else 52.dp
         val chartWidth = if (values.size == 7) maxWidth else maxOf(maxWidth, slotWidth * grouped.size)
+        LaunchedEffect(grouped, chartWidth) {
+            withFrameNanos { }
+            scroll.scrollTo(scroll.maxValue)
+        }
         val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
         Text(
             Res.string.statistics_scale_max.compose.replace("%1\$s", if (durationValues) formatDuration(maxValue.toLong()) else maxValue.toInt().toString()),
@@ -739,6 +743,10 @@ private fun MoodLineChart(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val slotWidth = 52.dp
         val chartWidth = maxOf(maxWidth, slotWidth * values.size)
+        LaunchedEffect(values, chartWidth) {
+            withFrameNanos { }
+            scroll.scrollTo(scroll.maxValue)
+        }
         Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
             Box(Modifier.fillMaxWidth().height(164.dp)) {
                 Canvas(Modifier.fillMaxSize().pointerInput(values) {
