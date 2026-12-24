@@ -346,7 +346,7 @@ fun StatisticsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        AlterAvatarBadge(alter = alter, name = slice.name, size = if (isSelected, avatarCache = localAvatarCache) 40.dp else 32.dp)
+                                        AlterAvatarBadge(alter = alter, name = slice.name, size = if (isSelected) 40.dp else 32.dp, avatarCache = localAvatarCache)
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(slice.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(pctLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
