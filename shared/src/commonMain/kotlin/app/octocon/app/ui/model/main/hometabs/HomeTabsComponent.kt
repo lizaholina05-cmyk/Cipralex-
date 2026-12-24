@@ -36,14 +36,19 @@ class HomeTabsComponentImpl(
   componentContext: MainComponentContext,
   navigator: StackNavigation<Config>,
   private val navigationWrapper: (Config) -> Unit,
-  private val navigateToCustomFieldsFun: () -> Unit
+  private val navigateToCustomFieldsFun: () -> Unit,
+  private val initialJournalEntryID: String? = null
 ) : HomeTabsComponent, MainComponentContext by componentContext {
   private val _stack =
     childStack(
       source = navigator,
       serializer = Config.serializer(),
       initialStack = { listOf(
-        if(settings.data.value.isSinglet) Config.Chats else Config.Alters
+        when {
+          initialJournalEntryID != null -> Config.Journal
+          settings.data.value.isSinglet -> Config.Chats
+          else -> Config.Alters
+        }
       ) },
       handleBackButton = false,
       childFactory = ::child,
@@ -95,7 +100,10 @@ class HomeTabsComponentImpl(
 
       Config.Journal ->
         HomeTabsComponent.Child.JournalChild(
-          JournalComponentImpl(componentContext = componentContext)
+          JournalComponentImpl(
+            componentContext = componentContext,
+            initialEntryID = initialJournalEntryID
+          )
         )
     }
   }
