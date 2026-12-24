@@ -209,6 +209,7 @@ fun StatisticsScreen(
                 val alterMap = data.alters.associateBy { it.id }
                 val frontTotal = result.frontMillisByAlter.values.sum()
 
+                // --- 1. Время фронта ---
                 StatisticsCard(Res.string.statistics_front_time.compose) {
                     if (result.frontMillisByAlter.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
@@ -314,6 +315,7 @@ fun StatisticsScreen(
                     }
                 }
 
+                // --- 2. Сообщения ---
                 StatisticsCard(Res.string.statistics_messages.compose) {
                     if (result.totalMessages == 0) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
@@ -349,6 +351,7 @@ fun StatisticsScreen(
                     }
                 }
 
+                // --- 3. Общее состояние ---
                 StatisticsCard(Res.string.statistics_overall_state.compose) {
                     val moods = result.days.map { it.moodAverage?.toFloat() }
                     if (moods.all { it == null }) {
@@ -374,6 +377,7 @@ fun StatisticsScreen(
                     }
                 }
 
+                // --- 4. Еда ---
                 StatisticsCard(Res.string.statistics_food.compose) {
                     if (result.mealDays.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
@@ -388,6 +392,7 @@ fun StatisticsScreen(
                     }
                 }
 
+                // --- 5. Топ альтеров ---
                 StatisticsCard(Res.string.statistics_top_alters.compose) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
                         FilterChip(
@@ -454,6 +459,7 @@ fun StatisticsScreen(
     }
 }
 
+// --- Вспомогательные модели и компоненты ---
 private data class DonutSlice(val alterId: Int, val value: Long, val color: Color, val name: String)
 
 @Composable
