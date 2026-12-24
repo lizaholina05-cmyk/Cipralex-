@@ -1801,7 +1801,6 @@ private fun ChatAvatar(
     }
 }
 
-@Composable
 private val localChatAvatarBitmapCache = mutableMapOf<String, ImageBitmap>()
 
 @Composable
