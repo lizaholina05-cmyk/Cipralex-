@@ -114,6 +114,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Instant
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.confirm
+import octoconapp.shared.generated.resources.cancel
 import octoconapp.shared.generated.resources.delete_journal_entry
 import octoconapp.shared.generated.resources.name_avatar
 import octoconapp.shared.generated.resources.meal_toggle_content_description
@@ -133,7 +134,6 @@ import octoconapp.shared.generated.resources.reminder_time_title
 import octoconapp.shared.generated.resources.reminder_past_time
 import octoconapp.shared.generated.resources.reminder_set_success
 import octoconapp.shared.generated.resources.reminder_set_failure
-import octoconapp.shared.generated.resources.reminder_cancelled
 import octoconapp.shared.generated.resources.reminder_exact_alarm_title
 import octoconapp.shared.generated.resources.reminder_exact_alarm_body
 import octoconapp.shared.generated.resources.reminder_exact_alarm_settings
