@@ -184,14 +184,33 @@ fun StatisticsScreen(
                     if (result.frontMillisByAlter.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
+                        val fallbackPalette = listOf(
+                            colors.primary,
+                            colors.secondary,
+                            colors.tertiary,
+                            colors.error,
+                            colors.primaryContainer,
+                            colors.secondaryContainer,
+                            colors.tertiaryContainer
+                        )
+                        val usedColors = mutableSetOf<Long>()
                         val slices = result.frontMillisByAlter.entries
                             .sortedByDescending { it.value }
-                            .map { entry ->
+                            .mapIndexed { index, entry ->
                                 val alter = alterMap[entry.key]
+                                val configured = alter?.color?.takeIf { it.isNotBlank() }?.let(::parseAlterColor)
+                                val configuredKey = configured?.value?.toLong()
+                                val color = if (configured != null && configured != Color.Gray && usedColors.add(configuredKey!!)) {
+                                    configured
+                                } else {
+                                    val fallback = fallbackPalette.firstOrNull { usedColors.add(it.value.toLong()) }
+                                        ?: fallbackPalette[index % fallbackPalette.size]
+                                    fallback
+                                }
                                 DonutSlice(
                                     alterId = entry.key,
                                     value = entry.value,
-                                    color = alter?.color?.let(::parseAlterColor) ?: colors.primary,
+                                    color = color,
                                     name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
                                 )
                             }
@@ -211,7 +230,7 @@ fun StatisticsScreen(
                                 slices.forEach { slice ->
                                     val isSelected = selectedAlterId == slice.alterId
                                     val alter = alterMap[slice.alterId]
-                                    val pct = if (frontTotal > 0) (slice.value * 100 / frontTotal).toInt() else 0
+                                    val pct = if (frontTotal > 0) (slice.value.toDouble() * 100.0 / frontTotal.toDouble()).toInt() else 0
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -235,7 +254,7 @@ fun StatisticsScreen(
                         val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
                         if (selected != null) {
                             val alter = alterMap[selected.first]
-                            val pct = if (frontTotal > 0) (selected.second * 100 / frontTotal).toInt() else 0
+                            val pct = if (frontTotal > 0) (selected.second.toDouble() * 100.0 / frontTotal.toDouble()).toInt() else 0
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                 color = colors.surfaceContainer,
