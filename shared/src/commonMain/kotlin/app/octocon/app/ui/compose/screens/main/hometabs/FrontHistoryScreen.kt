@@ -33,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
@@ -115,6 +117,12 @@ fun FrontHistoryScreen(
   component: FrontHistoryComponent
 ) {
   val settings by component.settings.collectAsState()
+  var showStatistics by state(false)
+
+  if (showStatistics) {
+    StatisticsScreen(component = component, onBack = { showStatistics = false })
+    return
+  }
   val alters by component.alters.collectAsState()
 
   val showPermanentTips by derive {
@@ -399,6 +407,16 @@ fun FrontHistoryScreen(
         item {
           Spacer(modifier = Modifier.size(16.dp))
         }
+      }
+
+      SmallFloatingActionButton(
+        onClick = { showStatistics = true },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+      ) {
+        Icon(Icons.Rounded.BarChart, contentDescription = "Статистика")
       }
 
       if (selectedFrontItem != null) {
