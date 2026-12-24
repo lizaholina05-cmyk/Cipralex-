@@ -127,16 +127,21 @@ class RootComponentImpl(
     when (val active = stack.value.active.instance) {
       is RootComponent.Child.MainAppChild -> active.component.openJournalEntry(entryID)
       is RootComponent.Child.PINEntryChild,
-      is RootComponent.Child.StealthAppChild,
       is RootComponent.Child.OnboardingChild,
       is RootComponent.Child.LoginChild -> Unit
+      is RootComponent.Child.StealthAppChild -> {
+        if (settings.data.value.tokenIsProtected) {
+          navigator.replaceAll(Config.PINEntry)
+        }
+      }
     }
   }
 
   private fun getInitialStack(initialSettings: Settings, deepLinkURL: String?): List<Config> {
     return when {
-      initialSettings.stealthModeEnabled -> listOf(Config.StealthApp)
+      initialSettings.stealthModeEnabled && deepLinkURL == null -> listOf(Config.StealthApp)
       initialSettings.tokenIsProtected -> listOf(Config.PINEntry)
+      initialSettings.stealthModeEnabled -> listOf(Config.StealthApp)
       else -> listOf(Config.MainApp(deepLinkURL))
     }
   }
