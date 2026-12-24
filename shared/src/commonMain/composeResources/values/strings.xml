@@ -99,6 +99,20 @@
     <string name="mood_normal">Okay</string>
     <string name="mood_good">Good</string>
     <string name="mood_excellent">Excellent</string>
+    <string name="reminder_toggle_content_description">Set or cancel reminder</string>
+    <string name="reminder_notifications_disabled_title">Notifications are disabled</string>
+    <string name="reminder_notifications_disabled_body">To receive reminders, enable notifications for Cipracon in Android Settings: Apps → Cipracon → Notifications.</string>
+    <string name="reminder_notifications_disabled_action">Open settings</string>
+    <string name="reminder_date_title">Choose a date</string>
+    <string name="reminder_time_title">Choose a time</string>
+    <string name="reminder_past_time">Choose a time in the future.</string>
+    <string name="reminder_set_success">Reminder scheduled.</string>
+    <string name="reminder_set_failure">Could not schedule the reminder.</string>
+    <string name="reminder_exact_alarm_title">Exact alarms are unavailable</string>
+    <string name="reminder_exact_alarm_body">Allow Cipracon to schedule exact alarms in Android Settings for a reminder at the selected time. You can also use an approximate reminder, which may be delayed.</string>
+    <string name="reminder_exact_alarm_settings">Exact alarm settings</string>
+    <string name="reminder_use_approximate">Use approximate reminder</string>
+    <string name="reminder_approximate_warning">Reminder scheduled. It may arrive late.</string>
 
     <string name="update_username">Update username</string>
     <string name="alter_count">Alter count:</string>
