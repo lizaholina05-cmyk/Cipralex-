@@ -607,8 +607,20 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun prepareAvatarBytes(bytes: ByteArray): ByteArray {
-      val decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        ?: error("Не удалось декодировать аватар")
+      val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+      check(bounds.outWidth > 0 && bounds.outHeight > 0) { "Не удалось декодировать аватар" }
+      var sample = 1
+      while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1024) sample *= 2
+      val decoded = android.graphics.BitmapFactory.decodeByteArray(
+        bytes,
+        0,
+        bytes.size,
+        android.graphics.BitmapFactory.Options().apply {
+          inSampleSize = sample
+          inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        }
+      ) ?: error("Не удалось декодировать аватар")
       val maxSide = maxOf(decoded.width, decoded.height)
       val scale = minOf(1f, 1024f / maxSide.coerceAtLeast(1))
       val resized = if (scale < 1f) {
