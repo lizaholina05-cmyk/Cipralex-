@@ -170,7 +170,7 @@ class StatisticsCalculatorTest {
   }
 
   @Test
-  fun mostFrequentMoodUsesEntriesAndKeepsTies() {
+  fun mostFrequentMoodUsesEntriesAndBreaksTiesByLatestMoodDate() {
     val journals = listOf(
       mood("a", 0, "2026-12-20"),
       mood("b", 0, "2026-12-21"),
