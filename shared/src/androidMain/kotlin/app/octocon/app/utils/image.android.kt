@@ -153,6 +153,7 @@ private object LocalAvatarBitmapCache {
       synchronized(memory) { memory.put(key, decoded) }
       if (cachedBitmap == null) {
         diskScope.launch {
+          delay(50)
           val temporary = File(cacheDir, "${cached.name}.${System.nanoTime()}.tmp")
           runCatching {
             temporary.outputStream().use { output ->
