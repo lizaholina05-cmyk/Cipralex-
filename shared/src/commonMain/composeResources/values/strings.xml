@@ -119,8 +119,8 @@
     <string name="tap_to_show">Tap to show</string>
 
     <plurals name="alters_count">
-        <item quantity="one">%1$d alter</item>
-        <item quantity="other">%1$d alters</item>
+        <item quantity="one">%1$s alter</item>
+        <item quantity="other">%1$s alters</item>
     </plurals>
 
     <string name="view_alter_journal">View alter's journal</string>
@@ -256,8 +256,8 @@
     <string name="pin_journal_entry">Pin journal entry</string>
     <string name="unpin_journal_entry">Unpin journal entry</string>
     <plurals name="friend_fronting_count_expand">
-        <item quantity="one">%1$d fronting (tap to expand)</item>
-        <item quantity="other">%1$d fronting (tap to expand)</item>
+        <item quantity="one">%1$s fronting (tap to expand)</item>
+        <item quantity="other">%1$s fronting (tap to expand)</item>
     </plurals>
     <string name="friend_fronting_count_collapse">Tap to collapse</string>
 
@@ -925,7 +925,7 @@
     <string name="statistics_month_oct">Oct</string>
     <string name="statistics_month_nov">Nov</string>
     <string name="statistics_month_dec">Dec</string>
-    <string name="statistics_scale_max">Maximum: %1$d</string>
+    <string name="statistics_scale_max">Maximum: %1$s</string>
     <string name="statistics_data_since">Data since %1$s</string>
     <string name="statistics_messages_suffix">messages</string>
 </resources>
