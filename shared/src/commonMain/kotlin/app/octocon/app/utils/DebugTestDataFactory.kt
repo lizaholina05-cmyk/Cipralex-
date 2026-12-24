@@ -17,13 +17,13 @@ object DebugTestDataFactory {
     "#4DB6AC", "#81C784", "#DCE775", "#FFB74D"
   )
 
-  fun frontIntervals(alterIds: List<Int>, days: Int, startEpochMillis: Long): List<MyFront> {
+  fun frontIntervals(alterIds: List<Int>, days: Int, startEpochMillis: Long, nowEpochMillis: Long = Long.MAX_VALUE): List<MyFront> {
     require(alterIds.size >= 3)
     require(days == 7 || days == 30)
     val ids = alterIds.take(3)
     val zone = TimeZone.currentSystemDefault()
     val startDate = Instant.fromEpochMilliseconds(startEpochMillis).toLocalDateTime(zone).date
-    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    val now = nowEpochMillis
     return buildList {
       repeat(days) { dayIndex ->
         val date = startDate.plus(DatePeriod(days = dayIndex))
@@ -42,7 +42,8 @@ object DebugTestDataFactory {
           var end = (start + duration).coerceAtMost(dayEnd)
           if (dayEnd > now && dayStart <= now) {
             end = minOf(end, now)
-            start = minOf(start, (end - duration).coerceAtLeast(dayStart))
+            if (start > now) start = (now - duration).coerceAtLeast(dayStart)
+            if (end < start) start = end
           }
           add(MyFront(
             id = "debug-front-$days-$dayIndex-$slot",
