@@ -1100,7 +1100,7 @@ internal fun LocalChatBottomSheet(
         containerColor = colors.panel,
         contentColor = colors.primaryText,
         scrimColor = colors.scrim,
-        windowInsets = WindowInsets.safeDrawing.union(WindowInsets.ime),
+        contentWindowInsets = { WindowInsets.safeDrawing.union(WindowInsets.ime) },
         dragHandle = {
             Box(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
