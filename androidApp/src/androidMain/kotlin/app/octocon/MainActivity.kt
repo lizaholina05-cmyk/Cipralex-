@@ -606,10 +606,49 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
 
+    private fun prepareAvatarBytes(bytes: ByteArray): ByteArray {
+      val decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        ?: error("Не удалось декодировать аватар")
+      val maxSide = maxOf(decoded.width, decoded.height)
+      val scale = minOf(1f, 1024f / maxSide.coerceAtLeast(1))
+      val resized = if (scale < 1f) {
+        android.graphics.Bitmap.createScaledBitmap(
+          decoded,
+          (decoded.width * scale).toInt().coerceAtLeast(1),
+          (decoded.height * scale).toInt().coerceAtLeast(1),
+          true
+        ).also { if (it !== decoded) decoded.recycle() }
+      } else decoded
+      return java.io.ByteArrayOutputStream().use { output ->
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+          android.graphics.Bitmap.CompressFormat.WEBP
+        }
+        check(resized.compress(format, 92, output)) { "Не удалось сжать аватар" }
+        if (resized !== decoded) resized.recycle()
+        output.toByteArray()
+      }
+    }
+
+    private fun writeAvatarAtomically(file: java.io.File, bytes: ByteArray) {
+      file.parentFile?.mkdirs()
+      val temporary = file.resolveSibling("${file.name}.tmp")
+      try {
+        java.io.FileOutputStream(temporary).use { output ->
+          output.write(bytes)
+          output.fd.sync()
+        }
+        android.system.Os.rename(temporary.absolutePath, file.absolutePath)
+      } finally {
+        temporary.delete()
+      }
+    }
+
     override fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String {
       val directory = context.filesDir.resolve("avatars").apply { mkdirs() }
       val file = directory.resolve("$alterID.webp")
-      file.writeBytes(bytes)
+      writeAvatarAtomically(file, prepareAvatarBytes(bytes))
       return "file://${file.absolutePath}"
     }
 
@@ -771,7 +810,7 @@ class MainActivity : AppCompatActivity() {
       val extension = fileName.substringAfterLast('.', "jpg").lowercase()
         .takeIf { it.matches(Regex("[a-z0-9]{1,5}")) } ?: "jpg"
       val file = context.filesDir.resolve("system_avatar.$extension")
-      file.writeBytes(bytes)
+      writeAvatarAtomically(file, prepareAvatarBytes(bytes))
       return "file://${file.absolutePath}"
     }
 
