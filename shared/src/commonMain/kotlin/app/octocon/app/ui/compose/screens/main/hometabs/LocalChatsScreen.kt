@@ -1060,25 +1060,32 @@ fun LocalChatsScreen(
 
                                                                 if (mediaMessages.size == 1) {
                                                                     val media = mediaMessages.first()
-                                                                    ChatMediaPreview(
-                                                                        media.mediaUri!!,
-                                                                        Modifier.widthIn(min = 120.dp, max = LocalChatDimens.bubbleMaxWidth)
-                                                                            .heightIn(max = LocalChatDimens.mediaMaxHeight)
-                                                                            .onSizeChanged { mediaWidthPx = it.width }
-                                                                            .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
-                                                                            .clickable {
-                                                                                                        focusManager.clearFocus()
-                                                                                                        keyboardController?.hide()
-                                                                                                        viewingMedia = media.mediaUri
-                                                                                                    },
-                                                                        1280,
-                                                                        ContentScale.Crop,
-                                                                        fixedBounds = false,
-                                                                        showTime = caption.isBlank(),
-                                                                        time = time,
-                                                                        edited = edited,
-                                                                        own = own
-                                                                    )
+                                                                    Box {
+                                                                        ChatMediaPreview(
+                                                                            media.mediaUri!!,
+                                                                            Modifier.widthIn(min = 120.dp, max = LocalChatDimens.bubbleMaxWidth)
+                                                                                .heightIn(max = LocalChatDimens.mediaMaxHeight)
+                                                                                .onSizeChanged { mediaWidthPx = it.width }
+                                                                                .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
+                                                                                .clickable {
+                                                                                    focusManager.clearFocus()
+                                                                                    keyboardController?.hide()
+                                                                                    viewingMedia = media.mediaUri
+                                                                                },
+                                                                            1280,
+                                                                            ContentScale.Crop,
+                                                                            fixedBounds = false,
+                                                                            showTime = caption.isBlank(),
+                                                                            time = time,
+                                                                            edited = edited,
+                                                                            own = own
+                                                                        )
+                                                                        LocalChatMediaActions(
+                                                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                                                                            onEdit = { beginCaptionEdit(media) },
+                                                                            onDelete = { deletePhotoNow(media) }
+                                                                        )
+                                                                    }
                                                                 } else if (mediaMessages.size > 1) {
                                                                     Box(Modifier.onSizeChanged { mediaWidthPx = it.width }) {
                                                                         Column(
@@ -1099,6 +1106,11 @@ fun LocalChatsScreen(
                                                                                                     }
                                                                                             ) {
                                                                                                 ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
+                                                                                                LocalChatMediaActions(
+                                                                                                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                                                                                    onEdit = { beginCaptionEdit(media) },
+                                                                                                    onDelete = { deletePhotoNow(media) }
+                                                                                                )
                                                                                             }
                                                                                         }
                                                                                     }
@@ -1114,6 +1126,11 @@ fun LocalChatsScreen(
                                                                                                     }
                                                                                     ) {
                                                                                         ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
+                                                                                        LocalChatMediaActions(
+                                                                                            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                                                                            onEdit = { beginCaptionEdit(media) },
+                                                                                            onDelete = { deletePhotoNow(media) }
+                                                                                        )
                                                                                     }
                                                                                 }
                                                                             }
@@ -1431,8 +1448,38 @@ fun LocalChatsScreen(
                     messageAction = null
                 }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
                     leading = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(20.dp), chatUi.secondaryText) })
+                LocalChatAction("Удалить", {
+                    messageDeleteTarget = message
+                    messageAction = null
+                }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) })
             }
         }
+    }
+
+    messageDeleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { messageDeleteTarget = null },
+            title = { Text("Удалить сообщение?", style = LocalChatType.titleLarge, color = chatUi.primaryText) },
+            text = { Text("Сообщение будет удалено из локального чата.", style = LocalChatType.bodyMedium, color = chatUi.secondaryText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { store.deleteMessage(target.id) }
+                            .onSuccess { clearDeletedUiReferences(target.id, target.mediaUri) }
+                            .onFailure { platform.showAlert(it.message ?: "Не удалось удалить сообщение.") }
+                    }
+                    messageDeleteTarget = null
+                }) {
+                    Text("Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { messageDeleteTarget = null }) {
+                    Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                }
+            }
+        )
     }
 
     // — новый чат: сегменты «Личный / Группа»
@@ -1933,6 +1980,35 @@ private fun MediaTimeChip(
     ) {
         Text(if (edited) "изм. · $time" else time, style = LocalChatType.meta, color = Color.White)
         if (own) Icon(Icons.Rounded.DoneAll, null, Modifier.size(13.dp), Color(0xFF9BE29B))
+    }
+}
+
+@Composable
+private fun LocalChatMediaActions(
+    modifier: Modifier = Modifier,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.Black.copy(alpha = .62f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onEdit),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Edit, "Изменить подпись", Modifier.size(17.dp), Color.White)
+        }
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Delete, "Удалить фото", Modifier.size(17.dp), Color.White)
+        }
     }
 }
 
