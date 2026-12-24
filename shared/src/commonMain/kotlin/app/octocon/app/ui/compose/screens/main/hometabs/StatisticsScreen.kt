@@ -79,6 +79,7 @@ import octoconapp.shared.generated.resources.statistics_month_oct
 import octoconapp.shared.generated.resources.statistics_month_nov
 import octoconapp.shared.generated.resources.statistics_month_dec
 import octoconapp.shared.generated.resources.statistics_data_since
+import octoconapp.shared.generated.resources.statistics_messages_suffix
 import octoconapp.shared.generated.resources.statistics_by_alter
 import octoconapp.shared.generated.resources.statistics_deleted_alter
 import octoconapp.shared.generated.resources.statistics_front_time
@@ -672,7 +673,7 @@ private fun DailyBars(
             }
             selected?.let { index ->
                 val valueText = if (durationValues) formatDuration(grouped[index].first.toLong())
-                    else "${grouped[index].first.toInt()} ${Res.string.statistics_messages.compose.lowercase()}"
+                    else "${grouped[index].first.toInt()} ${Res.string.statistics_messages_suffix.compose}"
                 Text("${grouped[index].second}: $valueText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
