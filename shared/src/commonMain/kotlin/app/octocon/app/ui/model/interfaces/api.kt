@@ -1335,7 +1335,7 @@ internal class ApiInterfaceImpl(
       val zone = TimeZone.currentSystemDefault()
       val today = now.toLocalDateTime(zone).date
       val startMs = today.minus(DatePeriod(days = days - 1)).atStartOfDayIn(zone).toEpochMilliseconds()
-      val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs)
+      val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs, nowMs)
         .mapIndexed { index, front -> front.copy(id = "debug-front-" + nowMs + "-" + index) }
       val wrappers = intervals.map { front ->
         val alter = selected.first { it.id == front.alterID }
