@@ -155,7 +155,7 @@ fun FrontHistoryItemCard(
           }
 
           Column(
-            modifier = Modifier.weight(1f).padding(end = 16.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f).padding(end = 16.dp).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.Center
           ) {
             Text(
