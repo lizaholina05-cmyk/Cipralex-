@@ -878,4 +878,9 @@
     <string name="statistics_meal_days">Marked days</string>
     <string name="statistics_top_alters">Top alters</string>
     <string name="statistics_deleted_alter">Deleted alter</string>
+    <string name="statistics_top_front_time">By front time</string>
+    <string name="statistics_top_messages">By messages</string>
+    <string name="statistics_top_journal">By journal entries</string>
+    <string name="statistics_show_all">Show all</string>
+    <string name="statistics_show_top_five">Show top 5</string>
 </resources>
