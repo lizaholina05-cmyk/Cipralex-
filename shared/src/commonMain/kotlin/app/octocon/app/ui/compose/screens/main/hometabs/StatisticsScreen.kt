@@ -714,6 +714,7 @@ private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compo
     }
 }
 
+@Composable
 private fun formatDuration(millis: Long): String {
     val minutes = millis / 60_000
     return "${minutes / 60}${Res.string.statistics_hours_short.compose} ${minutes % 60}${Res.string.statistics_minutes_short.compose}"
