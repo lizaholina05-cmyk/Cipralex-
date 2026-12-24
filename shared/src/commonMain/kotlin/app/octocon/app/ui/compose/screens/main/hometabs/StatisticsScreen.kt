@@ -180,7 +180,7 @@ fun StatisticsScreen(
                 val alterMap = data.alters.associateBy { it.id }
                 val frontTotal = result.frontMillisByAlter.values.sum()
 
-                StatisticsCard(Res.string.statistics_front_time.compose) {
+                StatisticsCard("Время во фронте") {
                     if (result.frontMillisByAlter.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
@@ -571,7 +571,6 @@ private fun MoodLineChart(values: List<Float?>, color: Color, modifier: Modifier
 
 @Composable
 private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, colors: ColorScheme) {
-    val today = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
     val firstDay = days.firstOrNull()?.date
     val offset = firstDay?.dayOfWeek?.ordinal ?: 0
     Column {
@@ -591,21 +590,20 @@ private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, c
                         Spacer(Modifier.weight(1f).aspectRatio(1f))
                     } else {
                         val isMarked = day.mealMarked
-                        val isToday = day.date == today
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(CircleShape)
                                 .background(if (isMarked) colors.primary else colors.surfaceContainerHigh)
-                                .then(if (isToday) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 day.date.dayOfMonth.toString(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isMarked) colors.onPrimary else colors.onSurfaceVariant,
-                                fontWeight = if (isMarked || isToday) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (isMarked) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
