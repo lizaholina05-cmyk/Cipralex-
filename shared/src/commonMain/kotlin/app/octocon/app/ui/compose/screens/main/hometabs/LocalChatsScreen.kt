@@ -651,8 +651,9 @@ fun LocalChatsScreen(
         val editTarget = editing
         val composerValue = if (editTarget != null) editDraft else draft
         val replyMessage = reply?.let { id -> messages.firstOrNull { it.id == id } }
-        val canSend = if (editTarget != null) editDraft.isNotBlank()
-        else (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null
+        val canSend = if (editTarget != null) {
+            editDraft.isNotBlank() || editTarget.mediaUri != null
+        } else (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null
 
         OctoScaffold(
             topBar = { topAppBarState, scrollBehavior, _ ->
@@ -984,7 +985,7 @@ fun LocalChatsScreen(
                                             val lastMessage = group.messages.last()
                                             val edited = group.messages.any { it.editedAt != null }
                                             val time = clock(lastMessage.createdAt)
-                                            val caption = group.messages.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
+                                            val caption = message.text
                                             val senderAlter = alters.firstOrNull { it.id == message.senderAlterId }
                                             val showAvatarColumn = true
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
