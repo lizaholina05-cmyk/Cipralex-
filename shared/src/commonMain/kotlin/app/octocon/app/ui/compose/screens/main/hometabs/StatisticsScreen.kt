@@ -647,32 +647,54 @@ private fun DailyBars(
         }
     }
     var selected by remember(grouped) { mutableStateOf<Int?>(null) }
-    val scroll = rememberScrollState()
+    val scroll = rememberScrollState(initial = Int.MAX_VALUE)
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val slotWidth = 52.dp
-        val chartWidth = maxOf(maxWidth, slotWidth * grouped.size)
+        val slotWidth = if (values.size == 7) maxWidth / 7 else 52.dp
+        val chartWidth = if (values.size == 7) maxWidth else maxOf(maxWidth, slotWidth * grouped.size)
+        val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
+        Text(
+            Res.string.statistics_scale_max.compose.replace("%1\$s", if (durationValues) formatDuration(maxValue.toLong()) else maxValue.toInt().toString()),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
-            val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
-            Text(Res.string.statistics_scale_max.compose.replace("%1\$s", if (durationValues) formatDuration(maxValue.toLong()) else maxValue.toInt().toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped, chartWidth) {
-                detectTapGestures { point ->
-                    if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+            Box(Modifier.fillMaxWidth().height(132.dp)) {
+                Canvas(Modifier.fillMaxSize().pointerInput(grouped, chartWidth) {
+                    detectTapGestures { point ->
+                        if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+                    }
+                }) {
+                    if (grouped.isEmpty()) return@Canvas
+                    val max = grouped.maxOf { it.first }.coerceAtLeast(1f)
+                    val baseline = size.height - 8.dp.toPx()
+                    val slot = size.width / grouped.size
+                    val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
+                    drawLine(color.copy(alpha = 0.5f), Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
+                    grouped.forEachIndexed { index, item ->
+                        val barHeight = (item.first / max) * (baseline - 30.dp.toPx())
+                        val x = index * slot + (slot - barWidth) / 2f
+                        drawRoundRect(
+                            color = if (selected == index) color else color.copy(alpha = 0.8f),
+                            topLeft = Offset(x, baseline - barHeight),
+                            size = Size(barWidth, barHeight),
+                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                        )
+                    }
                 }
-            }) {
-                if (grouped.isEmpty()) return@Canvas
-                val max = grouped.maxOf { it.first }.coerceAtLeast(1f)
-                val baseline = size.height - 8.dp.toPx()
-                val slot = size.width / grouped.size
-                val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
-                drawLine(color.copy(alpha = 0.5f), Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
-                grouped.forEachIndexed { index, item ->
-                    val barHeight = (item.first / max) * (baseline - 4.dp.toPx())
-                    val x = index * slot + (slot - barWidth) / 2f
-                    drawRoundRect(
-                        color = if (selected == index) color else color.copy(alpha = 0.8f),
-                        topLeft = Offset(x, baseline - barHeight),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                selected?.let { index ->
+                    val slot = chartWidth / grouped.size.coerceAtLeast(1)
+                    val value = grouped[index].first
+                    val baseline = 124.dp
+                    val barHeight = (value / maxValue) * (baseline - 30.dp)
+                    val x = (slot * index + slot / 2 - 48.dp).coerceIn(0.dp, chartWidth - 96.dp)
+                    val y = (baseline - barHeight - 24.dp).coerceAtLeast(0.dp)
+                    val valueText = if (durationValues) formatDuration(value.toLong()) else value.toInt().toString()
+                    Text(
+                        valueText,
+                        modifier = Modifier.offset(x = x, y = y),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
                 }
             }
@@ -683,11 +705,6 @@ private fun DailyBars(
                         Text(item.second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     }
                 }
-            }
-            selected?.let { index ->
-                val valueText = if (durationValues) formatDuration(grouped[index].first.toLong())
-                    else "${grouped[index].first.toInt()} ${Res.string.statistics_messages_suffix.compose}"
-                Text("${grouped[index].second}: $valueText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
