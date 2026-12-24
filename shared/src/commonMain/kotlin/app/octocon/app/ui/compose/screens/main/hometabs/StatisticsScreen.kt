@@ -2,29 +2,32 @@ package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.octocon.app.api.model.GlobalJournalEntry
 import app.octocon.app.api.model.MyAlter
@@ -35,419 +38,587 @@ import app.octocon.app.statistics.StatisticsResult
 import app.octocon.app.utils.globalSerializer
 import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.compose
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.decodeFromString
 import octoconapp.shared.generated.resources.Res
-import octoconapp.shared.generated.resources.statistics_title
 import octoconapp.shared.generated.resources.statistics_back
+import octoconapp.shared.generated.resources.statistics_by_alter
+import octoconapp.shared.generated.resources.statistics_deleted_alter
+import octoconapp.shared.generated.resources.statistics_food
+import octoconapp.shared.generated.resources.statistics_meal_days
+import octoconapp.shared.generated.resources.statistics_messages
+import octoconapp.shared.generated.resources.statistics_most_active_chats
+import octoconapp.shared.generated.resources.statistics_no_data
+import octoconapp.shared.generated.resources.statistics_overall_state
 import octoconapp.shared.generated.resources.statistics_period_7_days
 import octoconapp.shared.generated.resources.statistics_period_30_days
 import octoconapp.shared.generated.resources.statistics_period_all_time
-import octoconapp.shared.generated.resources.statistics_loading
-import octoconapp.shared.generated.resources.statistics_no_data
-import octoconapp.shared.generated.resources.statistics_front_time
-import octoconapp.shared.generated.resources.statistics_simultaneous_note
-import octoconapp.shared.generated.resources.statistics_messages
-import octoconapp.shared.generated.resources.statistics_by_alter
-import octoconapp.shared.generated.resources.statistics_most_active_chats
-import octoconapp.shared.generated.resources.statistics_overall_state
-import octoconapp.shared.generated.resources.statistics_most_frequent_state
-import octoconapp.shared.generated.resources.statistics_food
-import octoconapp.shared.generated.resources.statistics_meal_days
-import octoconapp.shared.generated.resources.statistics_top_alters
-import octoconapp.shared.generated.resources.statistics_deleted_alter
-import octoconapp.shared.generated.resources.statistics_top_front_time
-import octoconapp.shared.generated.resources.statistics_top_messages
-import octoconapp.shared.generated.resources.statistics_top_journal
 import octoconapp.shared.generated.resources.statistics_show_all
 import octoconapp.shared.generated.resources.statistics_show_top_five
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.decodeFromString
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
-import io.kamel.image.KamelImage
-import io.kamel.image.asyncPainterResource
+import octoconapp.shared.generated.resources.statistics_simultaneous_note
+import octoconapp.shared.generated.resources.statistics_title
+import octoconapp.shared.generated.resources.statistics_top_alters
+import octoconapp.shared.generated.resources.statistics_top_front_time
+import octoconapp.shared.generated.resources.statistics_top_journal
+import octoconapp.shared.generated.resources.statistics_top_messages
 import kotlin.math.atan2
 import kotlin.math.PI
+import kotlin.math.sqrt
 import kotlin.time.Clock
+import io.kamel.image.KamelImage
+import io.kamel.image.asyncPainterResource
 
 private enum class TopAlterMetric { FRONT_TIME, MESSAGES, JOURNAL_ENTRIES }
 
 private data class StatisticsSnapshot(
-  val result: StatisticsResult,
-  val alters: List<MyAlter>,
-  val chats: Map<String, String>
+    val result: StatisticsResult,
+    val alters: List<MyAlter>,
+    val chats: Map<String, String>
 )
 
 @Composable
 fun StatisticsScreen(
-  component: app.octocon.app.ui.model.main.hometabs.FrontHistoryComponent,
-  onBack: () -> Unit
+    component: app.octocon.app.ui.model.main.hometabs.FrontHistoryComponent,
+    onBack: () -> Unit
 ) {
-  var period by remember { mutableStateOf(StatisticsPeriod.SEVEN_DAYS) }
-  var snapshot by remember { mutableStateOf<StatisticsSnapshot?>(null) }
-  var loading by remember { mutableStateOf(true) }
-  var selectedAlterId by remember { mutableStateOf<Int?>(null) }
-  var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
-  var showAllTopAlters by remember { mutableStateOf(false) }
+    var period by remember { mutableStateOf(StatisticsPeriod.SEVEN_DAYS) }
+    var snapshot by remember { mutableStateOf<StatisticsSnapshot?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var selectedAlterId by remember { mutableStateOf<Int?>(null) }
+    var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
+    var showAllTopAlters by remember { mutableStateOf(false) }
 
-  LaunchedEffect(period) {
-    loading = true
-    snapshot = withContext(Dispatchers.IO) {
-      val fronts = component.platformUtilities.readLocalData("octocon-local-fronts.json")
-        ?.let { runCatching { globalSerializer.decodeFromString<List<MyFront>>(it) }.getOrNull() }
-        .orEmpty()
-      val journals = component.platformUtilities.readLocalData("octocon-local-journal.json")
-        ?.let { runCatching { globalSerializer.decodeFromString<List<GlobalJournalEntry>>(it) }.getOrNull() }
-        .orEmpty()
-      val alters = component.platformUtilities.readLocalData("octocon-local-alters.json")
-        ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
-        .orEmpty()
-      component.localChatStore.load(reason = "statistics")
-      val messages = component.localChatStore.messages.value
-      val chats = component.localChatStore.chats.value.associate { it.id to it.title }
-      val result = withContext(Dispatchers.Default) {
-        StatisticsCalculator.calculate(
-          fronts = fronts,
-          messages = messages,
-          journals = journals,
-          period = period,
-          now = Clock.System.now(),
-          zone = TimeZone.currentSystemDefault()
-        )
-      }
-      StatisticsSnapshot(result, alters, chats)
-    }
-    selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
-    loading = false
-  }
+    LaunchedEffect(period) {
+        loading = true
+        snapshot = withContext(Dispatchers.IO) {
+            val fronts = component.platformUtilities.readLocalData("octocon-local-fronts.json")
+                ?.let { runCatching { globalSerializer.decodeFromString<List<MyFront>>(it) }.getOrNull() }
+                .orEmpty()
+            val journals = component.platformUtilities.readLocalData("octocon-local-journal.json")
+                ?.let { runCatching { globalSerializer.decodeFromString<List<GlobalJournalEntry>>(it) }.getOrNull() }
+                .orEmpty()
+            val alters = component.platformUtilities.readLocalData("octocon-local-alters.json")
+                ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+                .orEmpty()
 
-  val data = snapshot
-  val colors = MaterialTheme.colorScheme
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = Res.string.statistics_back.compose) }
-      Text(Res.string.statistics_title.compose, style = MaterialTheme.typography.headlineSmall)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      listOf(StatisticsPeriod.SEVEN_DAYS, StatisticsPeriod.THIRTY_DAYS, StatisticsPeriod.ALL_TIME).forEach { item ->
-        FilterChip(
-          selected = period == item,
-          onClick = { period = item },
-          label = { Text(when (item) {
-            StatisticsPeriod.SEVEN_DAYS -> Res.string.statistics_period_7_days.compose
-            StatisticsPeriod.THIRTY_DAYS -> Res.string.statistics_period_30_days.compose
-            StatisticsPeriod.ALL_TIME -> Res.string.statistics_period_all_time.compose
-          }) }
-        )
-      }
-    }
-    Spacer(Modifier.height(12.dp))
-    if (loading) {
-      Text(Res.string.statistics_loading.compose, color = colors.onSurfaceVariant)
-    } else if (data == null) {
-      Text(Res.string.statistics_no_data.compose)
-    } else {
-      val result = data.result
-      val alterMap = data.alters.associateBy { it.id }
-      val periodStartMillis = result.startDate.atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds()
-      val elapsedPeriodMillis = (Clock.System.now().toEpochMilliseconds() - periodStartMillis).coerceAtLeast(1L)
-      StatisticsCard(Res.string.statistics_front_time.compose) {
-        if (result.frontMillisByAlter.isEmpty()) {
-          Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
-        } else {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            FrontDonut(values = result.frontMillisByAlter, onSelected = { selectedAlterId = it }, modifier = Modifier.size(164.dp))
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
-              if (selected != null) {
-                val alter = alterMap[selected.first]
-                Text(
-                  alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose,
-                  style = MaterialTheme.typography.titleMedium
+            component.localChatStore.load(reason = "statistics")
+            val messages = component.localChatStore.messages.value
+            val chats = component.localChatStore.chats.value.associate { it.id to it.title }
+
+            val result = withContext(Dispatchers.Default) {
+                StatisticsCalculator.calculate(
+                    fronts = fronts,
+                    messages = messages,
+                    journals = journals,
+                    period = period,
+                    now = Clock.System.now(),
+                    zone = TimeZone.currentSystemDefault()
                 )
-                Text(formatDuration(selected.second), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                  "${(selected.second * 100 / elapsedPeriodMillis).coerceAtMost(Int.MAX_VALUE.toLong())}%",
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = colors.onSurfaceVariant
-                )
-              }
             }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            result.frontMillisByAlter.entries.sortedByDescending { it.value }.forEach { entry ->
-              val alter = alterMap[entry.key]
-              val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
-              FilterChip(
-                selected = selectedAlterId == entry.key,
-                onClick = { selectedAlterId = entry.key },
-                label = {
-                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AlterAvatarBadge(alter = alter, name = name, size = 24.dp)
-                    Text(name)
-                  }
+            StatisticsSnapshot(result, alters, chats)
+        }
+        selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
+        loading = false
+    }
+
+    val data = snapshot
+    val colors = MaterialTheme.colorScheme
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(Res.string.statistics_title.compose, style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = Res.string.statistics_back.compose)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
+            )
+        },
+        containerColor = colors.surface
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 16.dp).fillMaxWidth()
+            ) {
+                listOf(
+                    StatisticsPeriod.SEVEN_DAYS to Res.string.statistics_period_7_days.compose,
+                    StatisticsPeriod.THIRTY_DAYS to Res.string.statistics_period_30_days.compose,
+                    StatisticsPeriod.ALL_TIME to Res.string.statistics_period_all_time.compose
+                ).forEach { (item, label) ->
+                    FilterChip(
+                        selected = period == item,
+                        onClick = {
+                            period = item
+                            showAllTopAlters = false
+                        },
+                        label = { Text(label) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-              )
             }
-          }
-          Text(Res.string.statistics_simultaneous_note.compose, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-          DailyBars(result.days.map { it.frontMillisByAlter.values.sum().toFloat() }, colors.primary)
-        }
-      }
 
-      StatisticsCard(Res.string.statistics_messages.compose) {
-        if (result.totalMessages == 0) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
-        else {
-          Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium)
-          DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary)
-          Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall)
-          result.messagesByAlter.entries.sortedByDescending { it.value }.take(5).forEach { (id, count) ->
-            Text("${alterMap[id]?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose}: $count")
-          }
-          Text(Res.string.statistics_most_active_chats.compose, style = MaterialTheme.typography.titleSmall)
-          result.messagesByChat.entries.sortedByDescending { it.value }.take(5).forEach { (id, count) ->
-            Text("${data.chats[id]?.takeIf { it.isNotBlank() } ?: id}: $count")
-          }
-        }
-      }
-
-      StatisticsCard(Res.string.statistics_overall_state.compose) {
-        if (result.moodByDay.isEmpty()) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
-        else {
-          DailyBars(result.days.map { (it.moodAverage ?: 0.0).toFloat() }, colors.tertiary)
-          Text("${Res.string.statistics_most_frequent_state.compose}: ${result.mostFrequentMood?.let { it + 1 } ?: "—"}")
-        }
-      }
-
-      StatisticsCard(Res.string.statistics_food.compose) {
-        if (result.mealDays.isEmpty()) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
-        else Text("${Res.string.statistics_meal_days.compose}: ${result.mealDays.size} / ${result.days.size}")
-        if (result.mealDays.isNotEmpty()) {
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            result.days.takeLast(30).forEach { day ->
-              Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Canvas(Modifier.size(14.dp)) {
-                  drawCircle(if (day.mealMarked) colors.primary else colors.surfaceVariant)
+            if (loading) {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
                 }
-                Text(
-                  day.date.dayOfMonth.toString(),
-                  style = MaterialTheme.typography.labelSmall,
-                  color = colors.onSurfaceVariant
-                )
-              }
-            }
-          }
-        }
-      }
+            } else if (data == null) {
+                Text(Res.string.statistics_no_data.compose, modifier = Modifier.padding(16.dp))
+            } else {
+                val result = data.result
+                val alterMap = data.alters.associateBy { it.id }
+                val frontTotal = result.frontMillisByAlter.values.sum()
 
-      // Low-priority block is deliberately last.
-      StatisticsCard(Res.string.statistics_top_alters.compose) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          FilterChip(selected = topMetric == TopAlterMetric.FRONT_TIME, onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false }, label = { Text(Res.string.statistics_top_front_time.compose) })
-          FilterChip(selected = topMetric == TopAlterMetric.MESSAGES, onClick = { topMetric = TopAlterMetric.MESSAGES; showAllTopAlters = false }, label = { Text(Res.string.statistics_top_messages.compose) })
-          FilterChip(selected = topMetric == TopAlterMetric.JOURNAL_ENTRIES, onClick = { topMetric = TopAlterMetric.JOURNAL_ENTRIES; showAllTopAlters = false }, label = { Text(Res.string.statistics_top_journal.compose) })
-        }
-        val ranked = when (topMetric) {
-          TopAlterMetric.FRONT_TIME -> result.frontMillisByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
-          TopAlterMetric.MESSAGES -> result.messagesByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
-          TopAlterMetric.JOURNAL_ENTRIES -> result.journalEntriesByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
-        }
-        if (ranked.isEmpty()) {
-          Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
-        } else {
-          ranked.take(if (showAllTopAlters) ranked.size else 5).forEachIndexed { index, entry ->
-            val alter = alterMap[entry.first]
-            val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              AlterAvatarBadge(alter = alter, name = name, size = 34.dp)
-              Column {
-                Text("${index + 1}. $name")
-                Text(
-                  when (topMetric) {
-                    TopAlterMetric.FRONT_TIME -> formatDuration(entry.second.toLong())
-                    else -> entry.second
-                  },
-                  style = MaterialTheme.typography.bodySmall,
-                  color = colors.onSurfaceVariant
-                )
-              }
+                StatisticsCard(Res.string.statistics_front_time.compose) {
+                    if (result.frontMillisByAlter.isEmpty()) {
+                        Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
+                    } else {
+                        val slices = result.frontMillisByAlter.entries
+                            .sortedByDescending { it.value }
+                            .map { entry ->
+                                val alter = alterMap[entry.key]
+                                DonutSlice(
+                                    alterId = entry.key,
+                                    value = entry.value,
+                                    color = alter?.color?.let(::parseAlterColor) ?: colors.primary,
+                                    name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
+                                )
+                            }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FrontDonut(
+                                slices = slices,
+                                selectedId = selectedAlterId,
+                                onSelected = { selectedAlterId = it },
+                                modifier = Modifier.size(160.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(
+                                modifier = Modifier.weight(1f).height(160.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                slices.forEach { slice ->
+                                    val isSelected = selectedAlterId == slice.alterId
+                                    val alter = alterMap[slice.alterId]
+                                    val pct = if (frontTotal > 0) (slice.value * 100 / frontTotal).toInt() else 0
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) colors.surfaceContainer else Color.Transparent)
+                                            .clickable { selectedAlterId = slice.alterId }
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AlterAvatarBadge(alter = alter, name = slice.name, size = if (isSelected) 40.dp else 32.dp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(slice.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("$pct%", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
+                        if (selected != null) {
+                            val alter = alterMap[selected.first]
+                            val pct = if (frontTotal > 0) (selected.second * 100 / frontTotal).toInt() else 0
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                color = colors.surfaceContainer,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AlterAvatarBadge(alter = alter, name = alter?.name ?: "", size = 48.dp)
+                                    Column {
+                                        Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose, style = MaterialTheme.typography.titleMedium)
+                                        Text(formatDuration(selected.second), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        Text("$pct% от общего времени", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            Res.string.statistics_simultaneous_note.compose,
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        DailyBars(result.days.map { it.frontMillisByAlter.values.sum().toFloat() }, colors.primary)
+                    }
+                }
+
+                StatisticsCard(Res.string.statistics_messages.compose) {
+                    if (result.totalMessages == 0) {
+                        Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
+                    } else {
+                        Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("всего сообщений", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary)
+                        Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
+                            val alter = alterMap[id]
+                            val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                                AlterAvatarBadge(alter = alter, name = name, size = 32.dp)
+                                Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(count.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        Text(Res.string.statistics_most_active_chats.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        result.messagesByChat.entries.sortedByDescending { it.value }.take(5).forEach { (id, count) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                                Box(
+                                    modifier = Modifier.size(32.dp).clip(CircleShape).background(colors.secondaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.ChatBubble, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                                }
+                                Text(data.chats[id]?.takeIf { it.isNotBlank() } ?: id, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(count.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+
+                StatisticsCard(Res.string.statistics_overall_state.compose) {
+                    val moods = result.days.map { it.moodAverage?.toFloat() }
+                    if (moods.all { it == null }) {
+                        Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
+                    } else {
+                        MoodLineChart(values = moods, color = colors.tertiary)
+                        if (result.mostFrequentMood != null) {
+                            val moodNames = listOf("Плохо", "Так себе", "Нормально", "Хорошо", "Отлично")
+                            Surface(
+                                modifier = Modifier.padding(top = 12.dp),
+                                color = colors.tertiaryContainer,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    "Самое частое: ${moodNames.getOrNull(result.mostFrequentMood) ?: (result.mostFrequentMood + 1)}",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    color = colors.onTertiaryContainer,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                StatisticsCard(Res.string.statistics_food.compose) {
+                    if (result.mealDays.isEmpty()) {
+                        Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
+                    } else {
+                        Text(
+                            "Отмечено ${result.mealDays.size} из ${result.days.size} дней",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                        FoodCalendar(days = result.days, colors = colors)
+                    }
+                }
+
+                StatisticsCard(Res.string.statistics_top_alters.compose) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                        FilterChip(
+                            selected = topMetric == TopAlterMetric.FRONT_TIME,
+                            onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false },
+                            label = { Text(Res.string.statistics_top_front_time.compose, style = MaterialTheme.typography.labelMedium) }
+                        )
+                        FilterChip(
+                            selected = topMetric == TopAlterMetric.MESSAGES,
+                            onClick = { topMetric = TopAlterMetric.MESSAGES; showAllTopAlters = false },
+                            label = { Text(Res.string.statistics_top_messages.compose, style = MaterialTheme.typography.labelMedium) }
+                        )
+                        FilterChip(
+                            selected = topMetric == TopAlterMetric.JOURNAL_ENTRIES,
+                            onClick = { topMetric = TopAlterMetric.JOURNAL_ENTRIES; showAllTopAlters = false },
+                            label = { Text(Res.string.statistics_top_journal.compose, style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+                    val ranked = when (topMetric) {
+                        TopAlterMetric.FRONT_TIME -> result.frontMillisByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
+                        TopAlterMetric.MESSAGES -> result.messagesByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
+                        TopAlterMetric.JOURNAL_ENTRIES -> result.journalEntriesByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
+                    }
+                    if (ranked.isEmpty()) {
+                        Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
+                    } else {
+                        ranked.take(if (showAllTopAlters) ranked.size else 5).forEachIndexed { index, entry ->
+                            val alter = alterMap[entry.first]
+                            val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            ) {
+                                Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                                AlterAvatarBadge(alter = alter, name = name, size = 36.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        when (topMetric) {
+                                            TopAlterMetric.FRONT_TIME -> formatDuration(entry.second.toLongOrNull() ?: 0L)
+                                            else -> entry.second
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (ranked.size > 5) {
+                            TextButton(
+                                onClick = { showAllTopAlters = !showAllTopAlters },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            ) {
+                                Text(if (showAllTopAlters) Res.string.statistics_show_top_five.compose else "${Res.string.statistics_show_all.compose} (${ranked.size})")
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
             }
-          }
-          if (ranked.size > 5) {
-            TextButton(onClick = { showAllTopAlters = !showAllTopAlters }) {
-              Text(if (showAllTopAlters) Res.string.statistics_show_top_five.compose else Res.string.statistics_show_all.compose)
-            }
-          }
         }
-      }
     }
-  }
+}
+
+private data class DonutSlice(val alterId: Int, val value: Long, val color: Color, val name: String)
+
+@Composable
+private fun FrontDonut(
+    slices: List<DonutSlice>,
+    selectedId: Int?,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val total = slices.sumOf { it.value }.toFloat()
+    val stroke = 26f
+
+    Canvas(modifier.pointerInput(slices) {
+        detectTapGestures { point ->
+            val dx = point.x - size.width / 2f
+            val dy = point.y - size.height / 2f
+            val radius = sqrt(dx * dx + dy * dy)
+            val outer = minOf(size.width, size.height) * 0.5f
+            val inner = outer - stroke
+            if (radius in inner..outer) {
+                val pointerAngle = ((atan2(dy, dx) * 180f / PI.toFloat()) + 360f) % 360f
+                val relative = (pointerAngle + 90f + 360f) % 360f
+                var accumulated = 0f
+                slices.forEach { slice ->
+                    val sweep = if (total > 0f) slice.value / total * 360f else 0f
+                    if (relative >= accumulated && relative < accumulated + sweep) {
+                        onSelected(slice.alterId)
+                        return@detectTapGestures
+                    }
+                    accumulated += sweep
+                }
+            }
+        }
+    }) {
+        if (total <= 0f) {
+            drawCircle(color = colors.surfaceContainerHigh, radius = size.minDimension * 0.35f)
+            return@Canvas
+        }
+        var currentAngle = -90f
+        val isSingle = slices.size == 1
+        slices.forEach { slice ->
+            val sweep = (slice.value / total) * 360f
+            val gap = if (isSingle) 0f else 2.5f
+            val actualSweep = (sweep - gap).coerceAtLeast(0.5f)
+            val isActive = selectedId == null || selectedId == slice.alterId
+            val drawColor = if (isActive) slice.color else slice.color.copy(alpha = 0.25f)
+            drawArc(
+                color = drawColor,
+                startAngle = currentAngle + gap / 2f,
+                sweepAngle = actualSweep,
+                useCenter = false,
+                style = Stroke(width = stroke, cap = StrokeCap.Butt)
+            )
+            currentAngle += sweep
+        }
+        drawCircle(color = colors.surfaceContainerLow, radius = size.minDimension * 0.35f)
+    }
 }
 
 @Composable
-private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compose.ui.unit.Dp) {
-  val localUrl = alter?.avatarUrl?.takeIf { it.startsWith("file://") }
-  val localAvatar by produceState<ImageBitmap?>(initialValue = null, localUrl) {
-    value = localUrl?.let { loadLocalAvatarImage(it) }
-  }
-  val background = alter?.color?.let(::parseAlterColor) ?: MaterialTheme.colorScheme.primaryContainer
-  Box(
-    Modifier.size(size).clip(CircleShape).background(background),
-    contentAlignment = Alignment.Center
-  ) {
-    when {
-      localAvatar != null -> Image(
-        bitmap = localAvatar!!,
-        contentDescription = name,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize()
-      )
-      !alter?.avatarUrl.isNullOrBlank() && alter?.avatarUrl?.startsWith("http") == true -> KamelImage(
-        { asyncPainterResource(alter.avatarUrl!!) },
-        contentDescription = name,
-        modifier = Modifier.fillMaxSize().clip(CircleShape),
-        onLoading = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer) },
-        onFailure = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer) }
-      )
-      else -> Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer)
+private fun DailyBars(values: List<Float>, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(80.dp)) {
+        if (values.isEmpty()) return@Canvas
+        val max = values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+        val slot = size.width / values.size
+        val barWidth = slot * 0.6f
+        val cornerRadius = CornerRadius(slot * 0.2f, slot * 0.2f)
+        values.forEachIndexed { index, value ->
+            val barHeight = (value / max) * (size.height - 4f)
+            val x = index * slot + (slot - barWidth) / 2f
+            val y = size.height - barHeight
+            drawRoundRect(
+                color = color.copy(alpha = 0.85f),
+                topLeft = Offset(x, y),
+                size = Size(barWidth, barHeight),
+                cornerRadius = cornerRadius
+            )
+        }
     }
-  }
+}
+
+@Composable
+private fun MoodLineChart(values: List<Float?>, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(100.dp)) {
+        if (values.isEmpty()) return@Canvas
+        val max = 4f
+        val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width / 2f
+        val linePath = Path()
+        val areaPath = Path()
+        values.forEachIndexed { index, value ->
+            val x = index * stepX
+            val y = size.height - 4f - ((value ?: 0f) / max) * (size.height - 8f)
+            if (index == 0) {
+                linePath.moveTo(x, y)
+                areaPath.moveTo(x, size.height)
+                areaPath.lineTo(x, y)
+            } else {
+                linePath.lineTo(x, y)
+                areaPath.lineTo(x, y)
+            }
+        }
+        areaPath.lineTo(size.width, size.height)
+        areaPath.close()
+        drawPath(areaPath, color = color.copy(alpha = 0.15f))
+        drawPath(path = linePath, color = color, style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        values.forEachIndexed { index, value ->
+            if (value != null) {
+                val x = index * stepX
+                val y = size.height - 4f - (value / max) * (size.height - 8f)
+                drawCircle(color = color, radius = 4f, center = Offset(x, y))
+                drawCircle(color = MaterialTheme.colorScheme.surface, radius = 2f, center = Offset(x, y))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, colors: ColorScheme) {
+    val today = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+    val firstDay = days.firstOrNull()?.date
+    val offset = firstDay?.dayOfWeek?.ordinal ?: 0
+    Column {
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(bottom = 8.dp)) {
+            listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        val gridDays = buildList {
+            repeat(offset) { add(null) }
+            addAll(days)
+        }
+        gridDays.chunked(7).forEach { week ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                week.forEach { day ->
+                    if (day == null) {
+                        Spacer(Modifier.weight(1f).aspectRatio(1f))
+                    } else {
+                        val isMarked = day.mealMarked
+                        val isToday = day.date == today
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(CircleShape)
+                                .background(if (isMarked) colors.primary else colors.surfaceContainerHigh)
+                                .then(if (isToday) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                day.date.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isMarked) colors.onPrimary else colors.onSurfaceVariant,
+                                fontWeight = if (isMarked || isToday) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
+            }
+        }
+    }
 }
 
 @Composable
 private fun StatisticsCard(title: String, content: @Composable () -> Unit) {
-  Card(
-    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-  ) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(title, style = MaterialTheme.typography.titleMedium)
-      content()
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            content()
+        }
     }
-  }
 }
 
 @Composable
-private fun FrontDonut(
-  values: Map<Int, Long>,
-  onSelected: (Int) -> Unit,
-  modifier: Modifier = Modifier
-) {
-  var rotation by remember { mutableStateOf(0f) }
-  var previousDragAngle by remember { mutableStateOf<Float?>(null) }
-  val orderedEntries = remember(values) { values.entries.sortedByDescending { it.value } }
-  val palette = listOf(
-    MaterialTheme.colorScheme.primary,
-    MaterialTheme.colorScheme.secondary,
-    MaterialTheme.colorScheme.tertiary,
-    MaterialTheme.colorScheme.error,
-    MaterialTheme.colorScheme.primaryContainer
-  )
-  val holeColor = MaterialTheme.colorScheme.surfaceContainerLow
-  Canvas(
-    modifier
-      .pointerInput(values) {
-        detectDragGestures(
-          onDragStart = { point ->
-            val dx = point.x - size.width / 2f
-            val dy = point.y - size.height / 2f
-            previousDragAngle = atan2(dy, dx) * 180f / PI.toFloat()
-          },
-          onDragEnd = { previousDragAngle = null },
-          onDragCancel = { previousDragAngle = null }
-        ) { change, _ ->
-          change.consume()
-          val dx = change.position.x - size.width / 2f
-          val dy = change.position.y - size.height / 2f
-          val currentAngle = atan2(dy, dx) * 180f / PI.toFloat()
-          previousDragAngle?.let { previous ->
-            var delta = currentAngle - previous
-            if (delta > 180f) delta -= 360f
-            if (delta < -180f) delta += 360f
-            rotation = (rotation + delta) % 360f
-          }
-          previousDragAngle = currentAngle
-        }
-      }
-      .pointerInput(values) {
-        detectTapGestures { point ->
-          val dx = point.x - size.width / 2f
-          val dy = point.y - size.height / 2f
-          val radius = kotlin.math.sqrt(dx * dx + dy * dy)
-          val outer = minOf(size.width, size.height) * 0.5f
-          val inner = outer - minOf(size.width, size.height) * 0.17f
-          if (radius in inner..outer) {
-            val pointerAngle = ((atan2(dy, dx) * 180f / PI.toFloat()) + 360f) % 360f
-            val relative = (pointerAngle - (-90f + rotation) + 360f) % 360f
-            val total = orderedEntries.sumOf { it.value }.toFloat()
-            var accumulated = 0f
-            orderedEntries.forEach { entry ->
-              val sweep = if (total > 0f) entry.value / total * 360f else 0f
-              if (relative >= accumulated && relative < accumulated + sweep) {
-                onSelected(entry.key)
-                return@detectTapGestures
-              }
-              accumulated += sweep
-            }
-          }
-        }
-      }
-  ) {
-    val total = values.values.sum().toFloat()
-    if (total <= 0f) return@Canvas
-    val stroke = size.minDimension * 0.17f
-    var angle = -90f + rotation
-    orderedEntries.forEachIndexed { index, entry ->
-      val sweep = entry.value / total * 360f
-      drawArc(
-        color = palette[index % palette.size],
-        startAngle = angle,
-        sweepAngle = (sweep - 2f).coerceAtLeast(0.5f),
-        useCenter = false,
-        style = Stroke(width = stroke, cap = StrokeCap.Butt)
-      )
-      angle += sweep
+private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compose.ui.unit.Dp) {
+    val localUrl = alter?.avatarUrl?.takeIf { it.startsWith("file://") }
+    val localAvatar by produceState<ImageBitmap?>(initialValue = null, localUrl) {
+        value = localUrl?.let { loadLocalAvatarImage(it) }
     }
-    drawCircle(color = holeColor, radius = size.minDimension * 0.31f)
-  }
-}
-
-@Composable
-private fun DailyBars(values: List<Float>, color: Color) {
-  Canvas(Modifier.fillMaxWidth().height(100.dp)) {
-    if (values.isEmpty()) return@Canvas
-    val max = values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-    val slot = size.width / values.size
-    values.forEachIndexed { index, value ->
-      val barHeight = (value / max) * size.height
-      drawRoundRect(
-        color = color,
-        topLeft = Offset(index * slot + slot * 0.18f, size.height - barHeight),
-        size = androidx.compose.ui.geometry.Size(slot * 0.64f, barHeight),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(slot * 0.2f)
-      )
+    val background = alter?.color?.let(::parseAlterColor) ?: MaterialTheme.colorScheme.primaryContainer
+    Box(Modifier.size(size).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
+        when {
+            localAvatar != null -> Image(
+                bitmap = localAvatar!!,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            !alter?.avatarUrl.isNullOrBlank() && alter?.avatarUrl?.startsWith("http") == true -> KamelImage(
+                { asyncPainterResource(alter.avatarUrl!!) },
+                contentDescription = name,
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                onLoading = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) },
+                onFailure = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) }
+            )
+            else -> Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = size.value * 0.4f)
+        }
     }
-  }
 }
 
 private fun formatDuration(millis: Long): String {
-  val minutes = millis / 60_000
-  return "${minutes / 60}h ${minutes % 60}m"
+    val minutes = millis / 60_000
+    return "${minutes / 60}ч ${minutes % 60}м"
 }
 
 private fun parseAlterColor(raw: String): Color {
-  val value = raw.removePrefix("#").toLongOrNull(16) ?: return Color.Gray
-  return when (raw.removePrefix("#").length) {
-    6 -> Color(0xFF000000L or value)
-    8 -> Color(value)
-    else -> Color.Gray
-  }
+    val value = raw.removePrefix("#").toLongOrNull(16) ?: return Color.Gray
+    return when (raw.removePrefix("#").length) {
+        6 -> Color(0xFF000000L or value)
+        8 -> Color(value)
+        else -> Color.Gray
+    }
 }
