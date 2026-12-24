@@ -133,6 +133,7 @@ interface ApiInterface {
   fun loadAlter(alterID: Int)
   fun setAlterPinned(alterID: Int, pinned: Boolean)
   fun setAlterAvatar(alterID: Int, bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {}): Any
+  fun setAlterAvatarFromImage(alterID: Int, prepareBytes: suspend () -> ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
   suspend fun setLocalAvatarForDebug(alterID: Int, bytes: ByteArray): Boolean
   suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>)
   suspend fun debugGenerateAlters(count: Int): Int
@@ -214,6 +215,7 @@ interface ApiInterface {
   fun updateUsername(username: String)
   fun updateDescription(description: String?)
   fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
+  fun setSystemAvatarFromImage(prepareBytes: suspend () -> ByteArray, fileName: String, onComplete: (Boolean) -> Unit = {})
   fun cancelPendingSystemAvatarUpdate()
   fun removeSystemAvatar()
 
@@ -1399,6 +1401,21 @@ internal class ApiInterfaceImpl(
   }
 
 
+  private suspend fun persistAlterAvatar(alterID: Int, requestId: Long, bytes: ByteArray): Boolean =
+    runCatching {
+      avatarWriteMutex.withLock {
+        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock false
+        val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock false
+        if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock false
+        val cacheVersion = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val versionedPath = localPath.substringBefore('?') + "?v=$cacheVersion-$requestId"
+        val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID }
+          ?: return@withLock false
+        updateLocalAlter(alter.copy(avatarUrl = versionedPath))
+        true
+      }
+    }.getOrDefault(false)
+
   override fun setAlterAvatar(
     alterID: Int,
     bytes: ByteArray,
@@ -1408,19 +1425,23 @@ internal class ApiInterfaceImpl(
     val requestId = (alterAvatarRequestIds.value[alterID] ?: 0L) + 1L
     alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to requestId)
     return coroutineScope.launch(Dispatchers.IO) {
-      val saved = runCatching {
-        avatarWriteMutex.withLock {
-          if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock false
-          val localPath = platformUtilities.storeLocalAvatar(alterID, bytes) ?: return@withLock false
-          if (alterAvatarRequestIds.value[alterID] != requestId) return@withLock false
-          val cacheVersion = kotlin.time.Clock.System.now().toEpochMilliseconds()
-          val versionedPath = localPath.substringBefore('?') + "?v=$cacheVersion-$requestId"
-          val alter = (_alters.value as? APIState.Success)?.data?.find { it.id == alterID }
-            ?: return@withLock false
-          updateLocalAlter(alter.copy(avatarUrl = versionedPath))
-          true
-        }
-      }.getOrDefault(false)
+      val saved = persistAlterAvatar(alterID, requestId, bytes)
+      withContext(Dispatchers.Main) {
+        if (alterAvatarRequestIds.value[alterID] == requestId) onComplete(saved)
+      }
+    }
+  }
+
+  override fun setAlterAvatarFromImage(
+    alterID: Int,
+    prepareBytes: suspend () -> ByteArray,
+    fileName: String,
+    onComplete: (Boolean) -> Unit
+  ) {
+    val requestId = (alterAvatarRequestIds.value[alterID] ?: 0L) + 1L
+    alterAvatarRequestIds.value = alterAvatarRequestIds.value + (alterID to requestId)
+    coroutineScope.launch(Dispatchers.IO) {
+      val saved = runCatching { prepareBytes() }.getOrNull()?.let { persistAlterAvatar(alterID, requestId, it) } ?: false
       withContext(Dispatchers.Main) {
         if (alterAvatarRequestIds.value[alterID] == requestId) onComplete(saved)
       }
@@ -2012,27 +2033,46 @@ internal class ApiInterfaceImpl(
     updateLocalSystem { it.copy(description = description?.takeIf(String::isNotBlank)) }
   }
 
+  private suspend fun persistSystemAvatar(requestId: Long, bytes: ByteArray, fileName: String): String? =
+    avatarWriteMutex.withLock {
+      if (requestId != systemAvatarRequestId) return@withLock null
+      val timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds()
+      val uniqueName = "avatar-$requestId-$timestamp.${fileName.substringAfterLast('.', "webp")}"
+      val path = platformUtilities.storeLocalSystemAvatar(bytes, uniqueName) ?: return@withLock null
+      if (requestId != systemAvatarRequestId) {
+        platformUtilities.deleteLocalAvatar(path)
+        return@withLock null
+      }
+      path.substringBefore('?') + "?v=$timestamp-$requestId"
+    }
+
   override fun setSystemAvatar(bytes: ByteArray, fileName: String, onComplete: (Boolean) -> Unit) {
     val requestId = ++systemAvatarRequestId
     coroutineScope.launch(Dispatchers.IO) {
-      val savedPath = avatarWriteMutex.withLock {
-        if (requestId != systemAvatarRequestId) return@withLock null
-        val timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        val uniqueName = "avatar-$requestId-$timestamp.${fileName.substringAfterLast('.', "webp")}"
-        val path = platformUtilities.storeLocalSystemAvatar(bytes, uniqueName) ?: return@withLock null
-        if (requestId != systemAvatarRequestId) {
-          platformUtilities.deleteLocalAvatar(path)
-          return@withLock null
-        }
-        path.substringBefore('?') + "?v=$timestamp-$requestId"
-      }
+      val savedPath = persistSystemAvatar(requestId, bytes, fileName)
       withContext(Dispatchers.Main) {
         if (requestId == systemAvatarRequestId && savedPath != null) {
           updateLocalSystem { it.copy(avatarUrl = savedPath) }
           onComplete(true)
-        } else if (requestId == systemAvatarRequestId) {
-          onComplete(false)
-        }
+        } else if (requestId == systemAvatarRequestId) onComplete(false)
+      }
+    }
+  }
+
+  override fun setSystemAvatarFromImage(
+    prepareBytes: suspend () -> ByteArray,
+    fileName: String,
+    onComplete: (Boolean) -> Unit
+  ) {
+    val requestId = ++systemAvatarRequestId
+    coroutineScope.launch(Dispatchers.IO) {
+      val savedPath = runCatching { prepareBytes() }.getOrNull()
+        ?.let { persistSystemAvatar(requestId, it, fileName) }
+      withContext(Dispatchers.Main) {
+        if (requestId == systemAvatarRequestId && savedPath != null) {
+          updateLocalSystem { it.copy(avatarUrl = savedPath) }
+          onComplete(true)
+        } else if (requestId == systemAvatarRequestId) onComplete(false)
       }
     }
   }
