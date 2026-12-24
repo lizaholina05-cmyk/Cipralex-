@@ -72,13 +72,28 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Prepare signed release APK artifact
+        if: env.CIPRACON_KEYSTORE_BASE64 != '' && env.CIPRACON_STORE_PASSWORD != '' && env.CIPRACON_KEY_ALIAS != '' && env.CIPRACON_KEY_PASSWORD != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-artifact"
+          release_apk="$(find androidApp/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [[ -z "$release_apk" ]]; then
+            echo "::error::Release APK was not found after assembleRelease."
+            exit 1
+          fi
+          cp "$release_apk" "$RUNNER_TEMP/release-artifact/app-release-signed.apk"
+          test -s "$RUNNER_TEMP/release-artifact/app-release-signed.apk"
+
       - name: Upload signed release APK
         if: env.CIPRACON_KEYSTORE_BASE64 != '' && env.CIPRACON_STORE_PASSWORD != '' && env.CIPRACON_KEY_ALIAS != '' && env.CIPRACON_KEY_PASSWORD != ''
         uses: actions/upload-artifact@v4
         with:
-          name: app-release-signed
-          path: androidApp/build/outputs/apk/release/*.apk
+          name: app-release-apk
+          path: ${{ runner.temp }}/release-artifact/app-release-signed.apk
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
       - name: Upload JVM test report
