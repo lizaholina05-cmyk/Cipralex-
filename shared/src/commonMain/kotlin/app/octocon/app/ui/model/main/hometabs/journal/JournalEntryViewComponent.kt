@@ -235,13 +235,17 @@ class JournalEntryViewComponentImpl(
         alters = model.alters.value,
         mealDate = model.mealDate.value,
         mood = model.mood.value,
+        moodDate = if (model.mood.value != original.mood) {
+          if (model.mood.value == null) null else
+            kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+        } else original.moodDate,
         reminderAt = model.reminderAt.value,
         updatedAt = kotlin.time.Clock.System.now()
       )
       if (updated.title == original.title && updated.content == original.content &&
         updated.color == original.color && updated.alters == original.alters &&
         updated.mealDate == original.mealDate && updated.mood == original.mood &&
-        updated.reminderAt == original.reminderAt) {
+        updated.moodDate == original.moodDate && updated.reminderAt == original.reminderAt) {
         model.updateSaveState(SaveState.Saved)
         pendingSaveEvent?.invoke()
         pendingSaveEvent = null
