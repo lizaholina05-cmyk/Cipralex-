@@ -166,14 +166,14 @@ private fun SettingsColorContrastLevel(cardGroupPosition: CardGroupPosition, set
 @Composable
 private fun SettingsFrontStatusNotification(cardGroupPosition: CardGroupPosition, settings: SettingsInterface) {
   val settingsData by settings.collectAsState()
-  val disabled by derive { settingsData.disableFrontStatusNotification }
+  val enabled by derive { !settingsData.disableFrontStatusNotification }
 
   SettingsToggleItem(
     text = "Уведомление о фронте",
-    value = disabled,
-    spotlightDescription = "Отключает только постоянное уведомление с текущим фронтом. Системные уведомления и напоминания из дневника продолжают работать.",
+    value = enabled,
+    spotlightDescription = "Показывает или скрывает только постоянное уведомление с текущим фронтом. Остальные системные уведомления и напоминания из дневника не затрагиваются.",
     cardGroupPosition = cardGroupPosition,
-    updateValue = settings::setDisableFrontStatusNotification
+    updateValue = { settings.setDisableFrontStatusNotification(!it) }
   )
 }
 
