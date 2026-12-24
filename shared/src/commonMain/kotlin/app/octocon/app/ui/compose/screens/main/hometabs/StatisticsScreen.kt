@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.octocon.app.api.model.GlobalJournalEntry
 import app.octocon.app.api.model.MyAlter
 import app.octocon.app.api.model.MyFront
@@ -604,7 +605,7 @@ private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compo
                 onLoading = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) },
                 onFailure = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) }
             )
-            else -> Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = size.value * 0.4f)
+            else -> Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.4f).sp)
         }
     }
 }
