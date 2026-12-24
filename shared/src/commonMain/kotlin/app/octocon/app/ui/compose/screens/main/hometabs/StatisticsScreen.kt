@@ -186,7 +186,7 @@ fun StatisticsScreen(
             StatisticsSnapshot(result, alters, chats)
         }
         val availableAlterIds = snapshot?.result?.frontMillisByAlter?.keys.orEmpty()
-        if (selectedAlterId !in availableAlterIds) {
+        if (selectedAlterId == null || selectedAlterId !in availableAlterIds) {
             selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
         }
         loading = false
@@ -381,7 +381,7 @@ fun StatisticsScreen(
                             modifier = Modifier.padding(top = 12.dp)
                         )
                         DailyBars(
-                            values = result.days.map { (it.frontMillisByAlter[selectedAlterId] ?: 0L).toFloat() },
+                            values = result.days.map { (selectedAlterId?.let { id -> it.frontMillisByAlter[id] } ?: 0L).toFloat() },
                             color = selectedSlice?.color ?: colors.primary,
                             labels = result.days.map { formatShortDate(it.date) },
                             allTime = period == StatisticsPeriod.ALL_TIME,
@@ -833,7 +833,7 @@ private fun FoodCalendar(
     visibleDates.chunked(7).forEach { week ->
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             week.forEach { date ->
-                val withinPeriod = allTime || (date >= firstDate && date <= lastDate)
+                val withinPeriod = date >= firstDate && (allTime || date <= lastDate)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     FoodDayCell(date, date in marked, date == today, withinPeriod, colors)
                 }
