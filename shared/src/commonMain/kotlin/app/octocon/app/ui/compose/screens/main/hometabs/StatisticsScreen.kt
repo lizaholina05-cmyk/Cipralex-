@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -13,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -48,6 +52,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.datetime.TimeZone
+import kotlin.math.atan2
+import kotlin.math.PI
 import kotlin.time.Clock
 
 private data class StatisticsSnapshot(
@@ -131,7 +137,7 @@ fun StatisticsScreen(
           Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         } else {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            FrontDonut(values = result.frontMillisByAlter, modifier = Modifier.size(164.dp))
+            FrontDonut(values = result.frontMillisByAlter, onSelected = { selectedAlterId = it }, modifier = Modifier.size(164.dp))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
@@ -220,7 +226,13 @@ private fun StatisticsCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun FrontDonut(values: Map<Int, Long>, modifier: Modifier = Modifier) {
+private fun FrontDonut(
+  values: Map<Int, Long>,
+  onSelected: (Int) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  var rotation by remember { mutableStateOf(0f) }
+  val orderedEntries = remember(values) { values.entries.sortedByDescending { it.value } }
   val palette = listOf(
     MaterialTheme.colorScheme.primary,
     MaterialTheme.colorScheme.secondary,
@@ -229,12 +241,43 @@ private fun FrontDonut(values: Map<Int, Long>, modifier: Modifier = Modifier) {
     MaterialTheme.colorScheme.primaryContainer
   )
   val holeColor = MaterialTheme.colorScheme.surfaceContainerLow
-  Canvas(modifier) {
+  Canvas(
+    modifier
+      .pointerInput(values) {
+        detectDragGestures { change, drag ->
+          change.consume()
+          if (size.width > 0) rotation = (rotation + drag.x / size.width * 360f) % 360f
+        }
+      }
+      .pointerInput(values, rotation) {
+        detectTapGestures { point ->
+          val dx = point.x - size.width / 2f
+          val dy = point.y - size.height / 2f
+          val radius = kotlin.math.sqrt(dx * dx + dy * dy)
+          val outer = size.minDimension * 0.5f
+          val inner = outer - size.minDimension * 0.17f
+          if (radius in inner..outer) {
+            val pointerAngle = ((atan2(dy, dx) * 180f / PI.toFloat()) + 360f) % 360f
+            val relative = (pointerAngle - (-90f + rotation) + 360f) % 360f
+            val total = orderedEntries.sumOf { it.value }.toFloat()
+            var accumulated = 0f
+            orderedEntries.forEach { entry ->
+              val sweep = if (total > 0f) entry.value / total * 360f else 0f
+              if (relative >= accumulated && relative < accumulated + sweep) {
+                onSelected(entry.key)
+                return@detectTapGestures
+              }
+              accumulated += sweep
+            }
+          }
+        }
+      }
+  ) {
     val total = values.values.sum().toFloat()
     if (total <= 0f) return@Canvas
     val stroke = size.minDimension * 0.17f
-    var angle = -90f
-    values.entries.sortedByDescending { it.value }.forEachIndexed { index, entry ->
+    var angle = -90f + rotation
+    orderedEntries.forEachIndexed { index, entry ->
       val sweep = entry.value / total * 360f
       drawArc(
         color = palette[index % palette.size],
