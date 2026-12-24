@@ -36,6 +36,7 @@ interface JournalComponent : BackHandlerOwner {
 @OptIn(ExperimentalDecomposeApi::class)
 class JournalComponentImpl(
   componentContext: MainComponentContext,
+  private val initialEntryID: String? = null
 ) : JournalComponent, MainComponentContext by componentContext {
   private val navigator = PanelsNavigation<Unit, DetailsConfig, Nothing>()
 
@@ -43,7 +44,11 @@ class JournalComponentImpl(
     childPanels(
       source = navigator,
       serializers = Unit.serializer() to DetailsConfig.serializer(),
-      initialPanels = { Panels(main = Unit) },
+      initialPanels = {
+        val entryID = initialEntryID
+        if (entryID == null) Panels(main = Unit)
+        else Panels(main = Unit, details = DetailsConfig(entryID))
+      },
       mainFactory = { _, componentContext ->
         JournalEntryListComponentImpl(
           componentContext = componentContext,
