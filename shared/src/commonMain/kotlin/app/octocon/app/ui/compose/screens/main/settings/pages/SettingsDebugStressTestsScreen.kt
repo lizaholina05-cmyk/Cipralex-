@@ -61,6 +61,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
   var messageCount by remember { mutableStateOf(100) }
   var alterCount by remember { mutableStateOf(100) }
   var frontDays by remember { mutableStateOf(7) }
+  var moodDays by remember { mutableStateOf(7) }
   var chatCount by remember { mutableStateOf(50) }
   var selectedImageUris by remember { mutableStateOf(DebugImageSourceCache.uris) }
   var folderMessage by remember { mutableStateOf(DebugImageSourceCache.message ?: "Папка не выбрана.") }
@@ -240,6 +241,10 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
             val generated = component.api.debugGenerateFrontHistory(frontDays)
             problems = listOf("Создано интервалов: " + generated)
           }
+          "moods" -> elapsed = measureTime {
+            val generated = component.api.debugGenerateMoodHistory(moodDays)
+            problems = listOf("Создано записей состояний: " + generated)
+          }
           "reload" -> {
             val apiReport = component.api.debugReloadLocalData()
             store.load()
@@ -274,10 +279,11 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
         val detail = when (action) {
           "single" -> "Время на сообщение: ${(elapsed.inWholeNanoseconds / 200.0 / 1_000_000.0)} мс"
           "integrity" -> if (problems.isEmpty()) "Всё в порядке" else problems.joinToString("\n")
-          "delete" -> "Удалены только тестовые сообщения/чаты и сгенерированные альтеры/фронты/группы."
+          "delete" -> "Удалены только тестовые сообщения/чаты, сгенерированные альтеры/фронты/группы и записи debug-mood-. Настоящие записи дневника сохранены."
           "chatavatars", "chatmedia", "restorechat" -> problems.joinToString("\n")
           "alters" -> "Создано тестовых альтеров: " + alterCount + " (цвета и 8 тестовых групп)."
           "fronts" -> problems.joinToString("\n")
+          "moods" -> problems.joinToString("\n")
           "reload" -> problems.joinToString("\n")
           "smoke" -> problems.joinToString("\n")
           else -> "Операция завершена."
@@ -290,7 +296,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
           appendLine("Размер chat_messages.json: $jsonSize символов")
           append(detail)
         }
-        if (action in setOf("alters", "fronts", "bulk", "single", "chatmedia", "chatavatars")) {
+        if (action in setOf("alters", "fronts", "moods", "bulk", "single", "chatmedia", "chatavatars")) {
           component.platformUtilities.appendPerfLog(
             "Стресс-тест " + action + ": " + elapsed.inWholeMilliseconds + " мс; " +
               "сообщений=" + countMessages + "; чатов=" + countChats + "\n" + detail
@@ -448,6 +454,9 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
               onSelect = { frontDays = it.toInt() }
             )
             Button(onClick = { confirmAction = "fronts" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Сгенерировать историю фронта") }
+            Text("История состояний: $moodDays дней")
+            RowButtons(first = "7", second = "30", third = null, selected = moodDays.toString(), onSelect = { moodDays = it.toInt() })
+            Button(onClick = { confirmAction = "moods" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Сгенерировать историю состояний") }
             Button(onClick = { confirmAction = "smoke" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Прогнать смоук-тесты") }
             Button(onClick = { confirmAction = "reload" }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Reload from disk") }
             Text("Добавить сообщений: $messageCount")
@@ -485,6 +494,7 @@ fun SettingsDebugStressTestsScreen(component: SettingsDebugStressTestsComponent)
       "integrity" -> "Проверить целостность?"
       "alters" -> "Создать тестовых альтеров?"
       "fronts" -> "Сгенерировать историю фронта?"
+      "moods" -> "Сгенерировать историю состояний?"
       "reload" -> "Перечитать локальные данные?"
       "smoke" -> "Прогнать локальные смоук-тесты?"
       "chatavatars" -> "Назначить тестовые аватарки чатам?"
