@@ -1749,6 +1749,20 @@ internal class ApiInterfaceImpl(
     }
     _alters.tryEmit(APIState.Success(updated))
     _loadedAlters.value = _loadedAlters.value + (alter.id to APIState.Success(alter))
+    val currentFronts = (_fronts.value as? APIState.Success)?.data
+    if (currentFronts != null) {
+      _fronts.tryEmit(APIState.Success(currentFronts.map { item ->
+        if (item.alter.id == alter.id) {
+          item.copy(alter = item.alter.copy(
+            avatarUrl = alter.avatarUrl,
+            color = alter.color,
+            name = alter.name,
+            pronouns = alter.pronouns,
+            pinned = alter.pinned
+          ))
+        } else item
+      }))
+    }
     persistLocalAlters()
   }
 
