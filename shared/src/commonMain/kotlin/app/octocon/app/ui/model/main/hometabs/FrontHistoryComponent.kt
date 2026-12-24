@@ -4,6 +4,7 @@ import app.octocon.app.api.APIState
 import kotlinx.datetime.Month
 import app.octocon.app.api.model.MyAlter
 import app.octocon.app.api.model.GlobalJournalEntry
+import app.octocon.app.api.model.MyFrontItem
 import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryItem
 import app.octocon.app.ui.model.MainComponentContext
 import app.octocon.app.ui.model.interfaces.SettingsInterface
@@ -19,6 +20,7 @@ interface FrontHistoryComponent {
 
   val alters: StateFlow<APIState<List<MyAlter>>>
   val globalJournals: StateFlow<APIState<List<GlobalJournalEntry>>>
+  val currentFronts: StateFlow<APIState<List<MyFrontItem>>>
   val frontHistory: StateFlow<Map<MonthYearPair, APIState<List<Pair<Triple<Int, Month, Int>, MutableList<FrontHistoryItem>>>>>>
 
   fun deleteFront(frontID: String)
@@ -31,6 +33,7 @@ class FrontHistoryComponentImpl(
 ) : FrontHistoryComponent, MainComponentContext by componentContext {
   override val alters = api.alters
   override val globalJournals = api.globalJournals
+  override val currentFronts = api.fronts
   override val frontHistory = api.frontHistory
 
   override fun deleteFront(frontID: String) {
