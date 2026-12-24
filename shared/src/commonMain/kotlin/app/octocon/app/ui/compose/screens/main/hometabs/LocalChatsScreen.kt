@@ -611,7 +611,7 @@ fun LocalChatsScreen(
         }
         val latestMessageCreatedAt = visibleMessages.lastOrNull()?.createdAt ?: Long.MIN_VALUE
         var previousLastMessageCreatedAt by remember(chat.id) {
-            mutableLongStateOf(latestMessageCreatedAt)
+            mutableLongStateOf(Long.MIN_VALUE)
         }
         SideEffect {
             if (latestMessageCreatedAt > previousLastMessageCreatedAt && flatCount > 1) {
