@@ -163,6 +163,11 @@ class JournalEntryViewComponentImpl(
           api.flushLocalGlobalJournals()
         }.isSuccess
         if (!persisted) {
+          runCatching {
+            api.updateLocalGlobalJournalEntry(original)
+            api.flushLocalGlobalJournals()
+          }
+          model.markReminderCancelled(original)
           onResult(false)
           return@launch
         }
