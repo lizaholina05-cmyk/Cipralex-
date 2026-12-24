@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
@@ -52,6 +53,13 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.decodeFromString
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.statistics_back
+import octoconapp.shared.generated.resources.statistics_reset
+import octoconapp.shared.generated.resources.statistics_reset_title
+import octoconapp.shared.generated.resources.statistics_reset_message
+import octoconapp.shared.generated.resources.statistics_reset_confirm
+import octoconapp.shared.generated.resources.statistics_front_by_days
+import octoconapp.shared.generated.resources.statistics_messages_by_days
+import octoconapp.shared.generated.resources.statistics_mood_entries_count
 import octoconapp.shared.generated.resources.statistics_by_alter
 import octoconapp.shared.generated.resources.statistics_deleted_alter
 import octoconapp.shared.generated.resources.statistics_front_time
@@ -116,10 +124,14 @@ fun StatisticsScreen(
     var selectedAlterId by remember { mutableStateOf<Int?>(null) }
     var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
     var showAllTopAlters by remember { mutableStateOf(false) }
+    var resetAtMillis by remember { mutableStateOf<Long?>(null) }
+    var showResetDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(period) {
+    LaunchedEffect(period, resetAtMillis) {
         loading = true
         snapshot = withContext(Dispatchers.IO) {
+            val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
+            val effectiveReset = savedReset ?: resetAtMillis
             val fronts = component.platformUtilities.readLocalData("octocon-local-fronts.json")
                 ?.let { runCatching { globalSerializer.decodeFromString<List<MyFront>>(it) }.getOrNull() }
                 .orEmpty()
@@ -141,12 +153,17 @@ fun StatisticsScreen(
                     journals = journals,
                     period = period,
                     now = Clock.System.now(),
-                    zone = TimeZone.currentSystemDefault()
+                    zone = TimeZone.currentSystemDefault(),
+                    resetAt = effectiveReset?.let { kotlin.time.Instant.fromEpochMilliseconds(it) }
                 )
             }
+            resetAtMillis = effectiveReset
             StatisticsSnapshot(result, alters, chats)
         }
-        selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
+        val availableAlterIds = snapshot?.result?.frontMillisByAlter?.keys.orEmpty()
+        if (selectedAlterId !in availableAlterIds) {
+            selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
+        }
         loading = false
     }
 
@@ -162,11 +179,34 @@ fun StatisticsScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = Res.string.statistics_back.compose)
                     }
                 },
+                actions = {
+                    IconButton(onClick = { showResetDialog = true }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = Res.string.statistics_reset.compose)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
             )
         },
         containerColor = colors.surface
     ) { paddingValues ->
+        if (showResetDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetDialog = false },
+                title = { Text(Res.string.statistics_reset_title.compose) },
+                text = { Text(Res.string.statistics_reset_message.compose) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val reset = Clock.System.now().toEpochMilliseconds()
+                        component.platformUtilities.writeLocalData("octocon-local-stats-reset.json", reset.toString())
+                        resetAtMillis = reset
+                        showResetDialog = false
+                    }) { Text(Res.string.statistics_reset_confirm.compose) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetDialog = false }) { Text(Res.string.cancel.compose) }
+                }
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -304,14 +344,21 @@ fun StatisticsScreen(
                             }
                         }
 
+                        val selectedSlice = slices.firstOrNull { it.alterId == selectedAlterId }
+                        val selectedAlterName = selectedSlice?.name ?: Res.string.statistics_deleted_alter.compose
                         Text(
-                            Res.string.statistics_simultaneous_note.compose,
+                            Res.string.statistics_front_by_days.compose.replace("%1\$s", selectedAlterName),
+                            style = MaterialTheme.typography.titleSmall,
                             color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(top = 12.dp)
                         )
-                        Spacer(Modifier.height(12.dp))
-                        DailyBars(result.days.map { it.frontMillisByAlter.values.sum().toFloat() }, colors.primary, result.days.map { it.date.toString() }, period == StatisticsPeriod.ALL_TIME)
+                        DailyBars(
+                            values = result.days.map { (it.frontMillisByAlter[selectedAlterId] ?: 0L).toFloat() },
+                            color = selectedSlice?.color ?: colors.primary,
+                            labels = result.days.map { formatShortDate(it.date) },
+                            allTime = period == StatisticsPeriod.ALL_TIME,
+                            durationValues = true
+                        )
                     }
                 }
 
@@ -322,7 +369,8 @@ fun StatisticsScreen(
                     } else {
                         Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(Res.string.statistics_total_messages_label.compose, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { it.date.toString() }, period == StatisticsPeriod.ALL_TIME)
+                        Text(Res.string.statistics_messages_by_days.compose, style = MaterialTheme.typography.titleSmall)
+                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, period == StatisticsPeriod.ALL_TIME)
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
                             val alter = alterMap[id]
@@ -358,7 +406,8 @@ fun StatisticsScreen(
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
                         MoodLineChart(values = moods, dateLabels = result.days.map { it.date.toString() }, color = colors.tertiary)
-                        if (result.mostFrequentMood != null) {
+                        Text(Res.string.statistics_mood_entries_count.compose + ": " + result.moodEntryCount, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        if (result.mostFrequentMoods.isNotEmpty()) {
                             val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
                             Surface(
                                 modifier = Modifier.padding(top = 12.dp),
@@ -366,7 +415,7 @@ fun StatisticsScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
-                                    "${Res.string.statistics_mood_most_frequent.compose} ${moodNames.getOrNull(result.mostFrequentMood) ?: (result.mostFrequentMood + 1)}",
+                                    Res.string.statistics_mood_most_frequent.compose + " " + result.mostFrequentMoods.sorted().mapNotNull { moodNames.getOrNull(it) }.joinToString(", "),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                     color = colors.onTertiaryContainer,
                                     style = MaterialTheme.typography.labelLarge,
@@ -568,7 +617,7 @@ private fun DailyBars(
                 }
             }
             selected?.let { index ->
-                Text("${grouped[index].second}: ${grouped[index].first.toLong()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(grouped[index].second + ": " + grouped[index].first.toLong(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -718,6 +767,11 @@ private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compo
 private fun formatDuration(millis: Long): String {
     val minutes = millis / 60_000
     return "${minutes / 60}${Res.string.statistics_hours_short.compose} ${minutes % 60}${Res.string.statistics_minutes_short.compose}"
+}
+
+private fun formatShortDate(date: kotlinx.datetime.LocalDate): String {
+    val months = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+    return date.dayOfMonth.toString() + " " + months[date.monthNumber - 1]
 }
 
 private fun parseAlterColor(raw: String): Color {
