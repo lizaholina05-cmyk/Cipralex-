@@ -1094,7 +1094,7 @@ internal fun LocalChatBottomSheet(
 ) {
     Material3ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = modifier.fillMaxWidth().heightIn(max = LocalChatDimens.sheetMaxHeight),
+        modifier = modifier.fillMaxWidth(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = LocalChatDimens.sheetCorner, topEnd = LocalChatDimens.sheetCorner),
         containerColor = colors.panel,
@@ -1114,7 +1114,10 @@ internal fun LocalChatBottomSheet(
         }
     ) {
         Column(
-            Modifier.fillMaxWidth().imePadding().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            Modifier.fillMaxWidth()
+                .heightIn(max = LocalChatDimens.sheetMaxHeight)
+                .imePadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content
         )
