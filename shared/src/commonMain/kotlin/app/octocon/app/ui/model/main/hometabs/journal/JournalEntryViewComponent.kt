@@ -304,6 +304,8 @@ class JournalEntryViewComponentImpl(
     fun reconcile(newEntry: GlobalJournalEntry) {
       if (!isLoaded.value) return
       _alters.value = newEntry.alters
+      // Alter attachment is persisted immediately by the API layer, so keep its baseline in sync.
+      _initialEntry.value = _initialEntry.value?.copy(alters = newEntry.alters)
     }
 
     override fun revertChanges() {
