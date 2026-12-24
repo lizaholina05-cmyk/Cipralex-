@@ -130,7 +130,8 @@ private enum class TopAlterMetric { FRONT_TIME, MESSAGES, JOURNAL_ENTRIES }
 private data class StatisticsSnapshot(
     val result: StatisticsResult,
     val alters: List<MyAlter>,
-    val chats: Map<String, ChatEntity>
+    val chats: Map<String, ChatEntity>,
+    val period: StatisticsPeriod
 )
 
 @Composable
@@ -140,12 +141,12 @@ fun StatisticsScreen(
 ) {
     var period by remember { mutableStateOf(StatisticsPeriod.SEVEN_DAYS) }
     var snapshot by remember { mutableStateOf<StatisticsSnapshot?>(null) }
-    var loading by remember { mutableStateOf(true) }
     var selectedAlterId by remember { mutableStateOf<Int?>(null) }
     var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
     var showAllTopAlters by remember { mutableStateOf(false) }
     var resetAtMillis by remember { mutableStateOf<Long?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
+    val localAvatarCache = remember { mutableStateMapOf<String, ImageBitmap>() }
 
     val frontHistoryRevision by component.frontHistory.collectAsState()
     val currentFrontsRevision by component.currentFronts.collectAsState()
@@ -154,7 +155,6 @@ fun StatisticsScreen(
     val messageRevision by component.localChatStore.messages.collectAsState()
 
     LaunchedEffect(period, resetAtMillis, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
-        loading = true
         val loaded = withContext(Dispatchers.IO) {
             val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
             val effectiveReset = savedReset ?: resetAtMillis
@@ -183,7 +183,7 @@ fun StatisticsScreen(
                     resetAt = effectiveReset?.let { kotlin.time.Instant.fromEpochMilliseconds(it) }
                 )
             }
-            StatisticsSnapshot(result, alters, chats) to effectiveReset
+            StatisticsSnapshot(result, alters, chats, period) to effectiveReset
         }
         snapshot = loaded.first
         if (resetAtMillis != loaded.second) resetAtMillis = loaded.second
@@ -191,7 +191,6 @@ fun StatisticsScreen(
         if (selectedAlterId == null || selectedAlterId !in availableAlterIds) {
             selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
         }
-        loading = false
     }
 
     val data = snapshot
@@ -265,21 +264,25 @@ fun StatisticsScreen(
                 }
             }
 
-            if (loading) {
+            if (data == null) {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (data == null) {
-                Text(Res.string.statistics_no_data.compose, modifier = Modifier.padding(16.dp))
             } else {
+                LaunchedEffect(data.alters) {
+                    data.alters.mapNotNull { it.avatarUrl?.takeIf { url -> url.startsWith("file://") } }
+                        .distinct().filterNot { it in localAvatarCache }
+                        .forEach { url -> loadLocalAvatarImage(url)?.let { localAvatarCache[url] = it } }
+                }
                 val result = data.result
+                val displayedPeriod = data.period
                 val alterMap = data.alters.associateBy { it.id }
                 val frontTotal = result.sharedFrontMillisByAlter.values.sum()
                 val frontPercentages = StatisticsCalculator.roundedSharePercentages(result.sharedFrontMillisByAlter)
 
                 // --- 1. Время фронта ---
                 StatisticsCard(Res.string.statistics_front_time.compose) {
-                    if (period == StatisticsPeriod.ALL_TIME) {
+                    if (displayedPeriod == StatisticsPeriod.ALL_TIME) {
                         Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     if (result.sharedFrontMillisByAlter.isEmpty()) {
@@ -343,7 +346,7 @@ fun StatisticsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        AlterAvatarBadge(alter = alter, name = slice.name, size = if (isSelected) 40.dp else 32.dp)
+                                        AlterAvatarBadge(alter = alter, name = slice.name, size = if (isSelected, avatarCache = localAvatarCache) 40.dp else 32.dp)
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(slice.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(pctLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -369,7 +372,7 @@ fun StatisticsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    AlterAvatarBadge(alter = alter, name = alter?.name ?: "", size = 48.dp)
+                                    AlterAvatarBadge(alter = alter, name = alter?.name ?: "", size = 48.dp, avatarCache = localAvatarCache)
                                     Column {
                                         Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose, style = MaterialTheme.typography.titleMedium)
                                         Text(formatDuration(selected.second), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -391,7 +394,7 @@ fun StatisticsScreen(
                             values = result.days.map { (selectedAlterId?.let { id -> it.frontMillisByAlter[id] } ?: 0L).toFloat() },
                             color = selectedSlice?.color ?: colors.primary,
                             labels = result.days.map { formatShortDate(it.date) },
-                            allTime = period == StatisticsPeriod.ALL_TIME,
+                            allTime = displayedPeriod == StatisticsPeriod.ALL_TIME,
                             durationValues = true,
                             groupKeys = result.days.map { it.date.toString() }
                         )
@@ -400,7 +403,7 @@ fun StatisticsScreen(
 
                 // --- 2. Сообщения ---
                 StatisticsCard(Res.string.statistics_messages.compose) {
-                    if (period == StatisticsPeriod.ALL_TIME) {
+                    if (displayedPeriod == StatisticsPeriod.ALL_TIME) {
                         Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     if (result.totalMessages == 0) {
@@ -409,13 +412,13 @@ fun StatisticsScreen(
                         Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(Res.string.statistics_total_messages_label.compose, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                         Text(Res.string.statistics_messages_by_days.compose, style = MaterialTheme.typography.titleSmall)
-                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, period == StatisticsPeriod.ALL_TIME, groupKeys = result.days.map { it.date.toString() })
+                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, displayedPeriod == StatisticsPeriod.ALL_TIME, groupKeys = result.days.map { it.date.toString() })
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
                             val alter = alterMap[id]
                             val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                                AlterAvatarBadge(alter = alter, name = name, size = 32.dp)
+                                AlterAvatarBadge(alter = alter, name = name, size = 32.dp, avatarCache = localAvatarCache)
                                 Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 Text(count.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
                             }
@@ -440,33 +443,36 @@ fun StatisticsScreen(
 
                 // --- 3. Общее состояние ---
                 StatisticsCard(Res.string.statistics_overall_state.compose) {
-                    if (period == StatisticsPeriod.ALL_TIME) {
+                    if (displayedPeriod == StatisticsPeriod.ALL_TIME) {
                         Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    val moods = result.days.map { it.moodAverage?.toFloat() }
-                    if (moods.all { it == null }) {
+                    val monthlyMoodMode = displayedPeriod == StatisticsPeriod.ALL_TIME && result.days.size > 31
+                    val moodValues: List<Float?> = if (monthlyMoodMode) {
+                        result.moodByMonth.toSortedMap().values.map { it.toFloat() }
+                    } else result.days.map { it.moodValue?.toFloat() }
+                    if (moodValues.all { it == null }) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
-                        val moodChartDays = if (period == StatisticsPeriod.ALL_TIME && result.days.size > 31) {
-                            result.days.groupBy { it.date.toString().take(7) }.values.map { monthDays ->
-                                monthDays.first().copy(moodAverage = monthDays.mapNotNull { it.moodAverage }.takeIf { it.isNotEmpty() }?.average())
-                            }
-                        } else result.days
+                        val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
+                        val chartLabels = if (monthlyMoodMode) result.moodByMonth.toSortedMap().keys.map { key ->
+                            val month = key.substringAfter('-').toIntOrNull() ?: 1
+                            monthName(month) + " " + key.substringBefore('-')
+                        } else result.days.map { formatShortDate(it.date) }
                         MoodLineChart(
-                            values = moodChartDays.map { it.moodAverage?.toFloat() },
-                            dateLabels = moodChartDays.map { if (period == StatisticsPeriod.ALL_TIME && result.days.size > 31) monthName(it.date.monthNumber) + " " + it.date.year else formatShortDate(it.date) },
+                            values = moodValues,
+                            dateLabels = chartLabels,
+                            moodLabels = moodNames,
                             color = colors.tertiary
                         )
                         Text(Res.string.statistics_mood_entries_count.compose + ": " + result.moodEntryCount, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        if (result.mostFrequentMoods.isNotEmpty()) {
-                            val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
+                        if (result.mostFrequentMood != null) {
                             Surface(
                                 modifier = Modifier.padding(top = 12.dp),
                                 color = colors.tertiaryContainer,
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
-                                    Res.string.statistics_mood_most_frequent.compose + " " + result.mostFrequentMoods.sorted().mapNotNull { moodNames.getOrNull(it) }.joinToString(", "),
+                                    Res.string.statistics_mood_most_frequent.compose + " " + (moodNames.getOrNull(result.mostFrequentMood) ?: ""),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                     color = colors.onTertiaryContainer,
                                     style = MaterialTheme.typography.labelLarge,
@@ -479,7 +485,7 @@ fun StatisticsScreen(
 
                 // --- 4. Еда ---
                 StatisticsCard(Res.string.statistics_food.compose) {
-                    if (period == StatisticsPeriod.ALL_TIME) {
+                    if (displayedPeriod == StatisticsPeriod.ALL_TIME) {
                         Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     Text(
@@ -491,7 +497,7 @@ fun StatisticsScreen(
                     FoodCalendar(
                         days = result.days,
                         colors = colors,
-                        allTime = period == StatisticsPeriod.ALL_TIME,
+                        allTime = displayedPeriod == StatisticsPeriod.ALL_TIME,
                         resetDate = resetAtMillis?.let { kotlin.time.Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.currentSystemDefault()).date }
                     )
                 }
@@ -524,6 +530,7 @@ fun StatisticsScreen(
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
                         ranked.take(if (showAllTopAlters) ranked.size else 5).forEachIndexed { index, entry ->
+                            key(entry.first) {
                             val alter = alterMap[entry.first]
                             val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
                             Row(
@@ -532,7 +539,7 @@ fun StatisticsScreen(
                                 modifier = Modifier.padding(vertical = 6.dp)
                             ) {
                                 Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.onSurfaceVariant, modifier = Modifier.width(24.dp))
-                                AlterAvatarBadge(alter = alter, name = name, size = 36.dp)
+                                AlterAvatarBadge(alter = alter, name = name, size = 36.dp, avatarCache = localAvatarCache)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
@@ -544,6 +551,7 @@ fun StatisticsScreen(
                                         color = colors.onSurfaceVariant
                                     )
                                 }
+                            }
                             }
                         }
                         if (ranked.size > 5) {
@@ -717,50 +725,50 @@ private fun formatMonthKey(key: String, monthNames: List<String>): String {
 }
 
 @Composable
-private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color: Color, modifier: Modifier = Modifier) {
+private fun MoodLineChart(
+    values: List<Float?>,
+    dateLabels: List<String>,
+    moodLabels: List<String>,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
     val scheme = MaterialTheme.colorScheme
-    val moodLabels = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
-    val scroll = rememberScrollState()
-    Column(modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            moodLabels.forEachIndexed { index, label ->
-                Text("${index + 1} · $label", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
-            }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val slotWidth = 52.dp
-            val chartWidth = maxOf(maxWidth, slotWidth * values.size)
-            Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
-                Canvas(Modifier.fillMaxWidth().height(148.dp).padding(vertical = 8.dp)) {
+    val scroll = rememberScrollState(initial = Int.MAX_VALUE)
+    var selectedPoint by remember(values, dateLabels) { mutableStateOf<Int?>(null) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val slotWidth = 52.dp
+        val chartWidth = maxOf(maxWidth, slotWidth * values.size)
+        Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
+            Box(Modifier.fillMaxWidth().height(164.dp)) {
+                Canvas(Modifier.fillMaxSize().pointerInput(values) {
+                    detectTapGestures { point ->
+                        val step = size.width / values.size.coerceAtLeast(1)
+                        selectedPoint = (point.x / step).toInt().coerceIn(values.indices)
+                    }
+                }) {
                     if (values.isEmpty()) return@Canvas
                     val radius = 5.dp.toPx()
                     val stepX = size.width / values.size
                     val left = stepX / 2f
                     val right = size.width - stepX / 2f
-                    val top = radius + 2.dp.toPx()
-                    val bottom = size.height - radius - 2.dp.toPx()
+                    val top = radius + 16.dp.toPx()
+                    val bottom = size.height - radius - 8.dp.toPx()
                     val plotHeight = bottom - top
                     for (level in 0..4) {
                         val y = bottom - level / 4f * plotHeight
                         drawLine(scheme.outlineVariant, Offset(left, y), Offset(right, y), 1.dp.toPx())
                     }
                     val points = values.mapIndexedNotNull { index, value ->
-                        value?.let {
-                            index to Offset(
-                                left + index * stepX,
-                                bottom - it.coerceIn(0f, 4f) / 4f * plotHeight
-                            )
-                        }
+                        value?.let { index to Offset(left + index * stepX, bottom - it.coerceIn(0f, 4f) / 4f * plotHeight) }
                     }
                     points.zipWithNext().forEach { (previous, next) ->
-                        val dashed = next.first - previous.first > 1
                         drawLine(
                             color = color,
                             start = previous.second,
                             end = next.second,
                             strokeWidth = 2.5.dp.toPx(),
                             cap = StrokeCap.Round,
-                            pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())) else null
+                            pathEffect = if (next.first - previous.first > 1) PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())) else null
                         )
                     }
                     points.forEach { (_, point) ->
@@ -768,12 +776,25 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
                         drawCircle(scheme.surface, 2.dp.toPx(), point)
                     }
                 }
-                val labelWidth = chartWidth / values.size.coerceAtLeast(1)
-                Row(Modifier.fillMaxWidth()) {
-                    dateLabels.forEach { label ->
-                        Box(Modifier.width(labelWidth), contentAlignment = Alignment.Center) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                        }
+                selectedPoint?.takeIf { values.getOrNull(it) != null }?.let { index ->
+                    val value = values[index]!!
+                    val slot = chartWidth / values.size.coerceAtLeast(1)
+                    val x = (slot * index + slot / 2 - 48.dp).coerceIn(0.dp, chartWidth - 96.dp)
+                    val y = (16.dp + (1f - value / 4f) * 112f).coerceIn(0f, 128f).dp
+                    Text(
+                        moodLabels[value.toInt().coerceIn(0, 4)],
+                        modifier = Modifier.offset(x = x, y = y),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+            val labelWidth = chartWidth / values.size.coerceAtLeast(1)
+            Row(Modifier.fillMaxWidth()) {
+                dateLabels.forEach { label ->
+                    Box(Modifier.width(labelWidth), contentAlignment = Alignment.Center) {
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -936,11 +957,9 @@ private fun StatisticsCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compose.ui.unit.Dp) {
+private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compose.ui.unit.Dp, avatarCache: Map<String, ImageBitmap>) {
     val localUrl = alter?.avatarUrl?.takeIf { it.startsWith("file://") }
-    val localAvatar by produceState<ImageBitmap?>(initialValue = null, localUrl) {
-        value = localUrl?.let { loadLocalAvatarImage(it) }
-    }
+    val localAvatar = localUrl?.let { avatarCache[it] }
     val background = alter?.color?.let(::parseAlterColor) ?: MaterialTheme.colorScheme.primaryContainer
     Box(Modifier.size(size).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
         when {
