@@ -133,7 +133,8 @@ private object LocalAvatarBitmapCache {
       }
       val decoded = cachedBitmap ?: run {
         var sourceBitmap: Bitmap? = null
-        repeat(3) { attempt ->
+        for (attempt in 0 until 3) {
+          if (sourceBitmap != null) break
           val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
           BitmapFactory.decodeFile(source.absolutePath, bounds)
           if (bounds.outWidth > 0 && bounds.outHeight > 0) {
