@@ -147,6 +147,7 @@ interface ApiInterface {
   suspend fun debugGenerateFrontHistory(days: Int): Int
   suspend fun debugGenerateMoodHistory(days: Int): Int
   suspend fun debugGenerateMealHistory(days: Int): Int
+  suspend fun debugClearStatisticsHistory(): Int
   suspend fun debugReloadLocalData(): String
   suspend fun debugClearGeneratedData(): Int
   fun removeAlterAvatar(alterID: Int)
@@ -1447,6 +1448,26 @@ internal class ApiInterfaceImpl(
       _globalJournals.value = APIState.Success(updated)
       platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(updated))
       generated.size
+    }
+  }
+
+  override suspend fun debugClearStatisticsHistory(): Int = withContext(Dispatchers.IO) {
+    localWriteMutex.withLock {
+      val fronts = (_fronts.value as? APIState.Success)?.data.orEmpty()
+      val remainingFronts = fronts.filterNot { it.front.id.startsWith("debug-front-") }
+      val journals = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+      val remainingJournals = journals.filterNot {
+        it.id.startsWith("debug-mood-") || it.id.startsWith("debug-meal-")
+      }
+      val removed = (fronts.size - remainingFronts.size) + (journals.size - remainingJournals.size)
+      _fronts.value = APIState.Success(remainingFronts)
+      _globalJournals.value = APIState.Success(remainingJournals)
+      persistLocalFrontsLocked(remainingFronts)
+      platformUtilities.writeLocalData(
+        "octocon-local-journal.json",
+        globalSerializer.encodeToString(remainingJournals)
+      )
+      removed
     }
   }
 
