@@ -434,53 +434,37 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   suspend fun deleteMessage(messageId: String) = mutex.withLock {
-    deleteMessageLocked(messageId)
+    ensureFreshFromDiskLocked()
+    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
+    val idsToDelete = target.groupId?.let { groupId ->
+      _messages.value.filter { it.chatId == target.chatId && it.groupId == groupId }.map { it.id }.toSet()
+    } ?: setOf(target.id)
+    deleteMessagesLocked(target.chatId, idsToDelete)
   }
 
   suspend fun deletePhoto(messageId: String) = mutex.withLock {
     ensureFreshFromDiskLocked()
     val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
     require(target.mediaUri != null) { "У сообщения нет изображения." }
-    deleteMessageLocked(messageId)
+    // Deleting from the full-screen viewer removes only the currently displayed photo.
+    deleteMessagesLocked(target.chatId, setOf(messageId))
   }
 
-  private suspend fun deleteMessageLocked(messageId: String) {
-    ensureFreshFromDiskLocked()
+  private suspend fun deleteMessagesLocked(chatId: String, idsToDelete: Set<String>) {
+    if (idsToDelete.isEmpty()) return
     val current = _messages.value
-    val target = current.firstOrNull { it.id == messageId } ?: return
-
-    val album = target.groupId?.let { groupId ->
-      current.filter { it.chatId == target.chatId && it.groupId == groupId }
-    }.orEmpty()
-    val isAlbumFirst = album.size > 1 && album.firstOrNull()?.id == target.id
-    val successor = if (isAlbumFirst) album.getOrNull(1) else null
-    val replyReplacement = successor?.id ?: album.firstOrNull { it.id != target.id }?.id
-
-    var remaining = current.filterNot { it.id == target.id }
-    if (successor != null) {
-      remaining = remaining.map { message ->
-        when {
-          message.id == successor.id -> message.copy(
-            text = target.text,
-            replyToId = target.replyToId,
-            editedAt = target.editedAt
-          )
-          message.replyToId == target.id -> message.copy(replyToId = successor.id)
-          else -> message
-        }
+    val removed = current.filter { it.id in idsToDelete }
+    if (removed.isEmpty()) return
+    val remaining = current
+      .filterNot { it.id in idsToDelete }
+      .map { message ->
+        if (message.replyToId in idsToDelete) message.copy(replyToId = null) else message
       }
-    } else {
-      remaining = remaining.map { message ->
-        if (message.replyToId == target.id) {
-          message.copy(replyToId = replyReplacement)
-        } else message
-      }
-    }
 
     _messages.value = remaining
-    val latest = remaining.lastOrNull { it.chatId == target.chatId }
+    val latest = remaining.lastOrNull { it.chatId == chatId }
     val latestGroup = if (latest?.groupId != null) {
-      remaining.filter { it.chatId == target.chatId && it.groupId == latest.groupId }
+      remaining.filter { it.chatId == chatId && it.groupId == latest.groupId }
     } else latest?.let { listOf(it) }.orEmpty()
     val caption = latestGroup.firstOrNull { it.text.isNotBlank() }?.text.orEmpty()
     val preview = caption.ifBlank {
@@ -489,7 +473,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
       } else ""
     }
     _chats.value = _chats.value.map { chat ->
-      if (chat.id == target.chatId) chat.copy(
+      if (chat.id == chatId) chat.copy(
         lastMessageAt = latest?.createdAt ?: chat.createdAt,
         lastMessagePreview = preview,
         lastMessageSenderName = latest?.senderName.orEmpty()
@@ -498,10 +482,11 @@ class LocalChatStore(private val platform: PlatformUtilities) {
 
     persistLocked()
 
-    val mediaUri = target.mediaUri
-    if (mediaUri != null && remaining.none { it.mediaUri == mediaUri }) {
+    val mediaUris = removed.mapNotNull { it.mediaUri }.distinct()
+      .filter { uri -> remaining.none { it.mediaUri == uri } }
+    if (mediaUris.isNotEmpty()) {
       withContext(Dispatchers.IO) {
-        runCatching { platform.deleteLocalChatMedia(mediaUri) }
+        mediaUris.forEach { uri -> runCatching { platform.deleteLocalChatMedia(uri) } }
       }
     }
   }
