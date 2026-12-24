@@ -78,7 +78,7 @@ private data class StatisticsSnapshot(
 
 @Composable
 fun StatisticsScreen(
-  component: app.octocon.app.ui.model.main.hometabs.JournalComponent,
+  component: app.octocon.app.ui.model.main.hometabs.FrontHistoryComponent,
   onBack: () -> Unit
 ) {
   var period by remember { mutableStateOf(StatisticsPeriod.SEVEN_DAYS) }
