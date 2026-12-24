@@ -38,7 +38,13 @@ internal object JournalReminderScheduler {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return false
-    return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channel = context.getSystemService(NotificationManager::class.java)
+        .getNotificationChannel(CHANNEL_ID)
+      if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return false
+    }
+    return true
   }
 
   fun canScheduleExactAlarms(context: Context): Boolean =
@@ -70,7 +76,7 @@ internal object JournalReminderScheduler {
       val pendingIntent = alarmPendingIntent(context, entryID, 0L)
       alarmManager.cancel(pendingIntent)
       pendingIntent.cancel()
-      NotificationManagerCompat.from(context).cancel(notificationId(entryID))
+      NotificationManagerCompat.from(context).cancel(entryID, 0)
     }.onFailure { Log.e("CipraconReminder", "Unable to cancel journal reminder", it) }
   }
 
@@ -119,12 +125,13 @@ internal object JournalReminderScheduler {
 
       val openIntent = Intent(context, MainActivity::class.java).apply {
         action = ACTION_OPEN_JOURNAL_ENTRY
+        data = Uri.parse("cipracon://open-journal/${Uri.encode(entryID)}")
         putExtra(EXTRA_ENTRY_ID, entryID)
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
       }
       val contentIntent = PendingIntent.getActivity(
         context,
-        notificationId(entryID),
+        0,
         openIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
       )
@@ -151,7 +158,7 @@ internal object JournalReminderScheduler {
         .build()
 
       try {
-        NotificationManagerCompat.from(context).notify(notificationId(entryID), notification)
+        NotificationManagerCompat.from(context).notify(entryID, 0, notification)
       } catch (error: SecurityException) {
         Log.w("CipraconReminder", "Notification permission is not available", error)
       }
@@ -178,9 +185,6 @@ internal object JournalReminderScheduler {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
   }
-
-  private fun notificationId(entryID: String): Int =
-    entryID.hashCode().and(0x7fffffff).coerceAtLeast(1)
 
   private fun createChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
