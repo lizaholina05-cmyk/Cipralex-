@@ -199,6 +199,7 @@ fun LocalChatsScreen(
     var editing by remember { mutableStateOf<MessageEntity?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
+    var messageDeleteTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var messageSearchVisible by remember { mutableStateOf(false) }
     var messageSearch by remember { mutableStateOf("") }
     var debouncedSenderSearch by remember { mutableStateOf("") }
@@ -316,6 +317,34 @@ fun LocalChatsScreen(
         if (message == null) return ""
         if (message.text.isNotBlank()) return message.text
         return if (message.mediaUri != null) "📷 Изображение" else ""
+    }
+
+    fun beginCaptionEdit(message: MessageEntity) {
+        val target = message.groupId?.let { groupId ->
+            messages.firstOrNull { it.chatId == message.chatId && it.groupId == groupId }
+        } ?: message
+        editing = target
+        editDraft = target.text
+        reply = null
+        messageAction = null
+    }
+
+    fun clearDeletedUiReferences(messageId: String, mediaUri: String? = null) {
+        if (reply == messageId) reply = null
+        if (editing?.id == messageId) {
+            editing = null
+            editDraft = ""
+        }
+        if (messageAction?.id == messageId) messageAction = null
+        if (viewingMedia != null && viewingMedia == mediaUri) viewingMedia = null
+    }
+
+    fun deletePhotoNow(message: MessageEntity) {
+        scope.launch {
+            runCatching { store.deletePhoto(message.id) }
+                .onSuccess { clearDeletedUiReferences(message.id, message.mediaUri) }
+                .onFailure { platform.showAlert(it.message ?: "Не удалось удалить изображение.") }
+        }
     }
 
     fun closeChat() {
@@ -834,27 +863,36 @@ fun LocalChatsScreen(
                                     val current = sender
                                     val target = editing
                                     if (target != null) {
-                                        if (editDraft.isNotBlank()) {
-                                            scope.launch { store.edit(target.id, editDraft) }
+                                        val textToSave = editDraft
+                                        if (textToSave.isNotBlank() || target.mediaUri != null) {
+                                            scope.launch {
+                                                runCatching { store.edit(target.id, textToSave) }
+                                                    .onFailure { platform.showAlert(it.message ?: "Не удалось изменить сообщение.") }
+                                            }
                                             editing = null
                                             editDraft = ""
                                         }
                                     } else if ((draft.isNotBlank() || pendingMedia.isNotEmpty()) && current != null) {
+                                        val textToSend = draft
+                                        val replyToSend = reply
+                                        val mediaToSend = pendingMedia
+                                        val chatIdToSend = chat.id
+                                        val allowedSenders = allowedSenderIds
                                         scope.launch {
-                                            if (current.id in allowedSenderIds) {
-                                                if (pendingMedia.isNotEmpty()) {
-                                                    store.sendMedia(chat.id, current.id, current.name ?: "Альтер", draft, reply, pendingMedia)
+                                            if (current.id in allowedSenders) {
+                                                if (mediaToSend.isNotEmpty()) {
+                                                    store.sendMedia(chatIdToSend, current.id, current.name ?: "Альтер", textToSend, replyToSend, mediaToSend)
                                                 } else {
-                                                    store.send(chat.id, current.id, current.name ?: "Альтер", draft, reply)
+                                                    store.send(chatIdToSend, current.id, current.name ?: "Альтер", textToSend, replyToSend)
                                                 }
                                             } else {
-                                                senderId = allowedSenderIds.firstOrNull() ?: 0
+                                                senderId = allowedSenders.firstOrNull() ?: 0
                                                 senderSheet = true
                                             }
-                                            draft = ""
-                                            reply = null
-                                            pendingMedia = emptyList()
                                         }
+                                        draft = ""
+                                        reply = null
+                                        pendingMedia = emptyList()
                                     } else if (current == null) senderSheet = true
                                 }
                             ) {
@@ -1164,7 +1202,7 @@ fun LocalChatsScreen(
                 }
                 if (senders.isEmpty()) {
                     Text("Никого не нашли", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
-                } else LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 420.dp)) {
+                } else LazyColumn(Modifier.weight(1f).fillMaxWidth().heightIn(max = 420.dp)) {
                     items(senders, key = { it.id }) { alter ->
                         ListItem(
                             headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
@@ -1326,7 +1364,7 @@ fun LocalChatsScreen(
                 })
                 LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск по 3200+ альтерам", Modifier.fillMaxWidth(), chatUi)
                 participantError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
-                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 420.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().heightIn(max = 420.dp)) {
                     items(filtered, key = { it.id }) { alter ->
                         ListItem(
                             headlineContent = { Text(alter.name ?: "Без имени", style = LocalChatType.bodyLarge, color = chatUi.primaryText, fontWeight = FontWeight.SemiBold) },
@@ -1437,7 +1475,7 @@ fun LocalChatsScreen(
                 color = chatUi.secondaryText
             )
             groupError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
-            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().heightIn(max = 340.dp)) {
                 items(filtered, key = { it.id }) { alter ->
                     val chosen = if (isDirect) alter.id == directFirst || alter.id == directSecond else alter.id in groupMembers
                     ListItem(
