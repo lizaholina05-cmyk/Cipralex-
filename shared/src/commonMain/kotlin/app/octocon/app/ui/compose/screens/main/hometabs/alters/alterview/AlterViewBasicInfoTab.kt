@@ -106,7 +106,9 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.add_tag
 import octoconapp.shared.generated.resources.alias
@@ -199,7 +201,6 @@ fun AlterViewBasicInfoTab(
   val imageCropper = component.imageCropper
 
   val cropState = imageCropper?.imageCropper?.cropState
-  val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by remember(model.id) { mutableStateOf(AvatarState.Loaded) }
   var avatarPreview by remember(model.id) { mutableStateOf<ImageBitmap?>(null) }
   var avatarUrlBeforeUpload by remember(model.id) { mutableStateOf<String?>(null) }
@@ -219,37 +220,6 @@ fun AlterViewBasicInfoTab(
     val url = avatarUrl
     val bitmap = url?.takeIf { it.startsWith("file://") }?.let { loadLocalAvatarImage(it) }
     value = url to bitmap
-  }
-
-  LaunchedEffect(model.id, selectedImage?.value, avatarSelectionId) {
-    val image = selectedImage?.value ?: return@LaunchedEffect
-    val selectionId = avatarSelectionId
-    avatarPreview = image
-    avatarUploadSucceeded = false
-    avatarState = AvatarState.Loading
-    api.setAlterAvatarFromImage(
-      alterID = model.id,
-      prepareBytes = {
-        try {
-          imageCropper!!.getCompressedImage()
-        } finally {
-          imageCropper?.clearSelectedImage()
-        }
-      },
-      fileName = "avatar.webp"
-    ) { saved ->
-      if (selectionId == avatarSelectionId) {
-        if (saved) {
-          avatarUploadSucceeded = true
-        } else {
-          avatarPreview = null
-          avatarUrlBeforeUpload = null
-          avatarUploadSucceeded = false
-          avatarState = AvatarState.Loaded
-          imageCropper?.clearSelectedImage()
-        }
-      }
-    }
   }
 
   LaunchedEffect(model.id, avatarUrl, localAvatar.first, avatarUploadSucceeded) {
@@ -326,10 +296,32 @@ fun AlterViewBasicInfoTab(
             )
           }
         } else {
-          coroutineScope.launch {
-            val imageSrc = platformFileToImageSrc(file, platformUtilities)
-            if (selectionId == avatarSelectionId && imageSrc != null) {
-              imageCropper!!.setSelectedImage(imageSrc)
+          avatarState = AvatarState.Preparing
+          api.setAlterAvatarFromImage(
+            alterID = model.id,
+            prepareBytes = {
+              val imageSrc = platformFileToImageSrc(file, platformUtilities)
+                ?: error("Не удалось открыть выбранное изображение")
+              val (image, bytes) = imageCropper!!.cropAndCompress(imageSrc)
+              withContext(Dispatchers.Main) {
+                if (selectionId == avatarSelectionId) {
+                  avatarPreview = image
+                  avatarState = AvatarState.Loading
+                }
+              }
+              bytes
+            },
+            fileName = "avatar.webp"
+          ) { saved ->
+            if (selectionId == avatarSelectionId) {
+              if (saved) {
+                avatarUploadSucceeded = true
+              } else {
+                avatarPreview = null
+                avatarUrlBeforeUpload = null
+                avatarUploadSucceeded = false
+                avatarState = AvatarState.Loaded
+              }
             }
           }
         }
