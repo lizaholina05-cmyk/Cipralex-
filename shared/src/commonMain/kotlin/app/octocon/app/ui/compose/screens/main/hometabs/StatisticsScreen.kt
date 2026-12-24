@@ -666,9 +666,10 @@ private fun DailyBars(
                     )
                 }
             }
+            val labelWidth = chartWidth / grouped.size.coerceAtLeast(1)
             Row(Modifier.fillMaxWidth()) {
                 grouped.forEach { item ->
-                    Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(labelWidth), contentAlignment = Alignment.Center) {
                         Text(item.second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     }
                 }
@@ -740,9 +741,10 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
                         drawCircle(scheme.surface, 2.dp.toPx(), point)
                     }
                 }
+                val labelWidth = chartWidth / values.size.coerceAtLeast(1)
                 Row(Modifier.fillMaxWidth()) {
                     dateLabels.forEach { label ->
-                        Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(labelWidth), contentAlignment = Alignment.Center) {
                             Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                         }
                     }
