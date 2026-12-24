@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DinnerDining
+import androidx.compose.material.icons.outlined.DinnerDining
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
@@ -749,7 +750,7 @@ private fun RowScope.TopBarActions(
   }
   IconButton(onClick = toggleMeal) {
     Icon(
-      imageVector = Icons.Rounded.DinnerDining,
+      imageVector = if (mealMarked) Icons.Rounded.DinnerDining else Icons.Outlined.DinnerDining,
       contentDescription = Res.string.meal_toggle_content_description.compose,
       tint = if (mealMarked) MaterialTheme.colorScheme.primary
       else MaterialTheme.colorScheme.onSurfaceVariant
