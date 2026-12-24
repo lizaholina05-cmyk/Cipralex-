@@ -1,6 +1,8 @@
 package app.octocon.app.statistics
 
 import app.octocon.app.api.model.MyFront
+import app.octocon.app.api.model.GlobalJournalEntry
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,4 +96,61 @@ class StatisticsCalculatorTest {
     )
     assertEquals(2 * 60 * 60 * 1000L, result.frontMillisByAlter[4])
   }
+
+  private fun mood(id: String, value: Int, date: String) = GlobalJournalEntry(
+    id = id, title = "Mood", locked = false, pinned = false,
+    insertedAt = Instant.parse("${date}T12:00:00Z"),
+    updatedAt = Instant.parse("${date}T12:00:00Z"),
+    userId = "local", alters = emptyList(),
+    mood = value, moodDate = LocalDate.parse(date)
+  )
+
+  @Test
+  fun resetClipsFrontIntervalsAndExcludesEarlierData() {
+    val result = StatisticsCalculator.calculate(
+      fronts = listOf(front("before-reset", 1, "2026-12-24T08:00:00Z", "2026-12-24T11:00:00Z")),
+      messages = emptyList(),
+      journals = emptyList(),
+      period = StatisticsPeriod.ALL_TIME,
+      now = now,
+      zone = zone,
+      resetAt = Instant.parse("2026-12-24T10:00:00Z")
+    )
+    assertEquals(60 * 60 * 1000L, result.frontMillisByAlter[1])
+    assertEquals("2026-12-24", result.startDate.toString())
+  }
+
+  @Test
+  fun allTimeWindowIsLimitedToTwelveMonths() {
+    val result = StatisticsCalculator.calculate(
+      fronts = listOf(front("old", 1, "2025-01-01T10:00:00Z", "2025-01-01T11:00:00Z")),
+      messages = emptyList(),
+      journals = emptyList(),
+      period = StatisticsPeriod.ALL_TIME,
+      now = now,
+      zone = zone
+    )
+    assertEquals("2025-12-24", result.startDate.toString())
+    assertTrue(result.days.none { it.date.toString() == "2025-01-01" })
+    assertTrue(result.frontMillisByAlter.isEmpty())
+  }
+
+  @Test
+  fun mostFrequentMoodUsesEntriesAndKeepsTies() {
+    val journals = listOf(
+      mood("a", 0, "2026-12-20"),
+      mood("b", 0, "2026-12-21"),
+      mood("c", 2, "2026-12-22"),
+      mood("d", 2, "2026-12-23"),
+      mood("e", 4, "2026-12-24")
+    )
+    val result = StatisticsCalculator.calculate(
+      fronts = emptyList(), messages = emptyList(), journals = journals,
+      period = StatisticsPeriod.ALL_TIME, now = now, zone = zone
+    )
+    assertEquals(setOf(0, 2), result.mostFrequentMoods)
+    assertEquals(0, result.mostFrequentMood)
+    assertEquals(5, result.moodEntryCount)
+  }
+
 }
