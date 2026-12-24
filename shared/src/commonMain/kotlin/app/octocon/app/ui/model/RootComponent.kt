@@ -34,6 +34,7 @@ interface RootComponent : BackHandlerOwner {
   val platformEventFlow: Flow<PlatformEvent>
 
   fun tryLoadClient(token: String? = settings.data.value.token)
+  fun openJournalEntry(entryID: String)
 
   sealed interface Child {
     class MainAppChild(val component: MainAppComponent) : Child
@@ -76,13 +77,16 @@ class RootComponentImpl(
 
   override fun tryLoadClient(token: String?) {
     if (api.initComplete.value) return
-    api.loadClient("", settings)
+    api.loadClient(token ?: settings.data.value.token.orEmpty(), settings)
   }
 
   private val navigator = StackNavigation<Config>()
+  private var pendingJournalDeepLink: String? = deepLinkURL
 
   init {
-    tryLoadClient(null)
+    if (!initialSettings.tokenIsProtected && !initialSettings.stealthModeEnabled) {
+      tryLoadClient(initialSettings.token)
+    }
     coroutineScope.launch {
       platformEventFlow.collect { event ->
         when (event) {
@@ -95,7 +99,7 @@ class RootComponentImpl(
               return@collect
             settings.setToken(event.token)
 
-            val newConfig: Config = if(settings.data.value.hasViewedOnboarding) Config.MainApp() else Config.Onboarding
+            val newConfig: Config = if(settings.data.value.hasViewedOnboarding) Config.MainApp(pendingJournalDeepLink) else Config.Onboarding
             navigator.replaceAll(newConfig)
           }
 
@@ -116,8 +120,25 @@ class RootComponentImpl(
 
   override val stack: Value<ChildStack<*, RootComponent.Child>> = _stack
 
+  override fun openJournalEntry(entryID: String) {
+    if (entryID.isBlank()) return
+    val deepLink = "journal:$entryID"
+    pendingJournalDeepLink = deepLink
+    when (val active = stack.value.active.instance) {
+      is RootComponent.Child.MainAppChild -> active.component.openJournalEntry(entryID)
+      is RootComponent.Child.PINEntryChild,
+      is RootComponent.Child.StealthAppChild,
+      is RootComponent.Child.OnboardingChild,
+      is RootComponent.Child.LoginChild -> Unit
+    }
+  }
+
   private fun getInitialStack(initialSettings: Settings, deepLinkURL: String?): List<Config> {
-    return listOf(Config.MainApp(deepLinkURL))
+    return when {
+      initialSettings.stealthModeEnabled -> listOf(Config.StealthApp)
+      initialSettings.tokenIsProtected -> listOf(Config.PINEntry)
+      else -> listOf(Config.MainApp(deepLinkURL))
+    }
   }
 
   private fun child(config: Config, componentContext: ComponentContext): RootComponent.Child {
@@ -128,6 +149,7 @@ class RootComponentImpl(
         RootComponent.Child.MainAppChild(
           MainAppComponentImpl(
             componentContext = newComponentContext,
+            deepLinkURL = config.deepLinkURL,
             navigateToLoginScreen = { navigator.replaceAll(Config.Login) }
           )
         )
@@ -145,7 +167,7 @@ class RootComponentImpl(
             componentContext = newComponentContext,
             navigateToMainAppFun = {
               tryLoadClient(settings.data.value.token!!)
-              navigator.replaceAll(Config.MainApp())
+              navigator.replaceAll(Config.MainApp(pendingJournalDeepLink))
             }
           )
         )
@@ -157,7 +179,7 @@ class RootComponentImpl(
             navigateToPINEntry = { navigator.replaceAll(Config.PINEntry) },
             navigateToMainApp = {
               tryLoadClient(it)
-              navigator.replaceAll(Config.MainApp())
+              navigator.replaceAll(Config.MainApp(pendingJournalDeepLink))
             }
           )
         )
@@ -168,7 +190,7 @@ class RootComponentImpl(
             componentContext = newComponentContext,
             navigateToMainApp = {
               tryLoadClient(it)
-              navigator.replaceAll(Config.MainApp())
+              navigator.replaceAll(Config.MainApp(pendingJournalDeepLink))
             }
           )
         )
