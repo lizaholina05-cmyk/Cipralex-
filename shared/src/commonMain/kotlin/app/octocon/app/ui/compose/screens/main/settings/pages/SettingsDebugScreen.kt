@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -129,6 +130,15 @@ import octoconapp.shared.generated.resources.debug_test_first_fronts
 import octoconapp.shared.generated.resources.debug_test_second_prefix
 import octoconapp.shared.generated.resources.debug_test_second_groups
 import octoconapp.shared.generated.resources.debug_test_second_fronts
+import octoconapp.shared.generated.resources.debug_statistics_history_title
+import octoconapp.shared.generated.resources.debug_statistics_history_desc
+import octoconapp.shared.generated.resources.debug_statistics_history_days
+import octoconapp.shared.generated.resources.debug_generate_front_history
+import octoconapp.shared.generated.resources.debug_generate_meal_history
+import octoconapp.shared.generated.resources.debug_generate_mood_history
+import octoconapp.shared.generated.resources.debug_generate_all_history
+import octoconapp.shared.generated.resources.debug_clear_statistics_history
+import octoconapp.shared.generated.resources.debug_history_running
 
 @OptIn(ExperimentalDecomposeApi::class)
 @Composable
@@ -227,7 +237,16 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
     "debug_test_first_fronts" to Res.string.debug_test_first_fronts.compose,
     "debug_test_second_prefix" to Res.string.debug_test_second_prefix.compose,
     "debug_test_second_groups" to Res.string.debug_test_second_groups.compose,
-    "debug_test_second_fronts" to Res.string.debug_test_second_fronts.compose
+    "debug_test_second_fronts" to Res.string.debug_test_second_fronts.compose,
+    "debug_statistics_history_title" to Res.string.debug_statistics_history_title.compose,
+    "debug_statistics_history_desc" to Res.string.debug_statistics_history_desc.compose,
+    "debug_statistics_history_days" to Res.string.debug_statistics_history_days.compose,
+    "debug_generate_front_history" to Res.string.debug_generate_front_history.compose,
+    "debug_generate_meal_history" to Res.string.debug_generate_meal_history.compose,
+    "debug_generate_mood_history" to Res.string.debug_generate_mood_history.compose,
+    "debug_generate_all_history" to Res.string.debug_generate_all_history.compose,
+    "debug_clear_statistics_history" to Res.string.debug_clear_statistics_history.compose,
+    "debug_history_running" to Res.string.debug_history_running.compose
   )
 
 
@@ -239,6 +258,7 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
   var profileOpen by remember { mutableStateOf(false) }
   var crashConfirm by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
+  var historyDays by remember { mutableStateOf(7) }
 
   LaunchedEffect(chatStore) {
     LocalChatDiagnostics.log("SettingsDebugScreen", "loading diagnostics store=${chatStore.debugInstanceId}")
@@ -257,6 +277,40 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
     reportContent = body
     reportOpen = true
   }
+
+  fun runStatisticsHistory(action: String) {
+    if (busy) return
+    busy = true
+    scope.launch {
+      try {
+        val result = when (action) {
+          "fronts" -> "Создано интервалов фронта: ${component.api.debugGenerateFrontHistory(historyDays)}."
+          "meals" -> "Создано записей еды: ${component.api.debugGenerateMealHistory(historyDays)}."
+          "moods" -> "Создано записей настроения: ${component.api.debugGenerateMoodHistory(historyDays)}."
+          "all" -> {
+            val frontsCreated = component.api.debugGenerateFrontHistory(historyDays)
+            val mealsCreated = component.api.debugGenerateMealHistory(historyDays)
+            val moodsCreated = component.api.debugGenerateMoodHistory(historyDays)
+            "Создана история за $historyDays дней. Интервалы фронта: $frontsCreated; записи еды: $mealsCreated; записи настроения: $moodsCreated."
+          }
+          "clear" -> {
+            val removed = component.api.debugClearStatisticsHistory()
+            "Удалено тестовых записей статистики: $removed. Настоящие записи дневника и тестовые альтеры не затронуты."
+          }
+          else -> "Неизвестная операция."
+        }
+        showReport(debugText.getValue("debug_statistics_history_title"), result)
+      } catch (error: Throwable) {
+        showReport(
+          debugText.getValue("debug_statistics_history_title"),
+          "Не удалось создать историю: ${error.message ?: error::class.simpleName ?: "ошибка"}"
+        )
+      } finally {
+        busy = false
+      }
+    }
+  }
+
 
   fun openLog(perf: Boolean) {
     logKind = if (perf) "perf" else "crash"
@@ -553,6 +607,40 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
             )
           }
         )
+        item {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Text(debugText.getValue("debug_statistics_history_title"), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            Text(debugText.getValue("debug_statistics_history_desc"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            Text(debugText.getValue("debug_statistics_history_days"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              TextButton(onClick = { historyDays = 7 }, enabled = !busy) {
+                Text(if (historyDays == 7) "[7 дней]" else "7 дней")
+              }
+              TextButton(onClick = { historyDays = 30 }, enabled = !busy) {
+                Text(if (historyDays == 30) "[30 дней]" else "30 дней")
+              }
+            }
+            Button(onClick = { runStatisticsHistory("fronts") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+              Text(debugText.getValue("debug_generate_front_history"))
+            }
+            Button(onClick = { runStatisticsHistory("meals") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+              Text(debugText.getValue("debug_generate_meal_history"))
+            }
+            Button(onClick = { runStatisticsHistory("moods") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+              Text(debugText.getValue("debug_generate_mood_history"))
+            }
+            Button(onClick = { runStatisticsHistory("all") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+              Text(debugText.getValue("debug_generate_all_history"))
+            }
+            TextButton(onClick = { runStatisticsHistory("clear") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+              Text(debugText.getValue("debug_clear_statistics_history"))
+            }
+            if (busy) Text(debugText.getValue("debug_history_running"))
+          }
+        }
       }
     }
   )
