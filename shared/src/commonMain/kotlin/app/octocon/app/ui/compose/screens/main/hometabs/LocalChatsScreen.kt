@@ -610,8 +610,12 @@ fun LocalChatsScreen(
                 firstVisibleItemScrollOffset = 100_000
             )
         }
-        LaunchedEffect(chat.id, flatCount) {
-            if (flatCount > 1) runCatching { feedState.scrollToItem(flatCount - 1, 100_000) }
+        var previousFlatCount by remember(chat.id) { mutableIntStateOf(flatCount) }
+        SideEffect {
+            if (flatCount > previousFlatCount && flatCount > 1) {
+                feedState.requestScrollToItem(flatCount - 1, 100_000)
+            }
+            previousFlatCount = flatCount
         }
 
         fun Modifier.chatBackSwipe(): Modifier = pointerInput(chat.id) {
@@ -1404,7 +1408,7 @@ fun LocalChatsScreen(
                         Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(19.dp), chatUi.secondaryText)
                     }
                 })
-                LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск по 3200+ альтерам", Modifier.fillMaxWidth(), chatUi)
+                LocalChatTextInput(participantSearch, { participantSearch = it }, "Поиск", Modifier.fillMaxWidth(), chatUi)
                 participantError?.let { Text(it, style = LocalChatType.bodySmall, color = chatUi.danger) }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().heightIn(max = 420.dp)) {
                     items(filtered, key = { it.id }) { alter ->
@@ -1798,6 +1802,9 @@ private fun ChatAvatar(
 }
 
 @Composable
+private val localChatAvatarBitmapCache = mutableMapOf<String, ImageBitmap>()
+
+@Composable
 private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
     val chatUi = rememberLocalChatColors()
     if (alter == null) {
@@ -1807,8 +1814,12 @@ private fun AlterChatAvatar(alter: Alter?, modifier: Modifier = Modifier) {
         return
     }
     val localAvatarUrl = alter.avatarUrl?.takeIf { it.startsWith("file://") }
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, alter.id, localAvatarUrl) {
-        value = localAvatarUrl?.let { loadLocalAvatarImage(it) }
+    val bitmap by produceState<ImageBitmap?>(initialValue = localAvatarUrl?.let { localChatAvatarBitmapCache[it] }, alter.id, localAvatarUrl) {
+        value = localAvatarUrl?.let { uri ->
+            localChatAvatarBitmapCache[uri] ?: loadLocalAvatarImage(uri)?.also { loaded ->
+                localChatAvatarBitmapCache[uri] = loaded
+            }
+        }
     }
     val loaded = bitmap
     if (loaded != null) {
