@@ -2,6 +2,10 @@ package app.octocon.app.utils
 
 import app.octocon.app.api.model.MyFront
 import kotlin.time.Instant
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
 
 /**
  * Deterministic local fixtures used by the debug tools and JVM tests.
@@ -17,19 +21,38 @@ object DebugTestDataFactory {
     require(alterIds.size >= 3)
     require(days == 7 || days == 30)
     val ids = alterIds.take(3)
-    val count = days * 3
-    return (0 until count).map { index ->
-      val dayOffset = (index / 3).toLong() * 24L * 60L * 60L * 1000L
-      val slotOffset = (index % 3).toLong() * 1_000L
-      val start = startEpochMillis + dayOffset + slotOffset
-      val end = Instant.fromEpochMilliseconds(start + 1_000L)
-      MyFront(
-        id = "debug-front-" + days + "-" + index,
-        alterID = ids[index % ids.size],
-        timeStart = Instant.fromEpochMilliseconds(start),
-        timeEnd = end,
-        userID = "local-guest"
-      )
+    val zone = TimeZone.currentSystemDefault()
+    val startDate = Instant.fromEpochMilliseconds(startEpochMillis).toLocalDateTime(zone).date
+    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    return buildList {
+      repeat(days) { dayIndex ->
+        val date = startDate.plus(DatePeriod(days = dayIndex))
+        val dayStart = date.atStartOfDayIn(zone).toEpochMilliseconds()
+        val dayEnd = date.plus(DatePeriod(days = 1)).atStartOfDayIn(zone).toEpochMilliseconds()
+        repeat(3) { slot ->
+          val seed = dayIndex * 17 + slot * 31
+          val duration = (30 + ((seed * 37 + 83) % 211)) * 60_000L
+          val minute = when {
+            slot == 0 -> 7 * 60 + seed % 45
+            slot == 1 -> 12 * 60 + seed % 60
+            dayIndex % 5 == 0 -> 12 * 60 + seed % 40
+            else -> 18 * 60 + seed % 50
+          }
+          var start = (dayStart + minute * 60_000L).coerceAtMost(dayEnd - 60_000L)
+          var end = (start + duration).coerceAtMost(dayEnd)
+          if (dayEnd > now && dayStart <= now) {
+            end = minOf(end, now)
+            start = minOf(start, (end - duration).coerceAtLeast(dayStart))
+          }
+          add(MyFront(
+            id = "debug-front-$days-$dayIndex-$slot",
+            alterID = ids[(dayIndex + slot + seed % 3) % ids.size],
+            timeStart = Instant.fromEpochMilliseconds(start),
+            timeEnd = Instant.fromEpochMilliseconds(end),
+            userID = "local-guest"
+          ))
+        }
+      }
     }
   }
 }
