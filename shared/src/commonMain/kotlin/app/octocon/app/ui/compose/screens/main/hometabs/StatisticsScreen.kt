@@ -194,7 +194,7 @@ fun StatisticsScreen(
                 val alterMap = data.alters.associateBy { it.id }
                 val frontTotal = result.frontMillisByAlter.values.sum()
 
-                StatisticsCard("Время во фронте") {
+                StatisticsCard(Res.string.statistics_front_time.compose) {
                     if (result.frontMillisByAlter.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
@@ -282,7 +282,7 @@ fun StatisticsScreen(
                                     Column {
                                         Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose, style = MaterialTheme.typography.titleMedium)
                                         Text(formatDuration(selected.second), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                        Text("$pct% от общего времени", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                        Text("$pct% ${Res.string.statistics_percent_of_total.compose}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -304,7 +304,7 @@ fun StatisticsScreen(
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
                         Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("всего сообщений", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                        Text(Res.string.statistics_total_messages_label.compose, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                         DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { it.date.toString() }, period == StatisticsPeriod.ALL_TIME)
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
@@ -339,7 +339,7 @@ fun StatisticsScreen(
                     if (moods.all { it == null }) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
-                        MoodLineChart(values = moods, color = colors.tertiary)
+                        MoodLineChart(values = moods, dateLabels = result.days.map { it.date.toString() }, color = colors.tertiary)
                         if (result.mostFrequentMood != null) {
                             val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
                             Surface(
@@ -348,7 +348,7 @@ fun StatisticsScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
-                                    "Самое частое: ${moodNames.getOrNull(result.mostFrequentMood) ?: (result.mostFrequentMood + 1)}",
+                                    "${Res.string.statistics_mood_most_frequent.compose} ${moodNames.getOrNull(result.mostFrequentMood) ?: (result.mostFrequentMood + 1)}",
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                     color = colors.onTertiaryContainer,
                                     style = MaterialTheme.typography.labelLarge,
@@ -364,7 +364,7 @@ fun StatisticsScreen(
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
                         Text(
-                            "Отмечено ${result.mealDays.size} из ${result.days.size} дней",
+                            "${Res.string.statistics_meals_marked.compose} ${result.mealDays.size} / ${result.days.size}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -554,7 +554,7 @@ private fun DailyBars(
 }
 
 @Composable
-private fun MoodLineChart(values: List<Float?>, color: Color, modifier: Modifier = Modifier) {
+private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color: Color, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val moodLabels = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
     Column(modifier.fillMaxWidth()) {
@@ -602,7 +602,7 @@ private fun MoodLineChart(values: List<Float?>, color: Color, modifier: Modifier
         }
         val tickIndices = if (values.size <= 7) values.indices.toList() else listOf(0, values.size / 2, values.lastIndex).distinct()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            tickIndices.forEach { index -> Text("День ${index + 1}", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant) }
+            tickIndices.forEach { index -> Text(dateLabels.getOrElse(index) { "" }, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant) }
         }
     }
 }
@@ -614,7 +614,7 @@ private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, c
     val offset = firstDay?.dayOfWeek?.ordinal ?: 0
     Column {
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(bottom = 8.dp)) {
-            listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
+            listOf(Res.string.statistics_weekday_mon.compose, Res.string.statistics_weekday_tue.compose, Res.string.statistics_weekday_wed.compose, Res.string.statistics_weekday_thu.compose, Res.string.statistics_weekday_fri.compose, Res.string.statistics_weekday_sat.compose, Res.string.statistics_weekday_sun.compose).forEach {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -696,7 +696,7 @@ private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compo
 
 private fun formatDuration(millis: Long): String {
     val minutes = millis / 60_000
-    return "${minutes / 60}ч ${minutes % 60}м"
+    return "${minutes / 60}${Res.string.statistics_hours_short.compose} ${minutes % 60}${Res.string.statistics_minutes_short.compose}"
 }
 
 private fun parseAlterColor(raw: String): Color {
