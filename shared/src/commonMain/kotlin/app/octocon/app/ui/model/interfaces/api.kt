@@ -146,6 +146,7 @@ interface ApiInterface {
   suspend fun debugGenerateAlters(count: Int): Int
   suspend fun debugGenerateFrontHistory(days: Int): Int
   suspend fun debugGenerateMoodHistory(days: Int): Int
+  suspend fun debugGenerateMealHistory(days: Int): Int
   suspend fun debugReloadLocalData(): String
   suspend fun debugClearGeneratedData(): Int
   fun removeAlterAvatar(alterID: Int)
@@ -1327,8 +1328,29 @@ internal class ApiInterfaceImpl(
   override suspend fun debugGenerateFrontHistory(days: Int): Int = withContext(Dispatchers.IO) {
     require(days == 7 || days == 30) { "Можно сгенерировать историю за 7 или 30 дней." }
     localWriteMutex.withLock {
-      val alters = (_alters.value as? APIState.Success)?.data.orEmpty()
-      require(alters.size >= 3) { "Для генерации истории нужны хотя бы три альтера." }
+      var alters = (_alters.value as? APIState.Success)?.data.orEmpty()
+      if (alters.size < 3) {
+        val missing = 3 - alters.size
+        val firstId = (alters.maxOfOrNull { it.id } ?: 0) + 1
+        val nowForAlters = kotlin.time.Clock.System.now()
+        val generatedAlters = (0 until missing).map { index ->
+          MyAlter(
+            fields = emptyList(),
+            id = firstId + index,
+            name = "Тестовый альтер статистики ${index + 1}",
+            alias = "debug-generated",
+            color = DebugTestDataFactory.colors[index % DebugTestDataFactory.colors.size],
+            securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
+            insertedAt = nowForAlters,
+            updatedAt = nowForAlters,
+            userID = "local-guest"
+          )
+        }
+        alters = alters + generatedAlters
+        _alters.value = APIState.Success(alters)
+        _loadedAlters.value = _loadedAlters.value + generatedAlters.associate { it.id to APIState.Success(it) }
+        platformUtilities.writeLocalData("octocon-local-alters.json", globalSerializer.encodeToString(alters))
+      }
       val selected = alters.takeLast(3)
       val now = kotlin.time.Clock.System.now()
       val nowMs = now.toEpochMilliseconds()
@@ -1391,6 +1413,43 @@ internal class ApiInterfaceImpl(
     }
   }
 
+  override suspend fun debugGenerateMealHistory(days: Int): Int = withContext(Dispatchers.IO) {
+    require(days == 7 || days == 30) { "Можно сгенерировать историю за 7 или 30 дней." }
+    localWriteMutex.withLock {
+      val now = kotlin.time.Clock.System.now()
+      val zone = TimeZone.currentSystemDefault()
+      val today = now.toLocalDateTime(zone).date
+      val start = today.minus(DatePeriod(days = days - 1))
+      val mealNames = listOf("Завтрак", "Обед", "Ужин", "Перекус")
+      val generated = buildList {
+        repeat(days) { dayIndex ->
+          val count = if (dayIndex % 5 == 3) 1 else 2
+          repeat(count) { mealIndex ->
+            val mealNumber = (dayIndex * 2 + mealIndex) % mealNames.size
+            add(GlobalJournalEntry(
+              id = "debug-meal-$days-$dayIndex-$mealIndex",
+              title = "Тестовая запись: ${mealNames[mealNumber]}",
+              content = "Автоматически созданная запись для проверки статистики питания.",
+              locked = false,
+              pinned = false,
+              insertedAt = now,
+              updatedAt = now,
+              userId = "local-guest",
+              alters = emptyList(),
+              mealDate = start.plus(DatePeriod(days = dayIndex))
+            ))
+          }
+        }
+      }
+      val existing = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.id.startsWith("debug-meal-") }
+      val updated = existing + generated
+      _globalJournals.value = APIState.Success(updated)
+      platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(updated))
+      generated.size
+    }
+  }
+
   override suspend fun debugReloadLocalData(): String = withContext(Dispatchers.IO) {
     localWriteMutex.withLock {
       val alters = platformUtilities.readLocalData("octocon-local-alters.json")
@@ -1441,7 +1500,7 @@ internal class ApiInterfaceImpl(
       val tags = (_tags.value as? APIState.Success)?.data.orEmpty()
         .filterNot { it.id.startsWith("debug-group-") }
       val journals = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
-        .filterNot { it.id.startsWith("debug-mood-") }
+        .filterNot { it.id.startsWith("debug-mood-") || it.id.startsWith("debug-meal-") }
       _globalJournals.value = APIState.Success(journals)
       platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(journals))
       _alters.value = APIState.Success(remainingAlters)
