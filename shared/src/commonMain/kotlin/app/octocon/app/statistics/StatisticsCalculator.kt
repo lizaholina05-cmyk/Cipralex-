@@ -189,13 +189,16 @@ object StatisticsCalculator {
       if (entries.isEmpty()) return null
       val counts = entries.mapNotNull { it.mood?.toInt()?.coerceIn(0, 4) }.groupingBy { it }.eachCount()
       val maxCount = counts.values.maxOrNull() ?: return null
+      val latestEntryByMood = entries
+        .filter { it.mood != null }
+        .groupBy { it.mood!!.toInt().coerceIn(0, 4) }
+        .mapValues { (_, moodEntries) ->
+          moodEntries.maxWithOrNull(compareBy<GlobalJournalEntry> { it.moodDate!! }.thenBy { it.updatedAt })!!
+        }
       val tiedMoods = counts.filterValues { it == maxCount }.keys
       return tiedMoods.maxWithOrNull(
-        compareBy<Int> { mood ->
-          entries.filter { it.mood?.toInt()?.coerceIn(0, 4) == mood }.maxOf { it.moodDate!! }
-        }.thenBy { mood ->
-          entries.filter { it.mood?.toInt()?.coerceIn(0, 4) == mood }.maxOf { it.updatedAt }
-        }
+        compareBy<Int> { latestEntryByMood[it]!!.moodDate!! }
+          .thenBy { latestEntryByMood[it]!!.updatedAt }
       )
     }
     val moodsByDay = validMoodEntries.groupBy { it.moodDate!! }
