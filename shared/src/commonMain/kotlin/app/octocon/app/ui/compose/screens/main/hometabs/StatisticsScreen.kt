@@ -8,9 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.ui.input.pointer.awaitFirstDown
-import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -356,8 +353,8 @@ private fun FrontDonut(
           val dx = point.x - size.width / 2f
           val dy = point.y - size.height / 2f
           val radius = kotlin.math.sqrt(dx * dx + dy * dy)
-          val outer = size.minDimension * 0.5f
-          val inner = outer - size.minDimension * 0.17f
+          val outer = minOf(size.width, size.height) * 0.5f
+          val inner = outer - minOf(size.width, size.height) * 0.17f
           if (radius in inner..outer) {
             val pointerAngle = ((atan2(dy, dx) * 180f / PI.toFloat()) + 360f) % 360f
             val relative = (pointerAngle - (-90f + rotation) + 360f) % 360f
