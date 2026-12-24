@@ -78,6 +78,7 @@ import octoconapp.shared.generated.resources.statistics_month_sep
 import octoconapp.shared.generated.resources.statistics_month_oct
 import octoconapp.shared.generated.resources.statistics_month_nov
 import octoconapp.shared.generated.resources.statistics_month_dec
+import octoconapp.shared.generated.resources.statistics_data_since
 import octoconapp.shared.generated.resources.statistics_by_alter
 import octoconapp.shared.generated.resources.statistics_deleted_alter
 import octoconapp.shared.generated.resources.statistics_front_time
@@ -610,12 +611,13 @@ private fun DailyBars(
     groupKeys: List<String> = labels,
     modifier: Modifier = Modifier
 ) {
-    val grouped = remember(values, labels, allTime, groupKeys) {
+    val monthNames = listOf(monthName(1), monthName(2), monthName(3), monthName(4), monthName(5), monthName(6), monthName(7), monthName(8), monthName(9), monthName(10), monthName(11), monthName(12))
+    val grouped = remember(values, labels, allTime, groupKeys, monthNames) {
         if (!allTime || values.size <= 31) {
             values.indices.map { values[it] to labels.getOrElse(it) { "" } }
         } else {
             values.indices.groupBy { groupKeys.getOrElse(it) { "" }.take(7) }.values.map { group ->
-                group.sumOf { values[it].toDouble() }.toFloat() to formatMonthKey(groupKeys[group.first()].take(7))
+                group.sumOf { values[it].toDouble() }.toFloat() to formatMonthKey(groupKeys[group.first()].take(7), monthNames)
             }
         }
     }
@@ -626,7 +628,7 @@ private fun DailyBars(
         val chartWidth = maxOf(maxWidth, slotWidth * grouped.size)
         Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
             val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
-            Text(Res.string.statistics_scale_max.compose.replace("%1$d", maxValue.toInt().toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Res.string.statistics_scale_max.compose.replace("%1\$d", maxValue.toInt().toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped, chartWidth) {
                 detectTapGestures { point ->
                     if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
@@ -665,11 +667,10 @@ private fun DailyBars(
     }
 }
 
-private fun formatMonthKey(key: String): String {
+private fun formatMonthKey(key: String, monthNames: List<String>): String {
     val month = key.substringAfter('-', "").toIntOrNull() ?: return key
     val year = key.substringBefore('-')
-    val months = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
-    return (months.getOrNull(month - 1) ?: key) + " " + year
+    return (monthNames.getOrNull(month - 1) ?: key) + " " + year
 }
 
 @Composable
@@ -772,8 +773,10 @@ private fun FoodCalendar(
     val visibleDates = if (allTime) {
         val monthEnd = displayedMonth.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
         buildList {
-            var date = displayedMonth
-            while (date <= monthEnd) {
+            val gridStart = displayedMonth.minus(DatePeriod(days = displayedMonth.dayOfWeek.ordinal))
+        val gridEnd = monthEnd.plus(DatePeriod(days = 6 - monthEnd.dayOfWeek.ordinal))
+        var date = gridStart
+            while (date <= gridEnd) {
                 add(date)
                 date = date.plus(DatePeriod(days = 1))
             }
@@ -793,7 +796,8 @@ private fun FoodCalendar(
     if (allTime) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(
-                onClick = { displayedMonth = displayedMonth.minus(DatePeriod(months = 1)) }
+                onClick = { displayedMonth = displayedMonth.minus(DatePeriod(months = 1)) },
+                enabled = displayedMonth > LocalDate(firstDate.year, firstDate.monthNumber, 1)
             ) { Text("‹") }
             Text(monthName(displayedMonth.monthNumber) + " " + displayedMonth.year, style = MaterialTheme.typography.titleSmall)
             TextButton(
@@ -919,10 +923,13 @@ private fun formatDuration(millis: Long): String {
     return "${minutes / 60}${Res.string.statistics_hours_short.compose} ${minutes % 60}${Res.string.statistics_minutes_short.compose}"
 }
 
-private fun formatShortDate(date: kotlinx.datetime.LocalDate): String {
-    val months = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
-    return date.dayOfMonth.toString() + " " + months[date.monthNumber - 1]
-}
+@Composable
+private fun formatShortDate(date: kotlinx.datetime.LocalDate): String =
+    date.dayOfMonth.toString() + " " + monthName(date.monthNumber)
+
+@Composable
+private fun formatFullDate(date: LocalDate): String =
+    date.dayOfMonth.toString() + " " + monthName(date.monthNumber) + " " + date.year
 
 private fun parseAlterColor(raw: String): Color {
     val value = raw.removePrefix("#").toLongOrNull(16) ?: return Color.Gray
