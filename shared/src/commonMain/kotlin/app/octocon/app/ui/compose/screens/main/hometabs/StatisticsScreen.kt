@@ -274,14 +274,15 @@ fun StatisticsScreen(
             } else {
                 val result = data.result
                 val alterMap = data.alters.associateBy { it.id }
-                val frontTotal = result.frontMillisByAlter.values.sum()
+                val frontTotal = result.sharedFrontMillisByAlter.values.sum()
+                val frontPercentages = StatisticsCalculator.roundedSharePercentages(result.sharedFrontMillisByAlter)
 
                 // --- 1. Время фронта ---
                 StatisticsCard(Res.string.statistics_front_time.compose) {
                     if (period == StatisticsPeriod.ALL_TIME) {
                         Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    if (result.frontMillisByAlter.isEmpty()) {
+                    if (result.sharedFrontMillisByAlter.isEmpty()) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
                         val fallbackPalette = listOf(
@@ -294,7 +295,7 @@ fun StatisticsScreen(
                             colors.tertiaryContainer
                         )
                         val usedColors = mutableSetOf<Long>()
-                        val slices = result.frontMillisByAlter.entries
+                        val slices = result.sharedFrontMillisByAlter.entries
                             .sortedByDescending { it.value }
                             .mapIndexed { index, entry ->
                                 val alter = alterMap[entry.key]
@@ -315,6 +316,7 @@ fun StatisticsScreen(
                                 )
                             }
 
+                        Text(Res.string.statistics_simultaneous_note.compose, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             FrontDonut(
                                 slices = slices,
@@ -329,7 +331,8 @@ fun StatisticsScreen(
                                 slices.forEach { slice ->
                                     val isSelected = selectedAlterId == slice.alterId
                                     val alter = alterMap[slice.alterId]
-                                    val pct = if (frontTotal > 0) (slice.value.toDouble() * 100.0 / frontTotal.toDouble()).toInt() else 0
+                                    val pct = frontPercentages[slice.alterId] ?: 0
+                                    val pctLabel = if (slice.value > 0L && pct == 0) "<1%" else "$pct%"
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -343,7 +346,7 @@ fun StatisticsScreen(
                                         AlterAvatarBadge(alter = alter, name = slice.name, size = if (isSelected) 40.dp else 32.dp)
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(slice.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("$pct%", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                            Text(pctLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -353,7 +356,9 @@ fun StatisticsScreen(
                         val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
                         if (selected != null) {
                             val alter = alterMap[selected.first]
-                            val pct = if (frontTotal > 0) (selected.second.toDouble() * 100.0 / frontTotal.toDouble()).toInt() else 0
+                            val selectedShare = result.sharedFrontMillisByAlter[selected.first] ?: 0L
+                            val pct = frontPercentages[selected.first] ?: 0
+                            val pctLabel = if (selectedShare > 0L && pct == 0) "<1%" else "$pct%"
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                 color = colors.surfaceContainer,
@@ -368,7 +373,7 @@ fun StatisticsScreen(
                                     Column {
                                         Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose, style = MaterialTheme.typography.titleMedium)
                                         Text(formatDuration(selected.second), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                        Text("$pct% ${Res.string.statistics_percent_of_total.compose}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                        Text("$pctLabel ${Res.string.statistics_percent_of_total.compose}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                     }
                                 }
                             }
