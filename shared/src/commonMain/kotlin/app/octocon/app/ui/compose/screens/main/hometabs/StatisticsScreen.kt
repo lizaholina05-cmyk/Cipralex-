@@ -155,7 +155,7 @@ fun StatisticsScreen(
 
     LaunchedEffect(period, resetAtMillis, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
         loading = true
-        snapshot = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
             val effectiveReset = savedReset ?: resetAtMillis
             val fronts = component.platformUtilities.readLocalData("octocon-local-fronts.json")
@@ -183,9 +183,10 @@ fun StatisticsScreen(
                     resetAt = effectiveReset?.let { kotlin.time.Instant.fromEpochMilliseconds(it) }
                 )
             }
-            resetAtMillis = effectiveReset
-            StatisticsSnapshot(result, alters, chats)
+            StatisticsSnapshot(result, alters, chats) to effectiveReset
         }
+        snapshot = loaded.first
+        if (resetAtMillis != loaded.second) resetAtMillis = loaded.second
         val availableAlterIds = snapshot?.result?.frontMillisByAlter?.keys.orEmpty()
         if (selectedAlterId == null || selectedAlterId !in availableAlterIds) {
             selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
