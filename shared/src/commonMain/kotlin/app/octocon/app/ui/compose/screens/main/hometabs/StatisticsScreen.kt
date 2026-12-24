@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -62,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
 import kotlin.math.atan2
@@ -147,7 +149,8 @@ fun StatisticsScreen(
     } else {
       val result = data.result
       val alterMap = data.alters.associateBy { it.id }
-      val frontTotal = result.frontMillisByAlter.values.sum()
+      val periodStartMillis = result.startDate.atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+      val elapsedPeriodMillis = (Clock.System.now().toEpochMilliseconds() - periodStartMillis).coerceAtLeast(1L)
       StatisticsCard(Res.string.statistics_front_time.compose) {
         if (result.frontMillisByAlter.isEmpty()) {
           Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
@@ -159,23 +162,36 @@ fun StatisticsScreen(
               val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
               if (selected != null) {
                 val alter = alterMap[selected.first]
-                Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose)
-                Text(formatDuration(selected.second), style = MaterialTheme.typography.titleLarge)
-                Text("${if (frontTotal == 0L) 0 else (selected.second * 100 / frontTotal)}%")
-              }
-              result.frontMillisByAlter.entries.sortedByDescending { it.value }.forEach { entry ->
-                val alter = alterMap[entry.key]
-                FilterChip(
-                  selected = selectedAlterId == entry.key,
-                  onClick = { selectedAlterId = entry.key },
-                  label = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                      AlterAvatarBadge(alter = alter, name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose, size = 26.dp)
-                      Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose)
-                    }
-                  }
+                Text(
+                  alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose,
+                  style = MaterialTheme.typography.titleMedium
+                )
+                Text(formatDuration(selected.second), style = MaterialTheme.typography.headlineSmall)
+                Text(
+                  "${(selected.second * 100 / elapsedPeriodMillis).coerceAtMost(Int.MAX_VALUE.toLong())}%",
+                  style = MaterialTheme.typography.bodyLarge,
+                  color = colors.onSurfaceVariant
                 )
               }
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            result.frontMillisByAlter.entries.sortedByDescending { it.value }.forEach { entry ->
+              val alter = alterMap[entry.key]
+              val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
+              FilterChip(
+                selected = selectedAlterId == entry.key,
+                onClick = { selectedAlterId = entry.key },
+                label = {
+                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AlterAvatarBadge(alter = alter, name = name, size = 24.dp)
+                    Text(name)
+                  }
+                }
+              )
             }
           }
           Text(Res.string.statistics_simultaneous_note.compose, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -189,7 +205,7 @@ fun StatisticsScreen(
           Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium)
           DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary)
           Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall)
-          result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
+          result.messagesByAlter.entries.sortedByDescending { it.value }.take(5).forEach { (id, count) ->
             Text("${alterMap[id]?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose}: $count")
           }
           Text(Res.string.statistics_most_active_chats.compose, style = MaterialTheme.typography.titleSmall)
@@ -210,10 +226,23 @@ fun StatisticsScreen(
       StatisticsCard(Res.string.statistics_food.compose) {
         if (result.mealDays.isEmpty()) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         else Text("${Res.string.statistics_meal_days.compose}: ${result.mealDays.size} / ${result.days.size}")
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          result.days.takeLast(14).forEach { day ->
-            Canvas(Modifier.size(14.dp)) {
-              drawCircle(if (day.mealMarked) colors.primary else colors.surfaceVariant)
+        if (result.mealDays.isNotEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            result.days.takeLast(30).forEach { day ->
+              Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Canvas(Modifier.size(14.dp)) {
+                  drawCircle(if (day.mealMarked) colors.primary else colors.surfaceVariant)
+                }
+                Text(
+                  day.date.dayOfMonth.toString(),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = colors.onSurfaceVariant
+                )
+              }
             }
           }
         }
