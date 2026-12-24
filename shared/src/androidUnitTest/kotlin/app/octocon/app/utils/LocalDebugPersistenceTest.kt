@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class LocalDebugPersistenceTest {
   @Test
@@ -34,6 +35,21 @@ class LocalDebugPersistenceTest {
     )
     assertEquals(chat, globalSerializer.decodeFromString<ChatEntity>(globalSerializer.encodeToString(chat)))
     assertEquals(message, globalSerializer.decodeFromString<MessageEntity>(globalSerializer.encodeToString(message)))
+  }
+
+  @Test
+  fun generatedFrontHistoryHasVisibleDeterministicIntervalsAndThreePerDay() {
+    val start = 1_700_000_000_000L
+    val first = DebugTestDataFactory.frontIntervals(listOf(1, 2, 3), 7, start)
+    val second = DebugTestDataFactory.frontIntervals(listOf(1, 2, 3), 7, start)
+    assertEquals(21, first.size)
+    assertEquals(first, second)
+    assertEquals(21, first.map { it.id }.distinct().size)
+    first.forEach { front ->
+      val duration = front.timeEnd!!.toEpochMilliseconds() - front.timeStart.toEpochMilliseconds()
+      assertTrue(duration >= 30L * 60L * 1000L)
+      assertTrue(duration <= 4L * 60L * 60L * 1000L)
+    }
   }
 
   @Test
