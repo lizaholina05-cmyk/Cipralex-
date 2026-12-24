@@ -168,10 +168,6 @@ private fun ProfileRoot(
   val coroutineScope = rememberCoroutineScope()
   val imageCropper = component.imageCropper
 
-  DisposableEffect(imageCropper) {
-    onDispose { imageCropper?.clearSelectedImage() }
-  }
-
   val cropState = imageCropper?.imageCropper?.cropState
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by state(AvatarState.Loaded)
@@ -206,17 +202,16 @@ private fun ProfileRoot(
     val selectionId = avatarSelectionId
     avatarPreview = image
     avatarState = AvatarState.Loading
-    val bytes = runCatching { imageCropper?.getCompressedImage() ?: error("Image cropper is unavailable") }.getOrElse {
-      if (selectionId == avatarSelectionId) {
-        avatarPreview = null
-        avatarUrlBeforeUpload = null
-        avatarUploadSucceeded = false
-        avatarState = AvatarState.Loaded
-        imageCropper?.clearSelectedImage()
-      }
-      return@LaunchedEffect
-    }
-    component.setSystemAvatar(bytes, "avatar.webp") { saved ->
+    component.setSystemAvatarFromImage(
+      prepareBytes = {
+        try {
+          imageCropper?.getCompressedImage() ?: error("Image cropper is unavailable")
+        } finally {
+          imageCropper?.clearSelectedImage()
+        }
+      },
+      fileName = "avatar.webp"
+    ) { saved ->
       if (selectionId == avatarSelectionId) {
         if (saved) {
           avatarUploadSucceeded = true
