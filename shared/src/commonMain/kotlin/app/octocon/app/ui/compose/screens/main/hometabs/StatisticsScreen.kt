@@ -65,6 +65,19 @@ import octoconapp.shared.generated.resources.statistics_reset_confirm
 import octoconapp.shared.generated.resources.statistics_front_by_days
 import octoconapp.shared.generated.resources.statistics_messages_by_days
 import octoconapp.shared.generated.resources.statistics_mood_entries_count
+import octoconapp.shared.generated.resources.statistics_scale_max
+import octoconapp.shared.generated.resources.statistics_month_jan
+import octoconapp.shared.generated.resources.statistics_month_feb
+import octoconapp.shared.generated.resources.statistics_month_mar
+import octoconapp.shared.generated.resources.statistics_month_apr
+import octoconapp.shared.generated.resources.statistics_month_may
+import octoconapp.shared.generated.resources.statistics_month_jun
+import octoconapp.shared.generated.resources.statistics_month_jul
+import octoconapp.shared.generated.resources.statistics_month_aug
+import octoconapp.shared.generated.resources.statistics_month_sep
+import octoconapp.shared.generated.resources.statistics_month_oct
+import octoconapp.shared.generated.resources.statistics_month_nov
+import octoconapp.shared.generated.resources.statistics_month_dec
 import octoconapp.shared.generated.resources.statistics_by_alter
 import octoconapp.shared.generated.resources.statistics_deleted_alter
 import octoconapp.shared.generated.resources.statistics_front_time
@@ -416,7 +429,16 @@ fun StatisticsScreen(
                     if (moods.all { it == null }) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
-                        MoodLineChart(values = moods, dateLabels = result.days.map { formatShortDate(it.date) }, color = colors.tertiary)
+                        val moodChartDays = if (period == StatisticsPeriod.ALL_TIME && result.days.size > 31) {
+                            result.days.groupBy { it.date.toString().take(7) }.values.map { monthDays ->
+                                monthDays.first().copy(moodAverage = monthDays.mapNotNull { it.moodAverage }.takeIf { it.isNotEmpty() }?.average())
+                            }
+                        } else result.days
+                        MoodLineChart(
+                            values = moodChartDays.map { it.moodAverage?.toFloat() },
+                            dateLabels = moodChartDays.map { if (period == StatisticsPeriod.ALL_TIME && result.days.size > 31) formatMonthKey(it.date.toString().take(7)) else formatShortDate(it.date) },
+                            color = colors.tertiary
+                        )
                         Text(Res.string.statistics_mood_entries_count.compose + ": " + result.moodEntryCount, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         if (result.mostFrequentMoods.isNotEmpty()) {
                             val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
@@ -439,17 +461,13 @@ fun StatisticsScreen(
 
                 // --- 4. Еда ---
                 StatisticsCard(Res.string.statistics_food.compose) {
-                    if (result.mealDays.isEmpty()) {
-                        Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
-                    } else {
-                        Text(
-                            "${Res.string.statistics_meals_marked.compose} ${result.mealDays.size} / ${result.days.size}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                        FoodCalendar(days = result.days, colors = colors, allTime = period == StatisticsPeriod.ALL_TIME)
-                    }
+                    Text(
+                        "${Res.string.statistics_meals_marked.compose} ${result.mealDays.size} / ${result.days.size}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                    FoodCalendar(days = result.days, colors = colors, allTime = period == StatisticsPeriod.ALL_TIME)
                 }
 
                 // --- 5. Топ альтеров ---
@@ -608,7 +626,7 @@ private fun DailyBars(
         val chartWidth = maxOf(maxWidth, slotWidth * grouped.size)
         Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
             val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
-            Text("Макс. ${maxValue.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Res.string.statistics_scale_max.compose.replace("%1$d", maxValue.toInt().toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped, chartWidth) {
                 detectTapGestures { point ->
                     if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
@@ -640,7 +658,7 @@ private fun DailyBars(
             }
             selected?.let { index ->
                 val valueText = if (durationValues) formatDuration(grouped[index].first.toLong())
-                    else "${grouped[index].first.toInt()} сообщений"
+                    else "${grouped[index].first.toInt()} ${Res.string.statistics_messages.compose.lowercase()}"
                 Text("${grouped[index].second}: $valueText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
