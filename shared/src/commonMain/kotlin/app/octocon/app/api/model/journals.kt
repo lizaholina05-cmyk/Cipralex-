@@ -39,7 +39,8 @@ data class GlobalJournalEntry(
   override val userId: String,
   val alters: List<Int>,
   val mealDate: LocalDate? = null,
-  val mood: Int? = null
+  val mood: Int? = null,
+  val reminderAt: Long? = null
 ) : BaseJournalEntry
 
 @Serializable
