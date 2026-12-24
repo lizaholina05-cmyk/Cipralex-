@@ -609,12 +609,15 @@ fun LocalChatsScreen(
                 firstVisibleItemScrollOffset = 100_000
             )
         }
-        var previousFlatCount by remember(chat.id) { mutableIntStateOf(flatCount) }
+        val latestMessageCreatedAt = visibleMessages.lastOrNull()?.createdAt ?: Long.MIN_VALUE
+        var previousLastMessageCreatedAt by remember(chat.id) {
+            mutableLongStateOf(latestMessageCreatedAt)
+        }
         SideEffect {
-            if (flatCount > previousFlatCount && flatCount > 1) {
+            if (latestMessageCreatedAt > previousLastMessageCreatedAt && flatCount > 1) {
                 feedState.requestScrollToItem(flatCount - 1, 100_000)
             }
-            previousFlatCount = flatCount
+            previousLastMessageCreatedAt = latestMessageCreatedAt
         }
 
         fun Modifier.chatBackSwipe(): Modifier = pointerInput(chat.id) {
