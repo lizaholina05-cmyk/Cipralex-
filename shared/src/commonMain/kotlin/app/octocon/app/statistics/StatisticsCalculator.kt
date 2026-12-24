@@ -79,7 +79,7 @@ object StatisticsCalculator {
         if (resetMillis == null || entry.insertedAt.toEpochMilliseconds() >= resetMillis) add(inserted)
       }
     }
-    val earliest = earliestCandidates.minOrNull() ?: today
+    val earliest = earliestCandidates.minOrNull() ?: (resetDate ?: today)
     val twelveMonthsAgo = today.minus(DatePeriod(months = 12))
     val allTimeStart = maxOf(maxOf(earliest, twelveMonthsAgo), resetDate ?: LocalDate(1, 1, 1))
     val startDate = period.days?.let { today.minus(DatePeriod(days = it - 1)) } ?: allTimeStart
