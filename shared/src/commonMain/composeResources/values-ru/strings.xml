@@ -300,4 +300,5 @@
     <string name="statistics_month_dec">дек</string>
     <string name="statistics_scale_max">Максимум: %1$d</string>
     <string name="statistics_data_since">Данные с %1$s</string>
+    <string name="statistics_messages_suffix">сообщений</string>
 </resources>
