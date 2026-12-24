@@ -48,7 +48,7 @@ object DebugTestDataFactory {
           }
           add(MyFront(
             id = "debug-front-$days-$dayIndex-$slot",
-            alterID = ids[(dayIndex + slot + seed % 3) % ids.size],
+            alterID = ids[(dayIndex + slot + (seed / 3) % 3) % ids.size],
             timeStart = Instant.fromEpochMilliseconds(start),
             timeEnd = Instant.fromEpochMilliseconds(end),
             userID = "local-guest"
