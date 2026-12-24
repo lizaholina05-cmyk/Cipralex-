@@ -595,8 +595,7 @@ private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, c
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(CircleShape)
-                                .background(if (isMarked) colors.primary else colors.surfaceContainerHigh)
-
+                                .background(if (isMarked) colors.primary else colors.surfaceContainerHigh),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
