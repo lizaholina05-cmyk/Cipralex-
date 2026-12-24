@@ -48,6 +48,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet as Material3ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -1078,6 +1084,7 @@ internal fun LocalChatDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LocalChatBottomSheet(
     colors: LocalChatColors,
@@ -1085,48 +1092,32 @@ internal fun LocalChatBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Dialog(
+    Material3ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                ),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .heightIn(max = LocalChatDimens.sheetMaxHeight)
-                    .clip(RoundedCornerShape(topStart = LocalChatDimens.sheetCorner, topEnd = LocalChatDimens.sheetCorner))
-                    .background(colors.panel)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = modifier.fillMaxWidth().heightIn(max = LocalChatDimens.sheetMaxHeight),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = LocalChatDimens.sheetCorner, topEnd = LocalChatDimens.sheetCorner),
+        containerColor = colors.panel,
+        contentColor = colors.primaryText,
+        scrimColor = colors.scrim,
+        windowInsets = WindowInsets.safeDrawing.union(WindowInsets.ime),
+        dragHandle = {
+            Box(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier.width(36.dp).height(4.dp).clip(CircleShape)
-                            .background(colors.secondaryText.copy(alpha = .35f))
-                    )
-                }
-                content()
+                    Modifier.width(36.dp).height(4.dp).clip(CircleShape)
+                        .background(colors.secondaryText.copy(alpha = .35f))
+                )
             }
         }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
+        )
     }
 }
 
