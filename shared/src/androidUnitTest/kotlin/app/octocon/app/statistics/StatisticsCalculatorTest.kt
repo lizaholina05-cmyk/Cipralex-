@@ -131,10 +131,10 @@ class StatisticsCalculatorTest {
     assertEquals(2 * 60 * 60 * 1000L, result.frontMillisByAlter[4])
   }
 
-  private fun mood(id: String, value: Int, date: String) = GlobalJournalEntry(
+  private fun mood(id: String, value: Int, date: String, updatedAt: String = "${date}T12:00:00Z") = GlobalJournalEntry(
     id = id, title = "Mood", locked = false, pinned = false,
     insertedAt = Instant.parse("${date}T12:00:00Z"),
-    updatedAt = Instant.parse("${date}T12:00:00Z"),
+    updatedAt = Instant.parse(updatedAt),
     userId = "local", alters = emptyList(),
     mood = value, moodDate = LocalDate.parse(date)
   )
@@ -182,9 +182,39 @@ class StatisticsCalculatorTest {
       fronts = emptyList(), messages = emptyList(), journals = journals,
       period = StatisticsPeriod.ALL_TIME, now = now, zone = zone
     )
-    assertEquals(setOf(0, 2), result.mostFrequentMoods)
-    assertEquals(0, result.mostFrequentMood)
+    assertEquals(2, result.mostFrequentMood)
     assertEquals(5, result.moodEntryCount)
+  }
+
+  @Test
+  fun mostFrequentMoodForDayUsesEntryCountAndLatestUpdatedAtForTies() {
+    val journals = listOf(
+      mood("a", 1, "2026-12-23", "2026-12-23T09:00:00Z"),
+      mood("b", 1, "2026-12-23", "2026-12-23T10:00:00Z"),
+      mood("c", 3, "2026-12-23", "2026-12-23T11:00:00Z"),
+      mood("d", 3, "2026-12-23", "2026-12-23T12:00:00Z")
+    )
+    val result = StatisticsCalculator.calculate(
+      fronts = emptyList(), messages = emptyList(), journals = journals,
+      period = StatisticsPeriod.ALL_TIME, now = now, zone = zone
+    )
+    assertEquals(3, result.moodByDay[LocalDate.parse("2026-12-23")])
+    assertEquals(3, result.mostFrequentMood)
+  }
+
+  @Test
+  fun monthlyMoodUsesAllEntriesRatherThanAverageOfDailyValues() {
+    val journals = listOf(
+      mood("a", 0, "2026-12-20"),
+      mood("b", 0, "2026-12-20"),
+      mood("c", 0, "2026-12-20"),
+      mood("d", 4, "2026-12-21")
+    )
+    val result = StatisticsCalculator.calculate(
+      fronts = emptyList(), messages = emptyList(), journals = journals,
+      period = StatisticsPeriod.ALL_TIME, now = now, zone = zone
+    )
+    assertEquals(0, result.moodByMonth["2026-12"])
   }
 
 }
