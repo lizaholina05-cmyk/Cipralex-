@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,7 +163,7 @@ private fun ProfileRoot(
 
   val markdownColors = markdownColor()
 
-  val coroutineScope = rememberCoroutineScope()
+  val coroutineScope = component.avatarScope
   val imageCropper = component.imageCropper
 
   val cropState = imageCropper?.imageCropper?.cropState
