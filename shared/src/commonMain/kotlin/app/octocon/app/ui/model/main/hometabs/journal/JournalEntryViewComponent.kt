@@ -39,6 +39,8 @@ interface JournalEntryViewComponent : CommonInterface {
 
   fun commit()
 
+  fun setReminder(reminderAt: Long?, exact: Boolean = false, onResult: (Boolean) -> Unit = {})
+
   fun navigateBack(trySave: Boolean = false)
 
   fun updateShowSnackbar(showSnackbar: (String) -> Unit)
@@ -55,6 +57,7 @@ interface JournalEntryViewComponent : CommonInterface {
     val alters: StateFlow<List<Int>>
     val mealDate: StateFlow<LocalDate?>
     val mood: StateFlow<Int?>
+    val reminderAt: StateFlow<Long?>
 
     val initialEntry: StateFlow<GlobalJournalEntry?>
     val isLoaded: StateFlow<Boolean>
@@ -67,6 +70,8 @@ interface JournalEntryViewComponent : CommonInterface {
     fun updateColor(color: String)
     fun updateMealDate(date: LocalDate?)
     fun updateMood(mood: Int?)
+    fun markReminderScheduled(entry: GlobalJournalEntry)
+    fun markReminderCancelled(entry: GlobalJournalEntry)
     fun markSaved(entry: GlobalJournalEntry)
 
     fun dismissUnencryptedWarning()
@@ -139,6 +144,54 @@ class JournalEntryViewComponentImpl(
     this.showSnackbar = showSnackbar
   }
 
+  override fun setReminder(reminderAt: Long?, exact: Boolean, onResult: (Boolean) -> Unit) {
+    if (!model.isLoaded.value) return
+    coroutineScope.launch {
+      val original = model.initialEntry.value
+      if (original == null) {
+        onResult(false)
+        return@launch
+      }
+
+      if (reminderAt == null) {
+        val updated = original.copy(
+          reminderAt = null,
+          updatedAt = kotlin.time.Clock.System.now()
+        )
+        api.updateLocalGlobalJournalEntry(updated)
+        api.flushLocalGlobalJournals()
+        platformUtilities.cancelJournalReminder(entryID)
+        model.markReminderCancelled(updated)
+        onResult(true)
+        return@launch
+      }
+
+      val content = (model.contentState.value as? JournalContentState.Ready)?.content
+      if (model.contentState.value !is JournalContentState.Ready) {
+        onResult(false)
+        return@launch
+      }
+      val updated = original.copy(
+        title = model.title.value,
+        content = content,
+        reminderAt = reminderAt,
+        updatedAt = kotlin.time.Clock.System.now()
+      )
+      api.updateLocalGlobalJournalEntry(updated)
+      api.flushLocalGlobalJournals()
+      val scheduled = platformUtilities.scheduleJournalReminder(entryID, reminderAt, exact)
+      if (!scheduled) {
+        api.updateLocalGlobalJournalEntry(original)
+        api.flushLocalGlobalJournals()
+        model.markReminderCancelled(original)
+        onResult(false)
+        return@launch
+      }
+      model.markReminderScheduled(updated)
+      onResult(true)
+    }
+  }
+
   override fun commit() {
     if (!model.isLoaded.value) return
     model.updateSaveState(SaveState.Saving)
@@ -157,11 +210,13 @@ class JournalEntryViewComponentImpl(
         alters = model.alters.value,
         mealDate = model.mealDate.value,
         mood = model.mood.value,
+        reminderAt = model.reminderAt.value,
         updatedAt = kotlin.time.Clock.System.now()
       )
       if (updated.title == original.title && updated.content == original.content &&
         updated.color == original.color && updated.alters == original.alters &&
-        updated.mealDate == original.mealDate && updated.mood == original.mood) {
+        updated.mealDate == original.mealDate && updated.mood == original.mood &&
+        updated.reminderAt == original.reminderAt) {
         model.updateSaveState(SaveState.Saved)
         pendingSaveEvent?.invoke()
         pendingSaveEvent = null
@@ -198,6 +253,8 @@ class JournalEntryViewComponentImpl(
     override val mealDate: StateFlow<LocalDate?> = _mealDate
     private val _mood = MutableStateFlow(apiEntry.value?.mood)
     override val mood: StateFlow<Int?> = _mood
+    private val _reminderAt = MutableStateFlow(apiEntry.value?.reminderAt)
+    override val reminderAt: StateFlow<Long?> = _reminderAt
 
     private val _initialEntry = MutableStateFlow<GlobalJournalEntry?>(null)
     override val initialEntry = _initialEntry
@@ -270,6 +327,19 @@ class JournalEntryViewComponentImpl(
       _mood.value = mood
     }
 
+    override fun markReminderScheduled(entry: GlobalJournalEntry) {
+      _initialEntry.value = entry
+      _reminderAt.value = entry.reminderAt
+      _title.value = entry.title
+      _initialContentState.value = JournalContentState.Ready(entry.content)
+      _contentState.value = JournalContentState.Ready(entry.content)
+    }
+
+    override fun markReminderCancelled(entry: GlobalJournalEntry) {
+      _initialEntry.value = entry
+      _reminderAt.value = entry.reminderAt
+    }
+
     override fun markSaved(entry: GlobalJournalEntry) {
       _initialEntry.value = entry
       _initialContentState.value = JournalContentState.Ready(entry.content)
@@ -279,6 +349,7 @@ class JournalEntryViewComponentImpl(
       _alters.value = entry.alters
       _mealDate.value = entry.mealDate
       _mood.value = entry.mood
+      _reminderAt.value = entry.reminderAt
     }
 
     override fun dismissUnencryptedWarning() {
@@ -298,6 +369,7 @@ class JournalEntryViewComponentImpl(
       _alters.value = entry.alters
       _mealDate.value = entry.mealDate
       _mood.value = entry.mood
+      _reminderAt.value = entry.reminderAt
       _isLoaded.value = true
     }
 
@@ -305,7 +377,8 @@ class JournalEntryViewComponentImpl(
       if (!isLoaded.value) return
       _alters.value = newEntry.alters
       // Alter attachment is persisted immediately by the API layer, so keep its baseline in sync.
-      _initialEntry.value = _initialEntry.value?.copy(alters = newEntry.alters)
+      _initialEntry.value = _initialEntry.value?.copy(alters = newEntry.alters, reminderAt = newEntry.reminderAt)
+      _reminderAt.value = newEntry.reminderAt
     }
 
     override fun revertChanges() {
@@ -318,6 +391,7 @@ class JournalEntryViewComponentImpl(
       _alters.value = entry.alters
       _mealDate.value = entry.mealDate
       _mood.value = entry.mood
+      _reminderAt.value = entry.reminderAt
     }
 
     }
