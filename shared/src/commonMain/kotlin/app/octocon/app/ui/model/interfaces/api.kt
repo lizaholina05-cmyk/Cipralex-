@@ -1496,7 +1496,7 @@ internal class ApiInterfaceImpl(
       localWriteMutex.withLock {
         val current = (_fronts.value as? APIState.Success)?.data.orEmpty()
         val updated = current.map { item ->
-          if (item.front.id == frontID) item.copy(front = item.front.copy(comment = comment.ifBlank { null })) else item
+          if (item.front.id == frontID) item.copy(front = item.front.copy(comment = comment.take(20).ifBlank { null })) else item
         }
         _fronts.value = APIState.Success(updated)
         persistLocalFrontsLocked(updated)
