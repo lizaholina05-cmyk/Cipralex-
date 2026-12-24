@@ -1790,7 +1790,7 @@ fun LocalChatsScreen(
  * АВАТАРЫ
  * ============================================================================================ */
 @Composable
-private fun ChatAvatar(
+internal fun ChatAvatar(
     chat: ChatEntity,
     title: String,
     alters: List<Alter>,
