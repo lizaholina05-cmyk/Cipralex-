@@ -446,7 +446,7 @@ fun FrontHistoryScreen(
                 }) { Text("Очистить") }
               }
               TextButton(onClick = { showCommentDialog = false; commentTarget = null }) {
-                Text(Res.string.cancel.compose)
+                Text("Отмена")
               }
             }
           }
