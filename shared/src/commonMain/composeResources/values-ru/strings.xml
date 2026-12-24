@@ -233,4 +233,22 @@
     <string name="empty_tag_card_title">Этот тег пуст!</string>
     <string name="empty_tag_card_body">Добавьте альтера или создайте подтег, чтобы начать:</string>
     <string name="empty_tag_card_button">Добавить альтера</string>
+    <string name="statistics_title">Статистика</string>
+    <string name="statistics_back">Назад</string>
+    <string name="statistics_period_7_days">7 дней</string>
+    <string name="statistics_period_30_days">30 дней</string>
+    <string name="statistics_period_all_time">Всё время</string>
+    <string name="statistics_loading">Загрузка…</string>
+    <string name="statistics_no_data">Пока нет данных</string>
+    <string name="statistics_front_time">Время фронта</string>
+    <string name="statistics_simultaneous_note">При одновременном фронте сумма может превышать 100%.</string>
+    <string name="statistics_messages">Сообщения</string>
+    <string name="statistics_by_alter">По альтерам</string>
+    <string name="statistics_most_active_chats">Самые активные чаты</string>
+    <string name="statistics_overall_state">Общее состояние</string>
+    <string name="statistics_most_frequent_state">Самое частое состояние</string>
+    <string name="statistics_food">Еда</string>
+    <string name="statistics_meal_days">Отмечено дней</string>
+    <string name="statistics_top_alters">Топ альтеров</string>
+    <string name="statistics_deleted_alter">Удалённый альтер</string>
 </resources>
