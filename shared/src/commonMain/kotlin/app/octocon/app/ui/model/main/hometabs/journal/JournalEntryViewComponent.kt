@@ -158,31 +158,51 @@ class JournalEntryViewComponentImpl(
           reminderAt = null,
           updatedAt = kotlin.time.Clock.System.now()
         )
-        api.updateLocalGlobalJournalEntry(updated)
-        api.flushLocalGlobalJournals()
+        val persisted = runCatching {
+          api.updateLocalGlobalJournalEntry(updated)
+          api.flushLocalGlobalJournals()
+        }.isSuccess
+        if (!persisted) {
+          onResult(false)
+          return@launch
+        }
         platformUtilities.cancelJournalReminder(entryID)
         model.markReminderCancelled(updated)
         onResult(true)
         return@launch
       }
 
-      val content = (model.contentState.value as? JournalContentState.Ready)?.content
       if (model.contentState.value !is JournalContentState.Ready) {
         onResult(false)
         return@launch
       }
+      val content = (model.contentState.value as JournalContentState.Ready).content
       val updated = original.copy(
         title = model.title.value,
         content = content,
         reminderAt = reminderAt,
         updatedAt = kotlin.time.Clock.System.now()
       )
-      api.updateLocalGlobalJournalEntry(updated)
-      api.flushLocalGlobalJournals()
+      val persisted = runCatching {
+        api.updateLocalGlobalJournalEntry(updated)
+        api.flushLocalGlobalJournals()
+      }.isSuccess
+      if (!persisted) {
+        runCatching {
+          api.updateLocalGlobalJournalEntry(original)
+          api.flushLocalGlobalJournals()
+        }
+        model.markReminderCancelled(original)
+        onResult(false)
+        return@launch
+      }
+
       val scheduled = platformUtilities.scheduleJournalReminder(entryID, reminderAt, exact)
       if (!scheduled) {
-        api.updateLocalGlobalJournalEntry(original)
-        api.flushLocalGlobalJournals()
+        runCatching {
+          api.updateLocalGlobalJournalEntry(original)
+          api.flushLocalGlobalJournals()
+        }
         model.markReminderCancelled(original)
         onResult(false)
         return@launch
@@ -375,9 +395,22 @@ class JournalEntryViewComponentImpl(
 
     fun reconcile(newEntry: GlobalJournalEntry) {
       if (!isLoaded.value) return
+      val previousInitialEntry = _initialEntry.value
+      val mealHasUnsavedChanges =
+        previousInitialEntry != null && _mealDate.value != previousInitialEntry.mealDate
+      val moodHasUnsavedChanges =
+        previousInitialEntry != null && _mood.value != previousInitialEntry.mood
+
+      if (!mealHasUnsavedChanges) _mealDate.value = newEntry.mealDate
+      if (!moodHasUnsavedChanges) _mood.value = newEntry.mood
       _alters.value = newEntry.alters
-      // Alter attachment is persisted immediately by the API layer, so keep its baseline in sync.
-      _initialEntry.value = _initialEntry.value?.copy(alters = newEntry.alters, reminderAt = newEntry.reminderAt)
+      // Update the saved baseline without overwriting an in-progress meal or mood draft.
+      _initialEntry.value = previousInitialEntry?.copy(
+        alters = newEntry.alters,
+        mealDate = newEntry.mealDate,
+        mood = newEntry.mood,
+        reminderAt = newEntry.reminderAt
+      )
       _reminderAt.value = newEntry.reminderAt
     }
 
