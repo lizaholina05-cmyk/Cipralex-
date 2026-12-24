@@ -27,6 +27,8 @@ import com.mr0xf00.easycrop.core.images.toImageSrc
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.uri
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
 /*actual fun newDiskCache(platformContext: PlatformContext): DiskCache? {
@@ -85,6 +87,7 @@ fun Bitmap.compressAsWebP(): ByteArray {
 
 private object LocalAvatarBitmapCache {
   private const val MAX_DECODED_SIDE = 1024
+  private val diskScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
   }
@@ -120,9 +123,13 @@ private object LocalAvatarBitmapCache {
       diskFilesBySource.getOrPut(canonicalPath) { mutableSetOf() }.add(cached.absolutePath)
     }
     val bitmap = synchronized(memory) { memory.get(key) } ?: run {
-      val decoded = if (cached.isFile) {
-        BitmapFactory.decodeFile(cached.absolutePath)
-      } else {
+      val cachedBitmap = if (cached.isFile) {
+        runCatching { BitmapFactory.decodeFile(cached.absolutePath) }.getOrNull()
+      } else null
+      if (cached.isFile && cachedBitmap == null) {
+        runCatching { cached.delete() }
+      }
+      val decoded = cachedBitmap ?: run {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
@@ -131,11 +138,21 @@ private object LocalAvatarBitmapCache {
         BitmapFactory.decodeFile(source.absolutePath, BitmapFactory.Options().apply {
           inSampleSize = sample
           inPreferredConfig = Bitmap.Config.ARGB_8888
-        })?.also { small ->
-          runCatching { cached.outputStream().use { output -> small.compress(Bitmap.CompressFormat.PNG, 100, output) } }
-        }
-      } ?: return@withContext null
+        }) ?: return@withContext null
+      }
       synchronized(memory) { memory.put(key, decoded) }
+      if (cachedBitmap == null) {
+        diskScope.launch {
+          val temporary = File(cacheDir, "${cached.name}.${System.nanoTime()}.tmp")
+          runCatching {
+            temporary.outputStream().use { output ->
+              check(decoded.compress(Bitmap.CompressFormat.PNG, 100, output))
+              output.fd.sync()
+            }
+            android.system.Os.rename(temporary.absolutePath, cached.absolutePath)
+          }.onFailure { temporary.delete() }
+        }
+      }
       decoded
     }
     bitmap.asImageBitmap()
