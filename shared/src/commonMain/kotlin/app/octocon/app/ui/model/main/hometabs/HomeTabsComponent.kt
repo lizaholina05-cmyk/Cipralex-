@@ -60,7 +60,7 @@ class HomeTabsComponentImpl(
   init {
     lifecycle.subscribe(object : Lifecycle.Callbacks {
       private fun navigateToChatsIfNecessary() {
-        if(settings.data.value.isSinglet && initialJournalEntryID == null) {
+        if (settings.data.value.isSinglet && _stack.value.active.configuration != Config.Journal) {
           navigationWrapper(Config.Chats)
         }
       }
