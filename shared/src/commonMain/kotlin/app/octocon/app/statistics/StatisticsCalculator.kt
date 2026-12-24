@@ -34,6 +34,7 @@ data class StatisticsResult(
   val frontMillisByAlter: Map<Int, Long>,
   val messagesByAlter: Map<Int, Int>,
   val messagesByChat: Map<String, Int>,
+  val journalEntriesByAlter: Map<Int, Int>,
   val totalMessages: Int,
   val moodByDay: Map<LocalDate, Double>,
   val mostFrequentMood: Int?,
@@ -132,6 +133,15 @@ object StatisticsCalculator {
     val mealDays = journals.mapNotNull { it.mealDate }
       .filter { it >= startDate && it < endExclusive }.toSet()
 
+    val journalEntriesByAlter = journals
+      .filter {
+        val date = it.insertedAt.toLocalDateTime(zone).date
+        date >= startDate && date < endExclusive
+      }
+      .flatMap { it.alters.distinct() }
+      .groupingBy { it }.eachCount()
+
+
     val days = buildList {
       var date = startDate
       while (date < endExclusive) {
@@ -158,6 +168,7 @@ object StatisticsCalculator {
       messagesByAlter = messagesByDay.values.flatMap { it.entries }
         .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() },
       messagesByChat = messagesByChat,
+      journalEntriesByAlter = journalEntriesByAlter,
       totalMessages = totalMessages,
       moodByDay = moodsByDay,
       mostFrequentMood = mostFrequentMood,
