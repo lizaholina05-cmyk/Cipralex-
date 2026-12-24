@@ -83,7 +83,8 @@ fun SettingsAccessibilityScreen(
           { SettingsFontChoice(it, settings) },
           { SettingsFontSizeScalar(it, settings) },
           { SettingsColorContrastLevel(it, settings) },
-          { SettingsReduceMotion(it, settings) }
+          { SettingsReduceMotion(it, settings) },
+          { SettingsFrontStatusNotification(it, settings) }
           // TODO: Find a way to reimplement this with Decompose (or predictive back in general)?
           // { SettingsScreenTransitionType(it, settings) },
         )
@@ -159,6 +160,20 @@ private fun SettingsColorContrastLevel(cardGroupPosition: CardGroupPosition, set
     cardGroupPosition = cardGroupPosition,
     textualValue = { it.displayName },
     updateValue = settings::setColorContrastLevel
+  )
+}
+
+@Composable
+private fun SettingsFrontStatusNotification(cardGroupPosition: CardGroupPosition, settings: SettingsInterface) {
+  val settingsData by settings.collectAsState()
+  val disabled by derive { settingsData.disableFrontStatusNotification }
+
+  SettingsToggleItem(
+    text = "Уведомление о фронте",
+    value = disabled,
+    spotlightDescription = "Отключает только постоянное уведомление с текущим фронтом. Системные уведомления и напоминания из дневника продолжают работать.",
+    cardGroupPosition = cardGroupPosition,
+    updateValue = settings::setDisableFrontStatusNotification
   )
 }
 
