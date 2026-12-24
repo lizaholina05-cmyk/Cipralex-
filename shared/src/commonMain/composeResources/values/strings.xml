@@ -868,7 +868,7 @@
     <string name="statistics_loading">Loading…</string>
     <string name="statistics_no_data">No data yet</string>
     <string name="statistics_front_time">Front time</string>
-    <string name="statistics_simultaneous_note">The total may exceed 100% when alters front simultaneously.</string>
+    <string name="statistics_simultaneous_note">Simultaneous front time is divided equally in the chart.</string>
     <string name="statistics_messages">Messages</string>
     <string name="statistics_by_alter">By alter</string>
     <string name="statistics_most_active_chats">Most active chats</string>
