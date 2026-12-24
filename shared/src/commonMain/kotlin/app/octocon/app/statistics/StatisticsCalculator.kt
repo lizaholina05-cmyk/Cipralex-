@@ -21,6 +21,7 @@ enum class StatisticsPeriod(val days: Int?) {
 data class StatisticsDay(
   val date: LocalDate,
   val frontMillisByAlter: Map<Int, Long>,
+  val sharedFrontMillisByAlter: Map<Int, Long>,
   val messagesByAlter: Map<Int, Int>,
   val messageCount: Int,
   val moodAverage: Double?,
@@ -45,9 +46,26 @@ data class StatisticsResult(
 
 /**
  * Pure local-data aggregation. Call from Dispatchers.Default for large histories.
- * Simultaneous alters each receive the full overlapping duration.
+ * Raw front totals retain full time per alter; shared totals divide each simultaneous segment equally.
  */
 object StatisticsCalculator {
+  /** Integer percentages using the largest-remainder method; non-zero shares may round to 0. */
+  fun roundedSharePercentages(shares: Map<Int, Long>): Map<Int, Int> {
+    val positive = shares.filterValues { it > 0L }
+    val total = positive.values.sum()
+    if (total <= 0L) return emptyMap()
+    val exact = positive.mapValues { (_, value) -> value.toDouble() * 100.0 / total.toDouble() }
+    val floors = exact.mapValues { (_, value) -> kotlin.math.floor(value).toInt() }
+    var remaining = 100 - floors.values.sum()
+    val order = exact.entries.sortedWith(
+      compareByDescending<Map.Entry<Int, Double>> { it.value - kotlin.math.floor(it.value) }
+        .thenBy { it.key }
+    )
+    val result = floors.toMutableMap()
+    order.take(remaining.coerceAtLeast(0)).forEach { result[it.key] = (result[it.key] ?: 0) + 1 }
+    return result
+  }
+
   fun calculate(
     fronts: List<MyFront>,
     messages: List<MessageEntity>,
@@ -128,6 +146,26 @@ object StatisticsCalculator {
       if (mergedStart != null) addMerged(mergedStart!!, mergedEnd)
     }
 
+    // Split the timeline at every interval boundary and divide each segment equally
+    // between distinct alters active for that whole segment.
+    val allIntervals = intervalsByAlter.values.flatten()
+    val boundaries = allIntervals.flatMap { listOf(it.second, it.third) }.distinct().sorted()
+    val sharedFrontTotals = mutableMapOf<Int, Long>()
+    boundaries.zipWithNext().forEach { (segmentStart, segmentEnd) ->
+      val duration = segmentEnd - segmentStart
+      if (duration <= 0L) return@forEach
+      val activeAlters = intervalsByAlter.filterValues { intervals ->
+        intervals.any { it.second <= segmentStart && it.third >= segmentEnd }
+      }.keys.sorted()
+      if (activeAlters.isEmpty()) return@forEach
+      val baseShare = duration / activeAlters.size
+      var remainder = duration % activeAlters.size
+      activeAlters.forEach { alterId ->
+        val share = baseShare + if (remainder-- > 0L) 1L else 0L
+        sharedFrontTotals[alterId] = (sharedFrontTotals[alterId] ?: 0L) + share
+      }
+    }
+
     val messagesByDay = mutableMapOf<LocalDate, MutableMap<Int, Int>>()
     val messagesByChat = mutableMapOf<String, Int>()
     var totalMessages = 0
@@ -185,6 +223,7 @@ object StatisticsCalculator {
       endDate = today,
       days = days,
       frontMillisByAlter = frontTotals,
+      sharedFrontMillisByAlter = sharedFrontTotals,
       messagesByAlter = messagesByDay.values.flatMap { it.entries }
         .groupBy({ it.key }, { it.value }).mapValues { it.value.sum() },
       messagesByChat = messagesByChat,
