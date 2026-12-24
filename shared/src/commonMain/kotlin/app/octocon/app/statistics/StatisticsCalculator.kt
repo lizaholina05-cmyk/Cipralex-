@@ -66,7 +66,8 @@ object StatisticsCalculator {
     val startDate = period.days?.let { today.minus(DatePeriod(days = it - 1)) } ?: earliest
     val endExclusive = today.plus(DatePeriod(days = 1))
     val startMillis = startDate.atStartOfDayIn(zone).toEpochMilliseconds()
-    val endMillis = endExclusive.atStartOfDayIn(zone).toEpochMilliseconds()
+    val nowMillis = now.toEpochMilliseconds()
+    val endMillis = minOf(endExclusive.atStartOfDayIn(zone).toEpochMilliseconds(), nowMillis)
 
     val intervalsByAlter = fronts
       .mapNotNull { front ->
@@ -115,7 +116,7 @@ object StatisticsCalculator {
     var totalMessages = 0
     messages.forEach { message ->
       val date = Instant.fromEpochMilliseconds(message.createdAt).toLocalDateTime(zone).date
-      if (date < startDate || date >= endExclusive) return@forEach
+      if (date < startDate || date >= endExclusive || message.createdAt > nowMillis) return@forEach
       messagesByDay.getOrPut(date) { mutableMapOf() }
         .let { it[message.senderAlterId] = (it[message.senderAlterId] ?: 0) + 1 }
       messagesByChat[message.chatId] = (messagesByChat[message.chatId] ?: 0) + 1
