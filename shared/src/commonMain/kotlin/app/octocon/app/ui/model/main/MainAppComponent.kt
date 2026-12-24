@@ -48,6 +48,7 @@ interface MainAppComponent : BackHandlerOwner {
   fun navigateToAlters()
   fun navigateToHistory()
   fun navigateToJournal()
+  fun openJournalEntry(entryID: String)
   fun navigateToChats()
 
   fun navigateToHomeTabs()
@@ -103,6 +104,11 @@ internal class MainAppComponentImpl(
   override fun navigateToAlters() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Alters)
   override fun navigateToHistory() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.FrontHistory)
   override fun navigateToJournal() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Journal)
+
+  override fun openJournalEntry(entryID: String) {
+    if (entryID.isBlank()) return
+    navigator.bringToFront(Config.HomeTabs("journal:$entryID"))
+  }
   override fun navigateToChats() = homeTabsNavigationWrapper(HomeTabsComponentImpl.Config.Chats)
 
   override fun navigateToHomeTabs() = navigator.bringToFront(Config.HomeTabs())
@@ -132,7 +138,11 @@ internal class MainAppComponentImpl(
             componentContext = newComponentContext,
             navigator = homeTabsNavigator,
             navigationWrapper = ::homeTabsNavigationWrapper,
-            navigateToCustomFieldsFun = { navigateToCustomFields() }
+            navigateToCustomFieldsFun = { navigateToCustomFields() },
+            initialJournalEntryID = config.deepLinkURL
+              ?.takeIf { it.startsWith("journal:") }
+              ?.removePrefix("journal:")
+              ?.takeIf { it.isNotBlank() }
           )
         )
 
