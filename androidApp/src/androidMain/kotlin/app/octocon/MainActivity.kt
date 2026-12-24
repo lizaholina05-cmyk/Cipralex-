@@ -1111,28 +1111,29 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun renderFrontNotification(names: List<String>, frontChanged: Boolean) {
-    if (getSavedSettings(sharedPreferences).disableFrontStatusNotification) {
-      NotificationManagerCompat.from(this).cancel(FRONT_NOTIFICATION_ID)
-      return
-    }
-
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return
 
-    val currentFront = if (names.isEmpty()) "Фронт: никого" else "Фронт: ${names.joinToString(", ")}"
-    val ongoing = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
-      .setSmallIcon(R.drawable.ic_stat_name)
-      .setContentTitle("Cipracon")
-      .setContentText(currentFront)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(currentFront))
-      .setPriority(NotificationCompat.PRIORITY_LOW)
-      .setOngoing(true)
-      .setOnlyAlertOnce(true)
-      .build()
+    val notificationManager = NotificationManagerCompat.from(this)
+    val disablePersistentFrontNotification = getSavedSettings(sharedPreferences).disableFrontStatusNotification
+    if (disablePersistentFrontNotification) {
+      notificationManager.cancel(FRONT_NOTIFICATION_ID)
+    } else {
+      val currentFront = if (names.isEmpty()) "Фронт: никого" else "Фронт: ${names.joinToString(", ")}"
+      val ongoing = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
+        .setSmallIcon(R.drawable.ic_stat_name)
+        .setContentTitle("Cipracon")
+        .setContentText(currentFront)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(currentFront))
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .build()
+      notificationManager.notify(FRONT_NOTIFICATION_ID, ongoing)
+    }
 
     try {
-      NotificationManagerCompat.from(this).notify(FRONT_NOTIFICATION_ID, ongoing)
       if (frontChanged) {
         val changeText = "Фронт изменён: ${if (names.isEmpty()) "никого нет" else names.joinToString(", ")}"
         val change = NotificationCompat.Builder(this, FRONT_NOTIFICATION_CHANNEL)
