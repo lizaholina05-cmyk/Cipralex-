@@ -395,11 +395,114 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
   suspend fun edit(messageId: String, text: String) = mutex.withLock {
     ensureFreshFromDiskLocked()
+    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
+    val safeText = text.trim()
+    require(safeText.isNotEmpty() || target.mediaUri != null) {
+      "Текстовое сообщение не может быть пустым."
+    }
     val now = currentTimeMillis()
-    _messages.value = _messages.value.map {
-      if (it.id == messageId) it.copy(text = text, editedAt = now) else it
+    val updatedMessages = _messages.value.map {
+      if (it.id == messageId) it.copy(text = safeText, editedAt = now) else it
+    }
+    _messages.value = updatedMessages
+
+    val latest = updatedMessages.lastOrNull { it.chatId == target.chatId }
+    if (latest != null && (
+        latest.id == target.id ||
+          (target.groupId != null && latest.groupId == target.groupId)
+      )
+    ) {
+      val latestGroup = if (latest.groupId != null) {
+        updatedMessages.filter { it.chatId == target.chatId && it.groupId == latest.groupId }
+      } else listOf(latest)
+      val caption = latestGroup.firstOrNull { it.text.isNotBlank() }?.text.orEmpty()
+      val preview = caption.ifBlank {
+        if (latest.mediaUri != null) {
+          if (latestGroup.size > 1) "📷 ${latestGroup.size} изображений" else "📷 Изображение"
+        } else ""
+      }
+      _chats.value = _chats.value.map { chat ->
+        if (chat.id == target.chatId) chat.copy(
+          lastMessagePreview = preview,
+          lastMessageSenderName = latest.senderName,
+          lastMessageAt = latest.createdAt
+        ) else chat
+      }
     }
     persistLocked()
+  }
+
+  suspend fun deleteMessage(messageId: String) = mutex.withLock {
+    deleteMessageLocked(messageId)
+  }
+
+  suspend fun deletePhoto(messageId: String) = mutex.withLock {
+    ensureFreshFromDiskLocked()
+    val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
+    require(target.mediaUri != null) { "У сообщения нет изображения." }
+    deleteMessageLocked(messageId)
+  }
+
+  private suspend fun deleteMessageLocked(messageId: String) {
+    ensureFreshFromDiskLocked()
+    val current = _messages.value
+    val target = current.firstOrNull { it.id == messageId } ?: return
+
+    val album = target.groupId?.let { groupId ->
+      current.filter { it.chatId == target.chatId && it.groupId == groupId }
+    }.orEmpty()
+    val isAlbumFirst = album.size > 1 && album.firstOrNull()?.id == target.id
+    val successor = if (isAlbumFirst) album.getOrNull(1) else null
+    val replyReplacement = successor?.id ?: album.firstOrNull { it.id != target.id }?.id
+
+    var remaining = current.filterNot { it.id == target.id }
+    if (successor != null) {
+      remaining = remaining.map { message ->
+        when {
+          message.id == successor.id -> message.copy(
+            text = target.text,
+            replyToId = target.replyToId,
+            editedAt = target.editedAt
+          )
+          message.replyToId == target.id -> message.copy(replyToId = successor.id)
+          else -> message
+        }
+      }
+    } else {
+      remaining = remaining.map { message ->
+        if (message.replyToId == target.id) {
+          message.copy(replyToId = replyReplacement)
+        } else message
+      }
+    }
+
+    _messages.value = remaining
+    val latest = remaining.lastOrNull { it.chatId == target.chatId }
+    val latestGroup = if (latest?.groupId != null) {
+      remaining.filter { it.chatId == target.chatId && it.groupId == latest.groupId }
+    } else latest?.let { listOf(it) }.orEmpty()
+    val caption = latestGroup.firstOrNull { it.text.isNotBlank() }?.text.orEmpty()
+    val preview = caption.ifBlank {
+      if (latest?.mediaUri != null) {
+        if (latestGroup.size > 1) "📷 ${latestGroup.size} изображений" else "📷 Изображение"
+      } else ""
+    }
+    _chats.value = _chats.value.map { chat ->
+      if (chat.id == target.chatId) chat.copy(
+        lastMessageAt = latest?.createdAt ?: chat.createdAt,
+        lastMessagePreview = preview,
+        lastMessageSenderName = latest?.senderName.orEmpty()
+      ) else chat
+    }
+
+    persistLocked()
+
+    val mediaUri = target.mediaUri
+    if (mediaUri != null && remaining.none { it.mediaUri == mediaUri }) {
+      withContext(Dispatchers.IO) {
+        runCatching { platform.deleteLocalChatMedia(mediaUri) }
+      }
+    }
   }
 
   suspend fun markOpened(chatId: String) = mutex.withLock {
