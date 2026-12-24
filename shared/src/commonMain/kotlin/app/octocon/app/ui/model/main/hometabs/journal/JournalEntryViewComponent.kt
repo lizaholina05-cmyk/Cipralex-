@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 sealed class JournalContentState {
   data object Initial : JournalContentState()
@@ -52,6 +53,8 @@ interface JournalEntryViewComponent : CommonInterface {
     val contentState: StateFlow<JournalContentState>
     val color: StateFlow<String?>
     val alters: StateFlow<List<Int>>
+    val mealDate: StateFlow<LocalDate?>
+    val mood: StateFlow<Int?>
 
     val initialEntry: StateFlow<GlobalJournalEntry?>
     val isLoaded: StateFlow<Boolean>
@@ -62,6 +65,8 @@ interface JournalEntryViewComponent : CommonInterface {
     fun updateTitle(title: String): Result<String>
     fun updateContent(content: String): Result<String>
     fun updateColor(color: String)
+    fun updateMealDate(date: LocalDate?)
+    fun updateMood(mood: Int?)
     fun markSaved(entry: GlobalJournalEntry)
 
     fun dismissUnencryptedWarning()
@@ -150,10 +155,13 @@ class JournalEntryViewComponentImpl(
         content = content,
         color = model.color.value,
         alters = model.alters.value,
+        mealDate = model.mealDate.value,
+        mood = model.mood.value,
         updatedAt = kotlin.time.Clock.System.now()
       )
       if (updated.title == original.title && updated.content == original.content &&
-        updated.color == original.color && updated.alters == original.alters) {
+        updated.color == original.color && updated.alters == original.alters &&
+        updated.mealDate == original.mealDate && updated.mood == original.mood) {
         model.updateSaveState(SaveState.Saved)
         pendingSaveEvent?.invoke()
         pendingSaveEvent = null
@@ -186,6 +194,10 @@ class JournalEntryViewComponentImpl(
     override val color: StateFlow<String?> = _color
     private val _alters = MutableStateFlow(emptyList<Int>())
     override val alters: StateFlow<List<Int>> = _alters
+    private val _mealDate = MutableStateFlow(apiEntry.value?.mealDate)
+    override val mealDate: StateFlow<LocalDate?> = _mealDate
+    private val _mood = MutableStateFlow(apiEntry.value?.mood)
+    override val mood: StateFlow<Int?> = _mood
 
     private val _initialEntry = MutableStateFlow<GlobalJournalEntry?>(null)
     override val initialEntry = _initialEntry
@@ -195,7 +207,7 @@ class JournalEntryViewComponentImpl(
     private val _showUnencryptedWarning = MutableStateFlow(false)
     override val showUnencryptedWarning = _showUnencryptedWarning
 
-    override val entryHasChanged = combine(
+    private val contentHasChanged = combine(
       title,
       initialContentState,
       contentState,
@@ -210,6 +222,20 @@ class JournalEntryViewComponentImpl(
       title != initialEntry.title ||
           contentState.content != initialContentState.content ||
           color != initialEntry.color
+    }
+
+    override val entryHasChanged = combine(
+      contentHasChanged,
+      mealDate,
+      mood,
+      alters,
+      initialEntry
+    ) { contentChanged, mealDate, mood, alters, initialEntry ->
+      contentChanged || (initialEntry != null && (
+        mealDate != initialEntry.mealDate ||
+          mood != initialEntry.mood ||
+          alters != initialEntry.alters
+        ))
     }.stateIn(coroutineScope, SharingStarted.Eagerly, false)
 
     override fun updateSaveState(saveState: SaveState) {
@@ -235,6 +261,15 @@ class JournalEntryViewComponentImpl(
       _color.value = color
     }
 
+    override fun updateMealDate(date: LocalDate?) {
+      _mealDate.value = date
+    }
+
+    override fun updateMood(mood: Int?) {
+      if (mood != null && mood !in 0..4) return
+      _mood.value = mood
+    }
+
     override fun markSaved(entry: GlobalJournalEntry) {
       _initialEntry.value = entry
       _initialContentState.value = JournalContentState.Ready(entry.content)
@@ -242,6 +277,8 @@ class JournalEntryViewComponentImpl(
       _title.value = entry.title
       _color.value = entry.color
       _alters.value = entry.alters
+      _mealDate.value = entry.mealDate
+      _mood.value = entry.mood
     }
 
     override fun dismissUnencryptedWarning() {
@@ -259,6 +296,8 @@ class JournalEntryViewComponentImpl(
       _contentState.value = JournalContentState.Ready(plainContent)
       _color.value = entry.color
       _alters.value = entry.alters
+      _mealDate.value = entry.mealDate
+      _mood.value = entry.mood
       _isLoaded.value = true
     }
 
@@ -274,6 +313,9 @@ class JournalEntryViewComponentImpl(
       _title.value = entry.title
       _contentState.value = JournalContentState.Ready(initialContent.content)
       _color.value = entry.color
+      _alters.value = entry.alters
+      _mealDate.value = entry.mealDate
+      _mood.value = entry.mood
     }
 
     }
