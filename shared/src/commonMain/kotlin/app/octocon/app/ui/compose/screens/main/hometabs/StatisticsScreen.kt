@@ -2,6 +2,7 @@ package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -56,6 +57,8 @@ import kotlin.math.atan2
 import kotlin.math.PI
 import kotlin.time.Clock
 
+private enum class TopAlterMetric { FRONT_TIME, MESSAGES, JOURNAL_ENTRIES }
+
 private data class StatisticsSnapshot(
   val result: StatisticsResult,
   val alters: List<MyAlter>,
@@ -71,6 +74,8 @@ fun StatisticsScreen(
   var snapshot by remember { mutableStateOf<StatisticsSnapshot?>(null) }
   var loading by remember { mutableStateOf(true) }
   var selectedAlterId by remember { mutableStateOf<Int?>(null) }
+  var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
+  var showAllTopAlters by remember { mutableStateOf(false) }
 
   LaunchedEffect(period) {
     loading = true
@@ -200,11 +205,46 @@ fun StatisticsScreen(
 
       // Low-priority block is deliberately last.
       StatisticsCard(Res.string.statistics_top_alters.compose) {
-        if (result.frontMillisByAlter.isEmpty() && result.messagesByAlter.isEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FilterChip(selected = topMetric == TopAlterMetric.FRONT_TIME, onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false }, label = { Text("Front time") })
+          FilterChip(selected = topMetric == TopAlterMetric.MESSAGES, onClick = { topMetric = TopAlterMetric.MESSAGES; showAllTopAlters = false }, label = { Text("Messages") })
+          FilterChip(selected = topMetric == TopAlterMetric.JOURNAL_ENTRIES, onClick = { topMetric = TopAlterMetric.JOURNAL_ENTRIES; showAllTopAlters = false }, label = { Text("Journal") })
+        }
+        val ranked = when (topMetric) {
+          TopAlterMetric.FRONT_TIME -> result.frontMillisByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
+          TopAlterMetric.MESSAGES -> result.messagesByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
+          TopAlterMetric.JOURNAL_ENTRIES -> result.journalEntriesByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
+        }
+        if (ranked.isEmpty()) {
           Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         } else {
-          result.frontMillisByAlter.entries.sortedByDescending { it.value }.take(5).forEachIndexed { index, entry ->
-            Text("${index + 1}. ${alterMap[entry.key]?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose} — ${formatDuration(entry.value)}")
+          ranked.take(if (showAllTopAlters) ranked.size else 5).forEachIndexed { index, entry ->
+            val alter = alterMap[entry.first]
+            val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Box(
+                Modifier.size(34.dp).clip(CircleShape).background(alter?.color?.let(::parseAlterColor) ?: colors.primaryContainer),
+                contentAlignment = Alignment.Center
+              ) {
+                Text(name.take(1), color = colors.onPrimaryContainer)
+              }
+              Column {
+                Text("${index + 1}. $name")
+                Text(
+                  when (topMetric) {
+                    TopAlterMetric.FRONT_TIME -> formatDuration(entry.second.toLong())
+                    else -> entry.second
+                  },
+                  style = MaterialTheme.typography.bodySmall,
+                  color = colors.onSurfaceVariant
+                )
+              }
+            }
+          }
+          if (ranked.size > 5) {
+            TextButton(onClick = { showAllTopAlters = !showAllTopAlters }) {
+              Text(if (showAllTopAlters) "Show top 5" else "Show all")
+            }
           }
         }
       }
@@ -313,4 +353,13 @@ private fun DailyBars(values: List<Float>, color: Color) {
 private fun formatDuration(millis: Long): String {
   val minutes = millis / 60_000
   return "${minutes / 60}h ${minutes % 60}m"
+}
+
+private fun parseAlterColor(raw: String): Color {
+  val value = raw.removePrefix("#").toLongOrNull(16) ?: return Color.Gray
+  return when (raw.removePrefix("#").length) {
+    6 -> Color(0xFF000000L or value)
+    8 -> Color(value)
+    else -> Color.Gray
+  }
 }
