@@ -216,7 +216,8 @@ fun LocalChatsScreen(
     var participantError by remember { mutableStateOf<String?>(null) }
     // новое в UI: подсветка ответа, подсказка про отправителя, первая непрочитанная строка
     var highlighted by remember { mutableStateOf<String?>(null) }
-    var coachSeen by rememberSaveable { mutableStateOf(false) }
+    var coachSeen by remember { mutableStateOf(true) }
+    var coachPreferenceLoaded by remember { mutableStateOf(false) }
     var firstUnreadId by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
@@ -297,8 +298,25 @@ fun LocalChatsScreen(
     LaunchedEffect(highlighted) {
         if (highlighted != null) { delay(LocalChatMotion.flashMs); highlighted = null }
     }
-    LaunchedEffect(active?.id) {
-        if (active != null && !coachSeen) { delay(LocalChatMotion.coachMs); coachSeen = true }
+    LaunchedEffect(platform) {
+        coachSeen = runCatching {
+            platform.readLocalDataStrict("local_chat_coach_seen.txt") == "true"
+        }.getOrDefault(false)
+        coachPreferenceLoaded = true
+    }
+    fun markCoachSeen() {
+        coachSeen = true
+        scope.launch {
+            runCatching {
+                platform.writeLocalData("local_chat_coach_seen.txt", "true")
+            }
+        }
+    }
+    LaunchedEffect(active?.id, coachPreferenceLoaded, coachSeen) {
+        if (coachPreferenceLoaded && active != null && !coachSeen) {
+            delay(LocalChatMotion.coachMs)
+            markCoachSeen()
+        }
     }
 
     fun alterName(id: Int): String = alters.firstOrNull { it.id == id }?.name ?: "Альтер #$id"
@@ -1179,11 +1197,11 @@ fun LocalChatsScreen(
                                 Icon(Icons.Rounded.KeyboardArrowDown, "Вниз", Modifier.size(22.dp), chatUi.secondaryText)
                             }
 
-                            if (!coachSeen) {
+                            if (coachPreferenceLoaded && !coachSeen) {
                                 LocalChatCoach(
                                     "Это ты сейчас пишешь ✍️ Нажми на аватар, чтобы сменить альтера",
                                     chatUi,
-                                    onDismiss = { coachSeen = true },
+                                    onDismiss = { markCoachSeen() },
                                     modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
                                 )
                             }
