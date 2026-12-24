@@ -148,11 +148,12 @@ fun StatisticsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
 
     val frontHistoryRevision by component.frontHistory.collectAsState()
+    val currentFrontsRevision by component.currentFronts.collectAsState()
     val journalRevision by component.globalJournals.collectAsState()
     val alterRevision by component.alters.collectAsState()
     val messageRevision by component.localChatStore.messages.collectAsState()
 
-    LaunchedEffect(period, resetAtMillis, frontHistoryRevision, journalRevision, alterRevision, messageRevision) {
+    LaunchedEffect(period, resetAtMillis, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
         loading = true
         snapshot = withContext(Dispatchers.IO) {
             val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
