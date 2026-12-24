@@ -269,4 +269,13 @@
     <string name="statistics_weekday_sun">Вс</string>
     <string name="statistics_hours_short">ч</string>
     <string name="statistics_minutes_short">м</string>
+    <string name="debug_statistics_history_title">Тестовые данные статистики</string>
+    <string name="debug_statistics_history_desc">Создать локальную историю фронта, питания и настроения за 7 или 30 дней. Все записи помечены префиксом debug- и могут быть удалены отдельно.</string>
+    <string name="debug_statistics_history_days">Период истории</string>
+    <string name="debug_generate_front_history">Сгенерировать историю фронта</string>
+    <string name="debug_generate_meal_history">Сгенерировать историю еды</string>
+    <string name="debug_generate_mood_history">Сгенерировать историю настроения</string>
+    <string name="debug_generate_all_history">Сгенерировать всю историю статистики</string>
+    <string name="debug_clear_statistics_history">Очистить тестовую историю статистики</string>
+    <string name="debug_history_running">Создание тестовой истории…</string>
 </resources>
