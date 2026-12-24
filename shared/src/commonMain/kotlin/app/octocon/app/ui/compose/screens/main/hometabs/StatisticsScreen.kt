@@ -579,10 +579,9 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
     val scheme = MaterialTheme.colorScheme
     val moodLabels = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             moodLabels.forEachIndexed { index, label ->
-                Text("$index · $label", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1,
-                    textAlign = if (index == 0) androidx.compose.ui.text.style.TextAlign.Start else if (index == 4) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Center)
+                Text("$index · $label", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
             }
         }
         Canvas(Modifier.fillMaxWidth().height(148.dp).padding(vertical = 8.dp)) {
