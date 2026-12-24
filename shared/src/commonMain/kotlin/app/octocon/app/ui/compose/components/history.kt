@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -104,7 +105,7 @@ fun FrontHistoryItemCard(
       modifier = Modifier.padding(horizontal = GLOBAL_PADDING, vertical = 8.dp)
     ) {
       Card(
-        modifier = Modifier.height(frontHistoryItemCardHeight)
+        modifier = Modifier.defaultMinSize(minHeight = frontHistoryItemCardHeight)
           .fillMaxWidth(),
         colors = CardDefaults.cardColors(
           containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -112,7 +113,7 @@ fun FrontHistoryItemCard(
         onClick = onClick
       ) {
         Row(
-          modifier = Modifier.fillMaxSize(),
+          modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
           if (
@@ -165,7 +166,7 @@ fun FrontHistoryItemCard(
           }
 
           Column(
-            modifier = Modifier.weight(1f).fillMaxSize(),
+            modifier = Modifier.weight(1f).padding(end = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center
           ) {
             Text(
@@ -181,7 +182,6 @@ fun FrontHistoryItemCard(
             ) {
               Text(
                 timeText,
-                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -190,10 +190,9 @@ fun FrontHistoryItemCard(
                 Spacer(Modifier.width(10.dp))
                 Text(
                   frontHistoryItem.comment,
-                  modifier = Modifier.weight(0.8f),
+                  modifier = Modifier.weight(1f),
                   style = MaterialTheme.typography.labelLarge,
-                  color = MaterialTheme.colorScheme.secondary,
-                  maxLines = 1,
+                  maxLines = 2,
                   textAlign = TextAlign.End,
                   overflow = TextOverflow.Ellipsis
                 )
