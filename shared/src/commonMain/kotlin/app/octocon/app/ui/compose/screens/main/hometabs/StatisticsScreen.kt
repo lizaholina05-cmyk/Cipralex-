@@ -698,7 +698,7 @@ private fun DailyBars(
                     val slot = chartWidth / grouped.size.coerceAtLeast(1)
                     val value = grouped[index].first
                     val baseline = 124.dp
-                    val barHeight = (value / maxValue) * (baseline - 30.dp)
+                    val barHeight = ((value / maxValue) * (baseline.value - 30f)).dp
                     val x = (slot * index + slot / 2 - 48.dp).coerceIn(0.dp, chartWidth - 96.dp)
                     val y = (baseline - barHeight - 24.dp).coerceAtLeast(0.dp)
                     val valueText = if (durationValues) formatDuration(value.toLong()) else value.toInt().toString()
