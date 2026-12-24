@@ -164,6 +164,8 @@ interface ApiInterface {
   /* --------------- GLOBAL JOURNALS --------------- */
   fun createGlobalJournalEntry(title: String)
   fun updateLocalGlobalJournalEntry(entry: GlobalJournalEntry)
+  suspend fun flushLocalGlobalJournals()
+  fun refreshLocalGlobalJournals()
   fun updateLocalAlterJournalEntry(alterID: Int, entry: AlterJournalEntry)
   fun deleteGlobalJournalEntry(entryID: String)
   fun lockGlobalJournalEntry(entryID: String)
@@ -1825,8 +1827,28 @@ internal class ApiInterfaceImpl(
   }
 
   override fun deleteGlobalJournalEntry(entryID: String) {
+    platformUtilities.cancelJournalReminder(entryID)
     _globalJournals.tryEmit(APIState.Success((_globalJournals.value as? APIState.Success)?.data.orEmpty().filterNot { it.id == entryID }))
     persistLocalJournals()
+  }
+
+  override suspend fun flushLocalGlobalJournals() {
+    withContext(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        val entries = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+        platformUtilities.writeLocalData(
+          "octocon-local-journal.json",
+          globalSerializer.encodeToString(entries)
+        )
+      }
+    }
+  }
+
+  override fun refreshLocalGlobalJournals() {
+    coroutineScope.launch {
+      val entries = readLocalList<GlobalJournalEntry>("octocon-local-journal.json")
+      _globalJournals.tryEmit(APIState.Success(entries))
+    }
   }
 
   override fun lockGlobalJournalEntry(entryID: String) = updateGlobalJournalEntry(entryID) { it.copy(locked = true) }
