@@ -251,4 +251,9 @@
     <string name="statistics_meal_days">Отмечено дней</string>
     <string name="statistics_top_alters">Топ альтеров</string>
     <string name="statistics_deleted_alter">Удалённый альтер</string>
+    <string name="statistics_top_front_time">По времени фронта</string>
+    <string name="statistics_top_messages">По числу сообщений</string>
+    <string name="statistics_top_journal">По записям дневника</string>
+    <string name="statistics_show_all">Показать всех</string>
+    <string name="statistics_show_top_five">Показать топ-5</string>
 </resources>
