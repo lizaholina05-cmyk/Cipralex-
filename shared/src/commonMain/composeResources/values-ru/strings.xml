@@ -241,7 +241,7 @@
     <string name="statistics_loading">Загрузка…</string>
     <string name="statistics_no_data">Пока нет данных</string>
     <string name="statistics_front_time">Время фронта</string>
-    <string name="statistics_simultaneous_note">При одновременном фронте сумма может превышать 100%.</string>
+    <string name="statistics_simultaneous_note">Совместное время на фронте делится в диаграмме поровну.</string>
     <string name="statistics_messages">Сообщения</string>
     <string name="statistics_by_alter">По альтерам</string>
     <string name="statistics_most_active_chats">Самые активные чаты</string>
