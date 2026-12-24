@@ -81,7 +81,7 @@ object StatisticsCalculator {
     }
     val earliest = earliestCandidates.minOrNull() ?: today
     val twelveMonthsAgo = today.minus(DatePeriod(months = 12))
-    val allTimeStart = maxOf(earliest, twelveMonthsAgo, resetDate ?: LocalDate(1, 1, 1))
+    val allTimeStart = maxOf(maxOf(earliest, twelveMonthsAgo), resetDate ?: LocalDate(1, 1, 1))
     val startDate = period.days?.let { today.minus(DatePeriod(days = it - 1)) } ?: allTimeStart
     val effectiveStartDate = if (period == StatisticsPeriod.ALL_TIME) maxOf(startDate, resetDate ?: LocalDate(1, 1, 1)) else startDate
     val endExclusive = today.plus(DatePeriod(days = 1))
