@@ -10,13 +10,13 @@ import app.octocon.app.ui.model.interfaces.SettingsInterface
 import app.octocon.app.utils.DevicePlatform
 import app.octocon.app.utils.PlatformUtilities
 import com.arkivanov.essenty.instancekeeper.retainedInstance
-import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.mr0xf00.easycrop.core.crop.forceSquareCropState
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface ProfileComponent {
+  val avatarScope: CoroutineScope
   val errorFlow: Flow<APIError>
   val system: StateFlow<APIState<MySystem>>
   val alters: StateFlow<APIState<List<MyAlter>>>
@@ -37,13 +37,13 @@ interface ProfileComponent {
 class ProfileComponentImpl(
   componentContext: MainComponentContext
 ) : ProfileComponent, MainComponentContext by componentContext {
-  val coroutineScope = coroutineScope(coroutineContext + SupervisorJob())
   override val imageCropper = if(!DevicePlatform.usesNativeImageCropper) {
     retainedInstance {
-      ImageCropper(cropStateGenerator = ::forceSquareCropState, coroutineScope = coroutineScope)
+      ImageCropper(cropStateGenerator = ::forceSquareCropState, coroutineScope = api.avatarScope)
     }
   } else null
 
+  override val avatarScope: CoroutineScope get() = api.avatarScope
   override val errorFlow = api.errorFlow
   override val system = api.systemMe
   override val alters = api.alters
