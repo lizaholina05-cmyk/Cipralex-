@@ -1915,7 +1915,6 @@ private fun TextWithTime(
     val gapPx = with(density) { 6.dp.roundToPx() }
     val fitPaddingPx = with(density) { 2.dp.roundToPx() }
     val lineOverlapPx = with(density) { 0.dp.roundToPx() }
-    val lastLineRightPx = remember(text) { mutableIntStateOf(-1) }
 
     val measurePolicy = remember(text, gapPx, fitPaddingPx, lineOverlapPx) {
         object : MeasurePolicy {
@@ -1935,10 +1934,10 @@ private fun TextWithTime(
 
                 val body = measurables[0].measure(loose)
                 val meta = measurables[1].measure(loose)
-                val lastLineRight = lastLineRightPx.intValue.takeIf { it >= 0 } ?: body.width
-                val fitsOnLastLine = lastLineRight + gapPx + meta.width <= constraints.maxWidth
+                // Avoid a second-frame height change after asynchronous text layout.
+                val fitsOnLastLine = body.width + gapPx + meta.width <= constraints.maxWidth
                 val contentWidth = if (fitsOnLastLine) {
-                    maxOf(body.width, lastLineRight + gapPx + meta.width)
+                    maxOf(body.width, body.width + gapPx + meta.width)
                 } else {
                     maxOf(body.width, meta.width)
                 }
@@ -1983,13 +1982,7 @@ private fun TextWithTime(
             if (text.isNotBlank()) {
                 BasicText(
                     text = text,
-                    style = LocalChatType.bubble.copy(color = chatUi.primaryText, textAlign = TextAlign.Start),
-                    onTextLayout = {
-                        val right = if (it.lineCount > 0) {
-                            ceil(it.getLineRight(it.lineCount - 1).toDouble()).toInt()
-                        } else 0
-                        if (lastLineRightPx.intValue != right) lastLineRightPx.intValue = right
-                    }
+                    style = LocalChatType.bubble.copy(color = chatUi.primaryText, textAlign = TextAlign.Start)
                 )
             }
             Row(
