@@ -49,6 +49,11 @@ import octoconapp.shared.generated.resources.statistics_food
 import octoconapp.shared.generated.resources.statistics_meal_days
 import octoconapp.shared.generated.resources.statistics_top_alters
 import octoconapp.shared.generated.resources.statistics_deleted_alter
+import octoconapp.shared.generated.resources.statistics_top_front_time
+import octoconapp.shared.generated.resources.statistics_top_messages
+import octoconapp.shared.generated.resources.statistics_top_journal
+import octoconapp.shared.generated.resources.statistics_show_all
+import octoconapp.shared.generated.resources.statistics_show_top_five
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
@@ -206,9 +211,9 @@ fun StatisticsScreen(
       // Low-priority block is deliberately last.
       StatisticsCard(Res.string.statistics_top_alters.compose) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          FilterChip(selected = topMetric == TopAlterMetric.FRONT_TIME, onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false }, label = { Text("Front time") })
-          FilterChip(selected = topMetric == TopAlterMetric.MESSAGES, onClick = { topMetric = TopAlterMetric.MESSAGES; showAllTopAlters = false }, label = { Text("Messages") })
-          FilterChip(selected = topMetric == TopAlterMetric.JOURNAL_ENTRIES, onClick = { topMetric = TopAlterMetric.JOURNAL_ENTRIES; showAllTopAlters = false }, label = { Text("Journal") })
+          FilterChip(selected = topMetric == TopAlterMetric.FRONT_TIME, onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false }, label = { Text(Res.string.statistics_top_front_time.compose) })
+          FilterChip(selected = topMetric == TopAlterMetric.MESSAGES, onClick = { topMetric = TopAlterMetric.MESSAGES; showAllTopAlters = false }, label = { Text(Res.string.statistics_top_messages.compose) })
+          FilterChip(selected = topMetric == TopAlterMetric.JOURNAL_ENTRIES, onClick = { topMetric = TopAlterMetric.JOURNAL_ENTRIES; showAllTopAlters = false }, label = { Text(Res.string.statistics_top_journal.compose) })
         }
         val ranked = when (topMetric) {
           TopAlterMetric.FRONT_TIME -> result.frontMillisByAlter.entries.sortedByDescending { it.value }.map { it.key to it.value.toString() }
@@ -243,7 +248,7 @@ fun StatisticsScreen(
           }
           if (ranked.size > 5) {
             TextButton(onClick = { showAllTopAlters = !showAllTopAlters }) {
-              Text(if (showAllTopAlters) "Show top 5" else "Show all")
+              Text(if (showAllTopAlters) Res.string.statistics_show_top_five.compose else Res.string.statistics_show_all.compose)
             }
           }
         }
