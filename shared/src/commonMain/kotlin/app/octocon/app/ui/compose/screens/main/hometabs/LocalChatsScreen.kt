@@ -1572,17 +1572,20 @@ fun LocalChatsScreen(
                     enabled = ready,
                     onClick = {
                     if (isDirect) {
+                        val firstIdToCreate = directFirst
+                        val secondIdToCreate = directSecond
+                        val directTitleToCreate = alterName(firstIdToCreate)
                         groupCreating = true
                         groupError = null
                         scope.launch {
                             runCatching {
-                                val created = store.createDirect(directFirst, alterName(directFirst), directSecond)
+                                val created = store.createDirect(firstIdToCreate, directTitleToCreate, secondIdToCreate)
                                 runCatching { store.markOpened(created.id) }
                                 created
                             }.onSuccess { created ->
                                 active = created
                                 onChatOpenChanged(true)
-                                senderId = directFirst
+                                senderId = firstIdToCreate
                                 createDialog = false
                                 directFirst = -1
                                 directSecond = -1
@@ -1596,13 +1599,14 @@ fun LocalChatsScreen(
                     } else {
                         val available = alters.asSequence().map { it.id }.toSet()
                         val participantIds = groupMembers.filter { it in available }.distinct()
+                        val groupTitleToCreate = groupName
                         if (participantIds.isEmpty()) {
                             groupError = "Выберите хотя бы одного доступного участника."
                         } else {
                             groupCreating = true
                             groupError = null
                             scope.launch {
-                                runCatching { store.createGroup(groupName, participantIds) }
+                                runCatching { store.createGroup(groupTitleToCreate, participantIds) }
                                     .onSuccess { created ->
                                         active = chats.firstOrNull { it.id == created.id } ?: created
                                         onChatOpenChanged(true)
@@ -1648,8 +1652,9 @@ fun LocalChatsScreen(
             },
             confirmButton = {
                 TextButton(enabled = renameDraft.isNotBlank(), onClick = {
+                    val titleToSave = renameDraft
                     scope.launch {
-                        runCatching { store.renameChat(target.id, renameDraft) }
+                        runCatching { store.renameChat(target.id, titleToSave) }
                             .onFailure { platform.showAlert(it.message ?: "Не удалось переименовать чат") }
                     }
                     renameTarget = null
