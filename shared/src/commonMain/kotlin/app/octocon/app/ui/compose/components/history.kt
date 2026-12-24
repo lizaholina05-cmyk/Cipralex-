@@ -80,12 +80,7 @@ fun FrontHistoryItemCard(
   val startText = formatTime(frontHistoryItem.timeStarted)
   val endText = formatTime(frontHistoryItem.timeEnded)
   val timeText = if (frontHistoryItem.isActive) {
-    when (frontHistoryItem.type) {
-      FrontHistoryTimeType.PARTIAL -> "$startText - сейчас"
-      FrontHistoryTimeType.ALL_DAY -> "Весь день"
-      FrontHistoryTimeType.INFINITIVE_START -> "До сейчас"
-      FrontHistoryTimeType.INFINITIVE_END -> "С $startText"
-    }
+    "Сейчас во фронте"
   } else {
     when (frontHistoryItem.type) {
       FrontHistoryTimeType.PARTIAL -> "$startText - $endText"
