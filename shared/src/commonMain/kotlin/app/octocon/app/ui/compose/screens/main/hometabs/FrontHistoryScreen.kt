@@ -20,10 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -31,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +81,8 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.Month
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.collapse
+import octoconapp.shared.generated.resources.front_comment
+import octoconapp.shared.generated.resources.edit_front_comment
 import octoconapp.shared.generated.resources.delete_front
 import octoconapp.shared.generated.resources.expand
 import octoconapp.shared.generated.resources.history
@@ -176,6 +182,9 @@ fun FrontHistoryScreen(
   val lazyListState = rememberLazyListState()
 
   var selectedFrontItem by state<FrontHistoryItem?>()
+  var commentTarget by state<FrontHistoryItem?>()
+  var commentDraft by state("")
+  var showCommentDialog by state(false)
 
   LaunchedEffect(lazyListState) {
     snapshotFlow { lazyListState.firstVisibleItemIndex }
@@ -397,6 +406,49 @@ fun FrontHistoryScreen(
           onDismissRequest = { selectedFrontItem = null },
           launchDeleteFront = {
             selectedFrontItem?.let { component.deleteFront(it.frontID) }
+          },
+          launchEditComment = {
+            commentTarget = selectedFrontItem
+            commentDraft = selectedFrontItem?.comment.orEmpty().take(20)
+            showCommentDialog = true
+            selectedFrontItem = null
+          }
+        )
+      }
+
+      if (showCommentDialog && commentTarget != null) {
+        AlertDialog(
+          onDismissRequest = { showCommentDialog = false; commentTarget = null },
+          title = { Text(if (commentTarget?.comment.isNullOrBlank()) "Добавить комментарий" else Res.string.edit_front_comment.compose) },
+          text = {
+            TextField(
+              value = commentDraft,
+              onValueChange = { commentDraft = it.take(20) },
+              label = { Text(Res.string.front_comment.compose) },
+              supportingText = { Text("${commentDraft.length}/20") },
+              singleLine = true
+            )
+          },
+          confirmButton = {
+            TextButton(onClick = {
+              commentTarget?.let { component.editFrontComment(it.frontID, commentDraft.take(20)) }
+              showCommentDialog = false
+              commentTarget = null
+            }) { Text("Сохранить") }
+          },
+          dismissButton = {
+            Row {
+              if (!commentTarget?.comment.isNullOrBlank()) {
+                TextButton(onClick = {
+                  commentTarget?.let { component.editFrontComment(it.frontID, "") }
+                  showCommentDialog = false
+                  commentTarget = null
+                }) { Text("Очистить") }
+              }
+              TextButton(onClick = { showCommentDialog = false; commentTarget = null }) {
+                Text(Res.string.cancel.compose)
+              }
+            }
           }
         )
       }
@@ -409,10 +461,18 @@ fun FrontHistoryScreen(
 private fun FrontHistoryItemContextSheet(
   onDismissRequest: () -> Unit,
   launchDeleteFront: () -> Unit,
+  launchEditComment: () -> Unit,
 ) {
   OctoBottomSheet(
     onDismissRequest = onDismissRequest
   ) {
+    BottomSheetListItem(
+      imageVector = Icons.Rounded.Edit,
+      title = "Комментарий"
+    ) {
+      launchEditComment()
+      onDismissRequest()
+    }
     SpotlightTooltip(
       title = Res.string.delete_front.compose,
       description = Res.string.tooltip_delete_front_desc.compose
