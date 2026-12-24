@@ -278,4 +278,12 @@
     <string name="debug_generate_all_history">Сгенерировать всю историю статистики</string>
     <string name="debug_clear_statistics_history">Очистить тестовую историю статистики</string>
     <string name="debug_history_running">Создание тестовой истории…</string>
+
+    <string name="statistics_reset">Сбросить статистику</string>
+    <string name="statistics_reset_title">Сбросить статистику?</string>
+    <string name="statistics_reset_message">Статистика начнётся заново. Дневник, сообщения и история фронта не удалятся.</string>
+    <string name="statistics_reset_confirm">Сбросить</string>
+    <string name="statistics_front_by_days">Время фронта по дням: %1$s</string>
+    <string name="statistics_messages_by_days">Сообщения по дням</string>
+    <string name="statistics_mood_entries_count">Количество отметок</string>
 </resources>
