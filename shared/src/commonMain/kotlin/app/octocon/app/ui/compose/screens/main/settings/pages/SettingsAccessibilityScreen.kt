@@ -63,9 +63,13 @@ fun SettingsAccessibilityScreen(
             BackNavigationButton(component::navigateBack)
           }
         },
-        titleTextState = TitleTextState(Res.string.accessibility.compose),
+        titleTextState = TitleTextState(
+          title = Res.string.accessibility.compose,
+          oneLine = false
+        ),
         topAppBarState = topAppBarState,
-        scrollBehavior = scrollBehavior
+        scrollBehavior = scrollBehavior,
+        titleFontSizeScale = 0.82f
       )
     },
     content = { _, _ ->
