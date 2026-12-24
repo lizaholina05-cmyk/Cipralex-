@@ -905,4 +905,12 @@
     <string name="debug_generate_all_history">Generate all statistics history</string>
     <string name="debug_clear_statistics_history">Clear generated statistics history</string>
     <string name="debug_history_running">Generating test history…</string>
+
+    <string name="statistics_reset">Reset statistics</string>
+    <string name="statistics_reset_title">Reset statistics?</string>
+    <string name="statistics_reset_message">Statistics will start over. Your journal, messages and front history will not be deleted.</string>
+    <string name="statistics_reset_confirm">Reset</string>
+    <string name="statistics_front_by_days">Front time by day: %1$s</string>
+    <string name="statistics_messages_by_days">Messages by day</string>
+    <string name="statistics_mood_entries_count">Mood entries</string>
 </resources>
