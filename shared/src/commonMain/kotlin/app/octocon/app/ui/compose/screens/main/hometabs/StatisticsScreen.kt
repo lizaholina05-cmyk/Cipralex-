@@ -654,51 +654,62 @@ private fun formatMonthKey(key: String): String {
 private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color: Color, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val moodLabels = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
+    val scroll = rememberScrollState()
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             moodLabels.forEachIndexed { index, label ->
-                Text("$index · $label", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
+                Text("${index + 1} · $label", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
             }
         }
-        Canvas(Modifier.fillMaxWidth().height(148.dp).padding(vertical = 8.dp)) {
-            if (values.isEmpty()) return@Canvas
-            val top = 8.dp.toPx()
-            val bottom = size.height - 8.dp.toPx()
-            val plotHeight = bottom - top
-            val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width / 2f
-            val radius = 5.dp.toPx()
-            for (level in 0..4) {
-                val y = bottom - level / 4f * plotHeight
-                drawLine(scheme.outlineVariant, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-            }
-            var segment = mutableListOf<Offset>()
-            fun flushSegment() {
-                if (segment.size > 1) {
-                    val path = Path().apply {
-                        moveTo(segment.first().x, segment.first().y)
-                        segment.drop(1).forEach { lineTo(it.x, it.y) }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val slotWidth = 52.dp
+            val chartWidth = maxOf(maxWidth, slotWidth * values.size)
+            Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
+                Canvas(Modifier.fillMaxWidth().height(148.dp).padding(vertical = 8.dp)) {
+                    if (values.isEmpty()) return@Canvas
+                    val radius = 5.dp.toPx()
+                    val left = radius + 2.dp.toPx()
+                    val right = size.width - radius - 2.dp.toPx()
+                    val top = radius + 2.dp.toPx()
+                    val bottom = size.height - radius - 2.dp.toPx()
+                    val plotHeight = bottom - top
+                    val stepX = if (values.size > 1) (right - left) / (values.size - 1) else 0f
+                    for (level in 0..4) {
+                        val y = bottom - level / 4f * plotHeight
+                        drawLine(scheme.outlineVariant, Offset(left, y), Offset(right, y), 1.dp.toPx())
                     }
-                    drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    val points = values.mapIndexedNotNull { index, value ->
+                        value?.let {
+                            index to Offset(
+                                if (values.size > 1) left + index * stepX else size.width / 2f,
+                                bottom - it.coerceIn(0f, 4f) / 4f * plotHeight
+                            )
+                        }
+                    }
+                    points.zipWithNext().forEach { (previous, next) ->
+                        val dashed = next.first - previous.first > 1
+                        drawLine(
+                            color = color,
+                            start = previous.second,
+                            end = next.second,
+                            strokeWidth = 2.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())) else null
+                        )
+                    }
+                    points.forEach { (_, point) ->
+                        drawCircle(color, radius, point)
+                        drawCircle(scheme.surface, 2.dp.toPx(), point)
+                    }
                 }
-                segment.forEach { point ->
-                    drawCircle(color, radius, point)
-                    drawCircle(scheme.surface, 2.dp.toPx(), point)
+                Row(Modifier.fillMaxWidth()) {
+                    dateLabels.forEach { label ->
+                        Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
-                segment = mutableListOf()
             }
-            values.forEachIndexed { index, value ->
-                if (value == null) flushSegment()
-                else {
-                    val x = if (values.size > 1) index * stepX else size.width / 2f
-                    val y = bottom - value.coerceIn(0f, 4f) / 4f * plotHeight
-                    segment.add(Offset(x, y))
-                }
-            }
-            flushSegment()
-        }
-        val tickIndices = if (values.size <= 7) values.indices.toList() else listOf(0, values.size / 2, values.lastIndex).distinct()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            tickIndices.forEach { index -> Text(dateLabels.getOrElse(index) { "" }, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant) }
         }
     }
 }
