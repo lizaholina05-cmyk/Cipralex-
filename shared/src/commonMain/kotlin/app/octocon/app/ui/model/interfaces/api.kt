@@ -68,6 +68,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -139,6 +144,7 @@ interface ApiInterface {
   suspend fun restoreLocalAvatarUrls(urls: Map<Int, String?>)
   suspend fun debugGenerateAlters(count: Int): Int
   suspend fun debugGenerateFrontHistory(days: Int): Int
+  suspend fun debugGenerateMoodHistory(days: Int): Int
   suspend fun debugReloadLocalData(): String
   suspend fun debugClearGeneratedData(): Int
   fun removeAlterAvatar(alterID: Int)
@@ -1323,8 +1329,11 @@ internal class ApiInterfaceImpl(
       val alters = (_alters.value as? APIState.Success)?.data.orEmpty()
       require(alters.size >= 3) { "Для генерации истории нужны хотя бы три альтера." }
       val selected = alters.takeLast(3)
-      val nowMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
-      val startMs = nowMs - days.toLong() * 24L * 60L * 60L * 1000L
+      val now = kotlin.time.Clock.System.now()
+      val nowMs = now.toEpochMilliseconds()
+      val zone = TimeZone.currentSystemDefault()
+      val today = now.toLocalDateTime(zone).date
+      val startMs = today.minus(DatePeriod(days = days - 1)).atStartOfDayIn(zone).toEpochMilliseconds()
       val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs)
         .mapIndexed { index, front -> front.copy(id = "debug-front-" + nowMs + "-" + index) }
       val wrappers = intervals.map { front ->
@@ -1338,10 +1347,46 @@ internal class ApiInterfaceImpl(
           primary = false
         )
       }
-      val combined = (_fronts.value as? APIState.Success)?.data.orEmpty() + wrappers
+      val existing = (_fronts.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.front.id.startsWith("debug-front-") }
+      val combined = existing + wrappers
       _fronts.value = APIState.Success(combined)
       persistLocalFrontsLocked(combined)
       intervals.size
+    }
+  }
+
+  override suspend fun debugGenerateMoodHistory(days: Int): Int = withContext(Dispatchers.IO) {
+    require(days == 7 || days == 30) { "Можно сгенерировать историю за 7 или 30 дней." }
+    localWriteMutex.withLock {
+      val now = kotlin.time.Clock.System.now()
+      val zone = TimeZone.currentSystemDefault()
+      val today = now.toLocalDateTime(zone).date
+      val start = today.minus(DatePeriod(days = days - 1))
+      val generated = buildList {
+        repeat(days) { index ->
+          if (index % 6 != 2) {
+            add(GlobalJournalEntry(
+              id = "debug-mood-$days-$index",
+              title = "Тестовое состояние",
+              locked = false,
+              pinned = false,
+              insertedAt = now,
+              updatedAt = now,
+              userId = "local-guest",
+              alters = emptyList(),
+              mood = (index * 3 + days) % 5,
+              moodDate = start.plus(DatePeriod(days = index))
+            ))
+          }
+        }
+      }
+      val existing = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.id.startsWith("debug-mood-") }
+      val updated = existing + generated
+      _globalJournals.value = APIState.Success(updated)
+      platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(updated))
+      generated.size
     }
   }
 
@@ -1394,6 +1439,10 @@ internal class ApiInterfaceImpl(
         .filterNot { it.front.id.startsWith("debug-front-") || it.front.alterID in removedIds }
       val tags = (_tags.value as? APIState.Success)?.data.orEmpty()
         .filterNot { it.id.startsWith("debug-group-") }
+      val journals = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
+        .filterNot { it.id.startsWith("debug-mood-") }
+      _globalJournals.value = APIState.Success(journals)
+      platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(journals))
       _alters.value = APIState.Success(remainingAlters)
       _loadedAlters.value = _loadedAlters.value.filterKeys { it !in removedIds }
       _fronts.value = APIState.Success(fronts)
