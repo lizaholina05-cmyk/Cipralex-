@@ -16,6 +16,7 @@ interface FrontHistoryComponent {
   val frontHistory: StateFlow<Map<MonthYearPair, APIState<List<Pair<Triple<Int, Month, Int>, MutableList<FrontHistoryItem>>>>>>
 
   fun deleteFront(frontID: String)
+  fun editFrontComment(frontID: String, comment: String)
   fun loadFrontHistory(monthYearPair: MonthYearPair)
 }
 
@@ -27,6 +28,10 @@ class FrontHistoryComponentImpl(
 
   override fun deleteFront(frontID: String) {
     api.deleteFront(frontID)
+  }
+
+  override fun editFrontComment(frontID: String, comment: String) {
+    api.editFrontComment(frontID, comment.take(20))
   }
 
   override fun loadFrontHistory(monthYearPair: MonthYearPair) {
