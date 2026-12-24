@@ -1061,11 +1061,14 @@ fun LocalChatsScreen(
                                                                                 .heightIn(max = LocalChatDimens.mediaMaxHeight)
                                                                                 .onSizeChanged { mediaWidthPx = it.width }
                                                                                 .clip(RoundedCornerShape(LocalChatDimens.mediaCorner))
-                                                                                .clickable {
-                                                                                    focusManager.clearFocus()
-                                                                                    keyboardController?.hide()
-                                                                                    viewingMedia = media.mediaUri
-                                                                                },
+                                                                                .combinedClickable(
+                                                                                                         onClick = {
+                                                                                                             focusManager.clearFocus()
+                                                                                                             keyboardController?.hide()
+                                                                                                             viewingMedia = media.mediaUri
+                                                                                                         },
+                                                                                                         onLongClick = { messageAction = message }
+                                                                                                     ),
                                                                             1280,
                                                                             ContentScale.Crop,
                                                                             fixedBounds = false,
@@ -1088,11 +1091,14 @@ fun LocalChatsScreen(
                                                                                             Box(
                                                                                                 Modifier.weight(1f).aspectRatio(1f)
                                                                                                     .clip(RoundedCornerShape(4.dp))
-                                                                                                    .clickable {
-                                                                                                        focusManager.clearFocus()
-                                                                                                        keyboardController?.hide()
-                                                                                                        viewingMedia = media.mediaUri
-                                                                                                    }
+                                                                                                    .combinedClickable(
+                                                                                                         onClick = {
+                                                                                                             focusManager.clearFocus()
+                                                                                                             keyboardController?.hide()
+                                                                                                             viewingMedia = media.mediaUri
+                                                                                                         },
+                                                                                                         onLongClick = { messageAction = message }
+                                                                                                     )
                                                                                             ) {
                                                                                                 ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
                                                                                             }
@@ -1103,11 +1109,14 @@ fun LocalChatsScreen(
                                                                                     Box(
                                                                                         Modifier.fillMaxWidth().aspectRatio(2f)
                                                                                             .clip(RoundedCornerShape(4.dp))
-                                                                                            .clickable {
-                                                                                                        focusManager.clearFocus()
-                                                                                                        keyboardController?.hide()
-                                                                                                        viewingMedia = media.mediaUri
-                                                                                                    }
+                                                                                            .combinedClickable(
+                                                                                                         onClick = {
+                                                                                                             focusManager.clearFocus()
+                                                                                                             keyboardController?.hide()
+                                                                                                             viewingMedia = media.mediaUri
+                                                                                                         },
+                                                                                                         onLongClick = { messageAction = message }
+                                                                                                     )
                                                                                     ) {
                                                                                         ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
                                                                                     }
