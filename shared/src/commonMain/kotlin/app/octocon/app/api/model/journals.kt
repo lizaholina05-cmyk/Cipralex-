@@ -1,6 +1,7 @@
 package app.octocon.app.api.model
 
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -36,7 +37,9 @@ data class GlobalJournalEntry(
   override val updatedAt: Instant,
   @SerialName("user_id")
   override val userId: String,
-  val alters: List<Int>
+  val alters: List<Int>,
+  val mealDate: LocalDate? = null,
+  val mood: Int? = null
 ) : BaseJournalEntry
 
 @Serializable
