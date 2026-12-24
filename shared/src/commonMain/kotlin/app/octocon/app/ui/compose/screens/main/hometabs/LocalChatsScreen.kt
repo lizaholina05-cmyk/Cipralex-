@@ -339,13 +339,6 @@ fun LocalChatsScreen(
         if (viewingMedia != null && viewingMedia == mediaUri) viewingMedia = null
     }
 
-    fun deletePhotoNow(message: MessageEntity) {
-        scope.launch {
-            runCatching { store.deletePhoto(message.id) }
-                .onSuccess { clearDeletedUiReferences(message.id, message.mediaUri) }
-                .onFailure { platform.showAlert(it.message ?: "Не удалось удалить изображение.") }
-        }
-    }
 
     fun closeChat() {
         active = null
@@ -1081,11 +1074,6 @@ fun LocalChatsScreen(
                                                                             edited = edited,
                                                                             own = own
                                                                         )
-                                                                        LocalChatMediaActions(
-                                                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                                                                            onEdit = { beginCaptionEdit(media) },
-                                                                            onDelete = { deletePhotoNow(media) }
-                                                                        )
                                                                     }
                                                                 } else if (mediaMessages.size > 1) {
                                                                     Box(Modifier.onSizeChanged { mediaWidthPx = it.width }) {
@@ -1107,11 +1095,6 @@ fun LocalChatsScreen(
                                                                                                     }
                                                                                             ) {
                                                                                                 ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 640, ContentScale.Crop, fixedBounds = true)
-                                                                                                LocalChatMediaActions(
-                                                                                                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                                                                                    onEdit = { beginCaptionEdit(media) },
-                                                                                                    onDelete = { deletePhotoNow(media) }
-                                                                                                )
                                                                                             }
                                                                                         }
                                                                                     }
@@ -1127,11 +1110,6 @@ fun LocalChatsScreen(
                                                                                                     }
                                                                                     ) {
                                                                                         ChatMediaPreview(media.mediaUri!!, Modifier.fillMaxSize(), 900, ContentScale.Crop, fixedBounds = true)
-                                                                                        LocalChatMediaActions(
-                                                                                            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                                                                            onEdit = { beginCaptionEdit(media) },
-                                                                                            onDelete = { deletePhotoNow(media) }
-                                                                                        )
                                                                                     }
                                                                                 }
                                                                             }
@@ -1340,6 +1318,43 @@ fun LocalChatsScreen(
                                 Icon(Icons.Rounded.Close, "Закрыть", Modifier.size(22.dp), Color.White)
                             }
                         }
+                    }
+
+                    if (current != null) {
+                        LocalChatMediaActions(
+                            modifier = Modifier.align(Alignment.TopEnd)
+                                .statusBarsPadding().padding(top = 62.dp, end = 12.dp),
+                            onEdit = {
+                                beginCaptionEdit(current)
+                                viewingMedia = null
+                            },
+                            onDelete = {
+                                val deleting = current
+                                val currentIndex = pagerState.currentPage
+                                scope.launch {
+                                    val nextIndex = when {
+                                        album.size <= 1 -> -1
+                                        currentIndex < album.lastIndex -> currentIndex + 1
+                                        else -> currentIndex - 1
+                                    }
+                                    val next = album.getOrNull(nextIndex)
+                                    runCatching {
+                                        if (nextIndex >= 0) pagerState.scrollToPage(nextIndex)
+                                        store.deletePhoto(deleting.id)
+                                    }.onSuccess {
+                                        if (reply == deleting.id) reply = null
+                                        if (editing?.id == deleting.id) {
+                                            editing = null
+                                            editDraft = ""
+                                        }
+                                        if (messageAction?.id == deleting.id) messageAction = null
+                                        viewingMedia = next?.mediaUri
+                                    }.onFailure {
+                                        platform.showAlert(it.message ?: "Не удалось удалить изображение.")
+                                    }
+                                }
+                            }
+                        )
                     }
 
                     if (album.size > 1) {
