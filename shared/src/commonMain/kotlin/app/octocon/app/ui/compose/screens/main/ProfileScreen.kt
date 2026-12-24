@@ -80,7 +80,9 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.alter_count
 import octoconapp.shared.generated.resources.description
@@ -167,9 +169,8 @@ private fun ProfileRoot(
   val imageCropper = component.imageCropper
 
   val cropState = imageCropper?.imageCropper?.cropState
-  val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by state(AvatarState.Loaded)
-  var avatarPreview by state(selectedImage?.value)
+  var avatarPreview by state<ImageBitmap?>(null)
   var avatarSelectionId by state(0L)
   var avatarUrlBeforeUpload by state<String?>(null)
   var avatarUploadSucceeded by state(false)
@@ -192,35 +193,6 @@ private fun ProfileRoot(
   fun pushDescription() {
     if (description != systemData.description) {
       component.updateDescription(description)
-    }
-  }
-
-  LaunchedEffect(selectedImage?.value, avatarSelectionId) {
-    val image = selectedImage?.value ?: return@LaunchedEffect
-    val selectionId = avatarSelectionId
-    avatarPreview = image
-    avatarState = AvatarState.Loading
-    component.setSystemAvatarFromImage(
-      prepareBytes = {
-        try {
-          imageCropper?.getCompressedImage() ?: error("Image cropper is unavailable")
-        } finally {
-          imageCropper?.clearSelectedImage()
-        }
-      },
-      fileName = "avatar.webp"
-    ) { saved ->
-      if (selectionId == avatarSelectionId) {
-        if (saved) {
-          avatarUploadSucceeded = true
-        } else {
-          avatarPreview = null
-          avatarUrlBeforeUpload = null
-          avatarUploadSucceeded = false
-          avatarState = AvatarState.Loaded
-          imageCropper?.clearSelectedImage()
-        }
-      }
     }
   }
 
@@ -305,10 +277,31 @@ private fun ProfileRoot(
             )
           }
         } else {
-          coroutineScope.launch {
-            val imageSrc = platformFileToImageSrc(file, component.platformUtilities)
-            if (selectionId == avatarSelectionId && imageSrc != null) {
-              imageCropper?.setSelectedImage(imageSrc)
+          avatarState = AvatarState.Preparing
+          component.setSystemAvatarFromImage(
+            prepareBytes = {
+              val imageSrc = platformFileToImageSrc(file, component.platformUtilities)
+                ?: error("Не удалось открыть выбранное изображение")
+              val (image, bytes) = imageCropper!!.cropAndCompress(imageSrc)
+              withContext(Dispatchers.Main) {
+                if (selectionId == avatarSelectionId) {
+                  avatarPreview = image
+                  avatarState = AvatarState.Loading
+                }
+              }
+              bytes
+            },
+            fileName = "avatar.webp"
+          ) { saved ->
+            if (selectionId == avatarSelectionId) {
+              if (saved) {
+                avatarUploadSucceeded = true
+              } else {
+                avatarPreview = null
+                avatarUrlBeforeUpload = null
+                avatarUploadSucceeded = false
+                avatarState = AvatarState.Loaded
+              }
             }
           }
         }
