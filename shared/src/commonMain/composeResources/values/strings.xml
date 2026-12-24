@@ -925,5 +925,6 @@
     <string name="statistics_month_oct">Oct</string>
     <string name="statistics_month_nov">Nov</string>
     <string name="statistics_month_dec">Dec</string>
-    <string name="statistics_scale_max">Max: %1$d</string>
+    <string name="statistics_scale_max">Maximum: %1$d</string>
+    <string name="statistics_data_since">Data since %1$s</string>
 </resources>
