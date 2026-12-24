@@ -41,9 +41,6 @@ import app.octocon.app.utils.compose
 import app.octocon.app.utils.effectsSpec
 import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.timeFormat
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
-import kotlin.time.Duration.Companion.minutes
 import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
@@ -62,15 +59,7 @@ fun FrontHistoryItemCard(
   placeholderPainter: Painter,
   settings: Settings
 ) {
-  val zone = TimeZone.currentSystemDefault()
-  val interval = frontHistoryItem.timeEnded.toInstant(zone) - frontHistoryItem.timeStarted.toInstant(zone)
-  val showSeconds = interval < 1.minutes
-  fun formatTime(time: kotlinx.datetime.LocalDateTime): String =
-    if (showSeconds) {
-      "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}:${time.second.toString().padStart(2, '0')}"
-    } else {
-      time.timeFormat()
-    }
+  fun formatTime(time: kotlinx.datetime.LocalDateTime): String = time.timeFormat()
   val localAvatar by produceState<ImageBitmap?>(null, alter.avatarUrl) {
     value = if (alter.avatarUrl?.startsWith("file://") == true) {
       loadLocalAvatarImage(alter.avatarUrl)
