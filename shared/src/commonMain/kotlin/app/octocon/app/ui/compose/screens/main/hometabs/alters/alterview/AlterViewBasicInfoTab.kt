@@ -200,10 +200,6 @@ fun AlterViewBasicInfoTab(
   val coroutineScope = rememberCoroutineScope()
   val imageCropper = component.imageCropper
 
-  DisposableEffect(model.id, imageCropper) {
-    onDispose { imageCropper?.clearSelectedImage() }
-  }
-
   val cropState = imageCropper?.imageCropper?.cropState
   val selectedImage = imageCropper?.selectedImage?.collectAsState()
   var avatarState by remember(model.id) { mutableStateOf(AvatarState.Loaded) }
@@ -233,16 +229,17 @@ fun AlterViewBasicInfoTab(
     avatarPreview = image
     avatarUploadSucceeded = false
     avatarState = AvatarState.Loading
-    val bytes = runCatching { imageCropper!!.getCompressedImage() }.getOrElse {
-      if (selectionId == avatarSelectionId) {
-        avatarPreview = null
-        avatarUrlBeforeUpload = null
-        avatarState = AvatarState.Loaded
-        imageCropper?.clearSelectedImage()
-      }
-      return@LaunchedEffect
-    }
-    api.setAlterAvatar(model.id, bytes, "avatar.webp") { saved ->
+    api.setAlterAvatarFromImage(
+      alterID = model.id,
+      prepareBytes = {
+        try {
+          imageCropper!!.getCompressedImage()
+        } finally {
+          imageCropper?.clearSelectedImage()
+        }
+      },
+      fileName = "avatar.webp"
+    ) { saved ->
       if (selectionId == avatarSelectionId) {
         if (saved) {
           avatarUploadSucceeded = true
