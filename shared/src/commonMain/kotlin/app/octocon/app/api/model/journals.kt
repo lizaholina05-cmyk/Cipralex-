@@ -40,6 +40,7 @@ data class GlobalJournalEntry(
   val alters: List<Int>,
   val mealDate: LocalDate? = null,
   val mood: Int? = null,
+  val moodDate: LocalDate? = null,
   val reminderAt: Long? = null
 ) : BaseJournalEntry
 
