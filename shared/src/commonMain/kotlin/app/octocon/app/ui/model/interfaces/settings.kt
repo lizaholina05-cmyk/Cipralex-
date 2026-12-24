@@ -56,6 +56,7 @@ interface SettingsInterface : SettingsReadInterface {
   fun setHideAltersInTags(hideAltersInTags: Boolean)
   fun setColorContrastLevel(colorContrastLevel: ColorContrastLevel)
   fun setReduceMotion(reduceMotion: Boolean)
+  fun setDisableFrontStatusNotification(disable: Boolean)
   // fun setScreenTransitionType(screenTransitionType: ScreenTransitionType)
   fun setSpotlightEnabled(spotlightEnabled: Boolean)
   fun setSpotlightLongPressTimeout(spotlightLongPressTimeout: SpotlightLongPressTimeout)
@@ -221,6 +222,11 @@ class SettingsInterfaceImpl(
   override fun setReduceMotion(reduceMotion: Boolean) =
     updateSettings {
       it.copy(reduceMotion = reduceMotion)
+    }
+
+  override fun setDisableFrontStatusNotification(disable: Boolean) =
+    updateSettings {
+      it.copy(disableFrontStatusNotification = disable)
     }
 
   /*override fun setScreenTransitionType(screenTransitionType: ScreenTransitionType) =
