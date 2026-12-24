@@ -53,6 +53,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.decodeFromString
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.statistics_back
+import octoconapp.shared.generated.resources.cancel
 import octoconapp.shared.generated.resources.statistics_reset
 import octoconapp.shared.generated.resources.statistics_reset_title
 import octoconapp.shared.generated.resources.statistics_reset_message
@@ -577,6 +578,7 @@ private fun DailyBars(
     color: Color,
     labels: List<String>,
     allTime: Boolean,
+    durationValues: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val grouped = remember(values, labels, allTime) {
