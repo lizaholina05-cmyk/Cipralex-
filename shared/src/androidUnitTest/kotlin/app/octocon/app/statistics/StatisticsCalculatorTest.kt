@@ -187,6 +187,19 @@ class StatisticsCalculatorTest {
   }
 
   @Test
+  fun periodMoodTiePrefersLaterMoodDateBeforeUpdatedAt() {
+    val journals = listOf(
+      mood("older-date", 1, "2026-12-22", "2026-12-24T11:00:00Z"),
+      mood("newer-date", 3, "2026-12-23", "2026-12-20T08:00:00Z")
+    )
+    val result = StatisticsCalculator.calculate(
+      fronts = emptyList(), messages = emptyList(), journals = journals,
+      period = StatisticsPeriod.ALL_TIME, now = now, zone = zone
+    )
+    assertEquals(3, result.mostFrequentMood)
+  }
+
+  @Test
   fun mostFrequentMoodForDayUsesEntryCountAndLatestUpdatedAtForTies() {
     val journals = listOf(
       mood("a", 1, "2026-12-23", "2026-12-23T09:00:00Z"),
