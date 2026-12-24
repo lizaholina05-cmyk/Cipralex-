@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.awaitFirstDown
+import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -168,7 +171,12 @@ fun StatisticsScreen(
                 FilterChip(
                   selected = selectedAlterId == entry.key,
                   onClick = { selectedAlterId = entry.key },
-                  label = { Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose) }
+                  label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      AlterAvatarBadge(alter = alter, name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose, size = 26.dp)
+                      Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose)
+                    }
+                  }
                 )
               }
             }
@@ -308,6 +316,7 @@ private fun FrontDonut(
   modifier: Modifier = Modifier
 ) {
   var rotation by remember { mutableStateOf(0f) }
+  var previousDragAngle by remember { mutableStateOf<Float?>(null) }
   val orderedEntries = remember(values) { values.entries.sortedByDescending { it.value } }
   val palette = listOf(
     MaterialTheme.colorScheme.primary,
@@ -320,9 +329,26 @@ private fun FrontDonut(
   Canvas(
     modifier
       .pointerInput(values) {
-        detectDragGestures { change, drag ->
+        detectDragGestures(
+          onDragStart = { point ->
+            val dx = point.x - size.width / 2f
+            val dy = point.y - size.height / 2f
+            previousDragAngle = atan2(dy, dx) * 180f / PI.toFloat()
+          },
+          onDragEnd = { previousDragAngle = null },
+          onDragCancel = { previousDragAngle = null }
+        ) { change, _ ->
           change.consume()
-          if (size.width > 0) rotation = (rotation + drag.x / size.width * 360f) % 360f
+          val dx = change.position.x - size.width / 2f
+          val dy = change.position.y - size.height / 2f
+          val currentAngle = atan2(dy, dx) * 180f / PI.toFloat()
+          previousDragAngle?.let { previous ->
+            var delta = currentAngle - previous
+            if (delta > 180f) delta -= 360f
+            if (delta < -180f) delta += 360f
+            rotation = (rotation + delta) % 360f
+          }
+          previousDragAngle = currentAngle
         }
       }
       .pointerInput(values) {
