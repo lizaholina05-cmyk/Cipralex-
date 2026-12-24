@@ -28,7 +28,12 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DinnerDining
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -37,6 +42,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -93,9 +103,15 @@ import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
 import kotlinx.coroutines.delay
 import kotlinx.datetime.Clock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.atStartOfDayIn
 import kotlin.math.roundToInt
+import kotlin.time.Instant
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.confirm
 import octoconapp.shared.generated.resources.delete_journal_entry
@@ -108,6 +124,21 @@ import octoconapp.shared.generated.resources.mood_bad
 import octoconapp.shared.generated.resources.mood_normal
 import octoconapp.shared.generated.resources.mood_good
 import octoconapp.shared.generated.resources.mood_excellent
+import octoconapp.shared.generated.resources.reminder_toggle_content_description
+import octoconapp.shared.generated.resources.reminder_notifications_disabled_title
+import octoconapp.shared.generated.resources.reminder_notifications_disabled_body
+import octoconapp.shared.generated.resources.reminder_notifications_disabled_action
+import octoconapp.shared.generated.resources.reminder_date_title
+import octoconapp.shared.generated.resources.reminder_time_title
+import octoconapp.shared.generated.resources.reminder_past_time
+import octoconapp.shared.generated.resources.reminder_set_success
+import octoconapp.shared.generated.resources.reminder_set_failure
+import octoconapp.shared.generated.resources.reminder_cancelled
+import octoconapp.shared.generated.resources.reminder_exact_alarm_title
+import octoconapp.shared.generated.resources.reminder_exact_alarm_body
+import octoconapp.shared.generated.resources.reminder_exact_alarm_settings
+import octoconapp.shared.generated.resources.reminder_use_approximate
+import octoconapp.shared.generated.resources.reminder_approximate_warning
 import octoconapp.shared.generated.resources.revert_changes
 import octoconapp.shared.generated.resources.saving
 import octoconapp.shared.generated.resources.tooltip_revert_changes_desc
@@ -136,6 +167,8 @@ fun JournalEntryViewScreen(
   val contentState by model.contentState.collectAsState()
   val mealDate by model.mealDate.collectAsState()
   val mood by model.mood.collectAsState()
+  val reminderAt by model.reminderAt.collectAsState()
+  val notificationsEnabled = component.platformUtilities.areJournalReminderNotificationsEnabled()
   val entryHasChanged by model.entryHasChanged.collectAsState()
   val showUnencryptedWarning by model.showUnencryptedWarning.collectAsState()
 
@@ -158,6 +191,13 @@ fun JournalEntryViewScreen(
   var editTitleDialogOpen by savedState(false)
   var attachAlterDialogOpen by savedState(false)
   var alterToEdit by savedState<MyAlter?>(null)
+
+  var reminderDatePickerOpen by savedState(false)
+  var reminderTimePickerOpen by savedState(false)
+  var notificationPermissionDialogOpen by savedState(false)
+  var exactAlarmDialogOpen by savedState(false)
+  var selectedReminderDate by state<LocalDate?>(null)
+  var pendingReminderAt by state<Long?>(null)
 
   // val contentTextState = rememberTextFieldState()
   var isEditing by state(false)
@@ -230,6 +270,16 @@ fun JournalEntryViewScreen(
               revertChanges = model::revertChanges,
               launchChangeColor = { colorDialogOpen = true },
               launchDeleteEntry = { deleteEntryDialogOpen = true },
+              reminderActive = reminderAt != null && notificationsEnabled,
+              toggleReminder = {
+                if (!component.platformUtilities.areJournalReminderNotificationsEnabled()) {
+                  notificationPermissionDialogOpen = true
+                } else if (reminderAt != null) {
+                  component.setReminder(null) { }
+                } else {
+                  reminderDatePickerOpen = true
+                }
+              },
               mealMarked = mealDate != null,
               toggleMeal = {
                 model.updateMealDate(
@@ -388,6 +438,155 @@ fun JournalEntryViewScreen(
           }
         }
 
+        if (notificationPermissionDialogOpen) {
+          AlertDialog(
+            onDismissRequest = { notificationPermissionDialogOpen = false },
+            title = { Text(Res.string.reminder_notifications_disabled_title.compose) },
+            text = { Text(Res.string.reminder_notifications_disabled_body.compose) },
+            confirmButton = {
+              TextButton(onClick = {
+                notificationPermissionDialogOpen = false
+                component.platformUtilities.openJournalReminderNotificationSettings()
+              }) {
+                Text(Res.string.reminder_notifications_disabled_action.compose)
+              }
+            },
+            dismissButton = {
+              TextButton(onClick = { notificationPermissionDialogOpen = false }) {
+                Text(Res.string.cancel.compose)
+              }
+            }
+          )
+        }
+
+        if (reminderDatePickerOpen) {
+          val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+          val selectableDates = remember(today) {
+            object : SelectableDates {
+              override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                val date = Instant.fromEpochMilliseconds(utcTimeMillis)
+                  .toLocalDateTime(TimeZone.UTC).date
+                return date >= today
+              }
+
+              override fun isSelectableYear(year: Int): Boolean = year >= today.year
+            }
+          }
+          val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = today.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds(),
+            selectableDates = selectableDates
+          )
+          DatePickerDialog(
+            onDismissRequest = { reminderDatePickerOpen = false },
+            confirmButton = {
+              TextButton(onClick = {
+                val selectedMillis = datePickerState.selectedDateMillis
+                if (selectedMillis != null) {
+                  selectedReminderDate = Instant.fromEpochMilliseconds(selectedMillis)
+                    .toLocalDateTime(TimeZone.UTC).date
+                  reminderDatePickerOpen = false
+                  reminderTimePickerOpen = true
+                }
+              }) {
+                Text(Res.string.confirm.compose)
+              }
+            },
+            dismissButton = {
+              TextButton(onClick = { reminderDatePickerOpen = false }) {
+                Text(Res.string.cancel.compose)
+              }
+            }
+          ) {
+            DatePicker(
+              state = datePickerState,
+              title = { Text(Res.string.reminder_date_title.compose) }
+            )
+          }
+        }
+
+        if (reminderTimePickerOpen) {
+          val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+          val timePickerState = rememberTimePickerState(
+            initialHour = now.hour,
+            initialMinute = now.minute,
+            is24Hour = true
+          )
+          AlertDialog(
+            onDismissRequest = { reminderTimePickerOpen = false },
+            title = { Text(Res.string.reminder_time_title.compose) },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+              TextButton(onClick = {
+                val date = selectedReminderDate ?: now.date
+                val selectedDateTime = LocalDateTime(
+                  date,
+                  LocalTime(timePickerState.hour, timePickerState.minute)
+                )
+                val currentDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                if (selectedDateTime <= currentDateTime) {
+                  showSnackbar(Res.string.reminder_past_time.compose)
+                } else {
+                  val triggerAt = selectedDateTime
+                    .toInstant(TimeZone.currentSystemDefault())
+                    .toEpochMilliseconds()
+                  pendingReminderAt = triggerAt
+                  reminderTimePickerOpen = false
+                  if (component.platformUtilities.canScheduleExactJournalReminders()) {
+                    component.setReminder(triggerAt, exact = true) { success ->
+                      showSnackbar(
+                        if (success) Res.string.reminder_set_success.compose
+                        else Res.string.reminder_set_failure.compose
+                      )
+                    }
+                  } else {
+                    exactAlarmDialogOpen = true
+                  }
+                }
+              }) {
+                Text(Res.string.confirm.compose)
+              }
+            },
+            dismissButton = {
+              TextButton(onClick = { reminderTimePickerOpen = false }) {
+                Text(Res.string.cancel.compose)
+              }
+            }
+          )
+        }
+
+        if (exactAlarmDialogOpen) {
+          AlertDialog(
+            onDismissRequest = { exactAlarmDialogOpen = false; pendingReminderAt = null },
+            title = { Text(Res.string.reminder_exact_alarm_title.compose) },
+            text = { Text(Res.string.reminder_exact_alarm_body.compose) },
+            confirmButton = {
+              TextButton(onClick = {
+                exactAlarmDialogOpen = false
+                component.platformUtilities.openExactJournalReminderSettings()
+              }) {
+                Text(Res.string.reminder_exact_alarm_settings.compose)
+              }
+            },
+            dismissButton = {
+              TextButton(onClick = {
+                val triggerAt = pendingReminderAt
+                exactAlarmDialogOpen = false
+                pendingReminderAt = null
+                if (triggerAt != null) {
+                  component.setReminder(triggerAt, exact = false) { success ->
+                    showSnackbar(
+                      if (success) Res.string.reminder_approximate_warning.compose
+                      else Res.string.reminder_set_failure.compose
+                    )
+                  }
+                }
+              }) {
+                Text(Res.string.reminder_use_approximate.compose)
+              }
+            }
+          )
+        }
+
         if (showUnencryptedWarning) {
           UnencryptedWarningDialog(onDismissRequest = model::dismissUnencryptedWarning)
         }
@@ -524,6 +723,8 @@ private fun RowScope.TopBarActions(
   revertChanges: () -> Unit,
   launchChangeColor: () -> Unit,
   launchDeleteEntry: () -> Unit,
+  reminderActive: Boolean,
+  toggleReminder: () -> Unit,
   mealMarked: Boolean,
   toggleMeal: () -> Unit
 ) {
@@ -532,6 +733,14 @@ private fun RowScope.TopBarActions(
     Icon(
       imageVector = Icons.Rounded.Brush,
       contentDescription = "Change color"
+    )
+  }
+  IconButton(onClick = toggleReminder) {
+    Icon(
+      imageVector = if (reminderActive) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone,
+      contentDescription = Res.string.reminder_toggle_content_description.compose,
+      tint = if (reminderActive) MaterialTheme.colorScheme.primary
+      else MaterialTheme.colorScheme.onSurfaceVariant
     )
   }
   IconButton(onClick = toggleMeal) {
