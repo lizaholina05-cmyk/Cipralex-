@@ -212,7 +212,8 @@ fun JournalEntryViewScreen(
           },
           titleTextState = titleTextState,
           topAppBarState = topAppBarState,
-          scrollBehavior = scrollBehavior
+          scrollBehavior = scrollBehavior,
+          titleFontSizeScale = 0.88f
         )
       },
       floatingActionButton = {
