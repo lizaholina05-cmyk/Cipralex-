@@ -49,6 +49,10 @@ import app.octocon.app.utils.compose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.plus
+import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.decodeFromString
 import octoconapp.shared.generated.resources.Res
@@ -444,7 +448,7 @@ fun StatisticsScreen(
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
-                        FoodCalendar(days = result.days, colors = colors)
+                        FoodCalendar(days = result.days, colors = colors, allTime = period == StatisticsPeriod.ALL_TIME)
                     }
                 }
 
@@ -715,49 +719,139 @@ private fun MoodLineChart(values: List<Float?>, dateLabels: List<String>, color:
 }
 
 @Composable
-private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, colors: ColorScheme) {
-    val firstDay = days.firstOrNull()?.date
+private fun FoodCalendar(
+    days: List<app.octocon.app.statistics.StatisticsDay>,
+    colors: ColorScheme,
+    allTime: Boolean = false
+) {
     val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-    val offset = firstDay?.dayOfWeek?.ordinal ?: 0
-    Column {
-        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(bottom = 8.dp)) {
-            listOf(Res.string.statistics_weekday_mon.compose, Res.string.statistics_weekday_tue.compose, Res.string.statistics_weekday_wed.compose, Res.string.statistics_weekday_thu.compose, Res.string.statistics_weekday_fri.compose, Res.string.statistics_weekday_sat.compose, Res.string.statistics_weekday_sun.compose).forEach {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val firstDate = days.firstOrNull()?.date ?: today
+    val lastDate = days.lastOrNull()?.date ?: today
+    var displayedMonth by remember(days) {
+        mutableStateOf(LocalDate(lastDate.year, lastDate.monthNumber, 1))
+    }
+    val marked = days.filter { it.mealMarked }.map { it.date }.toSet()
+    val weekdayNames = listOf(
+        Res.string.statistics_weekday_mon.compose, Res.string.statistics_weekday_tue.compose,
+        Res.string.statistics_weekday_wed.compose, Res.string.statistics_weekday_thu.compose,
+        Res.string.statistics_weekday_fri.compose, Res.string.statistics_weekday_sat.compose,
+        Res.string.statistics_weekday_sun.compose
+    )
+
+    if (!allTime && days.size <= 7) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            days.forEach { day ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(weekdayNames[day.date.dayOfWeek.ordinal], style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    FoodDayCell(day.date, day.date in marked, day.date == today, true, colors)
+                }
             }
         }
-        val gridDays = buildList {
-            repeat(offset) { add(null) }
-            addAll(days)
+        return
+    }
+
+    val visibleDates = if (allTime) {
+        val monthEnd = displayedMonth.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
+        buildList {
+            var date = displayedMonth
+            while (date <= monthEnd) {
+                add(date)
+                date = date.plus(DatePeriod(days = 1))
+            }
         }
-        gridDays.chunked(7).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
-                week.forEach { day ->
-                    if (day == null) {
-                        Spacer(Modifier.weight(1f).aspectRatio(1f))
-                    } else {
-                        val isMarked = day.mealMarked
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clip(CircleShape)
-                                .background(if (isMarked) colors.primary else colors.surfaceContainerHigh)
-                                .then(if (day.date == today) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                day.date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isMarked) colors.onPrimary else colors.onSurfaceVariant,
-                                fontWeight = if (isMarked) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
-                repeat(7 - week.size) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
+    } else {
+        val gridStart = firstDate.minus(DatePeriod(days = firstDate.dayOfWeek.ordinal))
+        val gridEnd = lastDate.plus(DatePeriod(days = 6 - lastDate.dayOfWeek.ordinal))
+        buildList {
+            var date = gridStart
+            while (date <= gridEnd) {
+                add(date)
+                date = date.plus(DatePeriod(days = 1))
             }
         }
     }
+
+    if (allTime) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(
+                onClick = { displayedMonth = displayedMonth.minus(DatePeriod(months = 1)) }
+            ) { Text("‹") }
+            Text(monthName(displayedMonth.monthNumber) + " " + displayedMonth.year, style = MaterialTheme.typography.titleSmall)
+            TextButton(
+                onClick = { displayedMonth = displayedMonth.plus(DatePeriod(months = 1)) },
+                enabled = displayedMonth.year < today.year || displayedMonth.monthNumber < today.monthNumber
+            ) { Text("›") }
+        }
+    } else {
+        val monthTitle = monthName(firstDate.monthNumber) +
+            if (firstDate.monthNumber != lastDate.monthNumber || firstDate.year != lastDate.year)
+                " – " + monthName(lastDate.monthNumber) else ""
+        Text(monthTitle, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+    }
+
+    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(bottom = 8.dp)) {
+        weekdayNames.forEach {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+    visibleDates.chunked(7).forEach { week ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+            week.forEach { date ->
+                val withinPeriod = allTime || (date >= firstDate && date <= lastDate)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    FoodDayCell(date, date in marked, date == today, withinPeriod, colors)
+                }
+            }
+            repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun FoodDayCell(
+    date: LocalDate,
+    marked: Boolean,
+    isToday: Boolean,
+    enabled: Boolean,
+    colors: ColorScheme
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(CircleShape)
+            .background(if (marked && enabled) colors.primary else colors.surfaceContainerHigh)
+            .then(if (isToday) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            date.dayOfMonth.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = when {
+                !enabled -> colors.onSurface.copy(alpha = 0.3f)
+                marked -> colors.onPrimary
+                else -> colors.onSurfaceVariant
+            },
+            fontWeight = if (marked && enabled) FontWeight.Bold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+private fun monthName(month: Int): String = when (month) {
+    1 -> Res.string.statistics_month_jan.compose
+    2 -> Res.string.statistics_month_feb.compose
+    3 -> Res.string.statistics_month_mar.compose
+    4 -> Res.string.statistics_month_apr.compose
+    5 -> Res.string.statistics_month_may.compose
+    6 -> Res.string.statistics_month_jun.compose
+    7 -> Res.string.statistics_month_jul.compose
+    8 -> Res.string.statistics_month_aug.compose
+    9 -> Res.string.statistics_month_sep.compose
+    10 -> Res.string.statistics_month_oct.compose
+    11 -> Res.string.statistics_month_nov.compose
+    else -> Res.string.statistics_month_dec.compose
 }
 
 @Composable
