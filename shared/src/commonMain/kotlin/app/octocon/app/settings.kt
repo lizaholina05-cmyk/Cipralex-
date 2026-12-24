@@ -492,6 +492,8 @@ data class Settings(
   val colorContrastLevel: ColorContrastLevel = ColorContrastLevel.NORMAL,
   @SerialName("reduce_motion")
   val reduceMotion: Boolean = false,
+  @SerialName("disable_front_status_notification")
+  val disableFrontStatusNotification: Boolean = false,
   @Suppress("PropertyName") @SerialName("screen_transition_type")
   val OLDScreenTransitionType: OLD_ScreenTransitionType = OLD_ScreenTransitionType.ZOOM,
 
