@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,6 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material3.*
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import app.octocon.app.api.model.GlobalJournalEntry
 import app.octocon.app.api.model.MyAlter
 import app.octocon.app.api.model.MyFront
+import app.octocon.app.api.model.ChatEntity
 import app.octocon.app.statistics.StatisticsCalculator
 import app.octocon.app.statistics.StatisticsPeriod
 import app.octocon.app.statistics.StatisticsResult
@@ -64,6 +70,11 @@ import octoconapp.shared.generated.resources.statistics_top_alters
 import octoconapp.shared.generated.resources.statistics_top_front_time
 import octoconapp.shared.generated.resources.statistics_top_journal
 import octoconapp.shared.generated.resources.statistics_top_messages
+import octoconapp.shared.generated.resources.mood_very_bad
+import octoconapp.shared.generated.resources.mood_bad
+import octoconapp.shared.generated.resources.mood_normal
+import octoconapp.shared.generated.resources.mood_good
+import octoconapp.shared.generated.resources.mood_excellent
 import kotlin.math.atan2
 import kotlin.math.PI
 import kotlin.math.sqrt
@@ -76,7 +87,7 @@ private enum class TopAlterMetric { FRONT_TIME, MESSAGES, JOURNAL_ENTRIES }
 private data class StatisticsSnapshot(
     val result: StatisticsResult,
     val alters: List<MyAlter>,
-    val chats: Map<String, String>
+    val chats: Map<String, ChatEntity>
 )
 
 @Composable
@@ -106,7 +117,7 @@ fun StatisticsScreen(
 
             component.localChatStore.load(reason = "statistics")
             val messages = component.localChatStore.messages.value
-            val chats = component.localChatStore.chats.value.associate { it.id to it.title }
+            val chats = component.localChatStore.chats.value.associateBy { it.id }
 
             val result = withContext(Dispatchers.Default) {
                 StatisticsCalculator.calculate(
@@ -149,23 +160,26 @@ fun StatisticsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 16.dp).fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(colors.surfaceContainerHigh).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(
                     StatisticsPeriod.SEVEN_DAYS to Res.string.statistics_period_7_days.compose,
                     StatisticsPeriod.THIRTY_DAYS to Res.string.statistics_period_30_days.compose,
                     StatisticsPeriod.ALL_TIME to Res.string.statistics_period_all_time.compose
                 ).forEach { (item, label) ->
-                    FilterChip(
-                        selected = period == item,
-                        onClick = {
-                            period = item
-                            showAllTopAlters = false
-                        },
-                        label = { Text(label) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    val selected = period == item
+                    Surface(
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable { period = item; showAllTopAlters = false },
+                        color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
 
@@ -215,16 +229,15 @@ fun StatisticsScreen(
                                 )
                             }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             FrontDonut(
                                 slices = slices,
                                 selectedId = selectedAlterId,
                                 onSelected = { selectedAlterId = it },
                                 modifier = Modifier.size(160.dp)
                             )
-                            Spacer(Modifier.width(12.dp))
                             Column(
-                                modifier = Modifier.weight(1f).height(160.dp).verticalScroll(rememberScrollState()),
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 slices.forEach { slice ->
@@ -282,7 +295,7 @@ fun StatisticsScreen(
                             modifier = Modifier.padding(top = 12.dp)
                         )
                         Spacer(Modifier.height(12.dp))
-                        DailyBars(result.days.map { it.frontMillisByAlter.values.sum().toFloat() }, colors.primary)
+                        DailyBars(result.days.map { it.frontMillisByAlter.values.sum().toFloat() }, colors.primary, result.days.map { it.date.toString() }, period == StatisticsPeriod.ALL_TIME)
                     }
                 }
 
@@ -292,7 +305,7 @@ fun StatisticsScreen(
                     } else {
                         Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("всего сообщений", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary)
+                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { it.date.toString() }, period == StatisticsPeriod.ALL_TIME)
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
                             val alter = alterMap[id]
@@ -305,14 +318,16 @@ fun StatisticsScreen(
                         }
                         Text(Res.string.statistics_most_active_chats.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByChat.entries.sortedByDescending { it.value }.take(5).forEach { (id, count) ->
+                            val chat = data.chats[id]
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                                Box(
-                                    modifier = Modifier.size(32.dp).clip(CircleShape).background(colors.secondaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.ChatBubble, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                                if (chat != null) {
+                                    ChatAvatar(chat, chat.title, data.alters, chat.participantIds.lastOrNull(), Modifier.size(36.dp))
+                                } else {
+                                    Box(Modifier.size(36.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.ChatBubble, null, tint = colors.onSecondaryContainer)
+                                    }
                                 }
-                                Text(data.chats[id]?.takeIf { it.isNotBlank() } ?: id, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(chat?.title?.takeIf { it.isNotBlank() } ?: id, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 Text(count.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
                             }
                         }
@@ -326,7 +341,7 @@ fun StatisticsScreen(
                     } else {
                         MoodLineChart(values = moods, color = colors.tertiary)
                         if (result.mostFrequentMood != null) {
-                            val moodNames = listOf("Плохо", "Так себе", "Нормально", "Хорошо", "Отлично")
+                            val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
                             Surface(
                                 modifier = Modifier.padding(top = 12.dp),
                                 color = colors.tertiaryContainer,
@@ -359,21 +374,21 @@ fun StatisticsScreen(
                 }
 
                 StatisticsCard(Res.string.statistics_top_alters.compose) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
                         FilterChip(
                             selected = topMetric == TopAlterMetric.FRONT_TIME,
                             onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false },
-                            label = { Text(Res.string.statistics_top_front_time.compose, style = MaterialTheme.typography.labelMedium) }
+                            label = { Text(Res.string.statistics_top_front_time.compose, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = topMetric == TopAlterMetric.MESSAGES,
                             onClick = { topMetric = TopAlterMetric.MESSAGES; showAllTopAlters = false },
-                            label = { Text(Res.string.statistics_top_messages.compose, style = MaterialTheme.typography.labelMedium) }
+                            label = { Text(Res.string.statistics_top_messages.compose, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = topMetric == TopAlterMetric.JOURNAL_ENTRIES,
                             onClick = { topMetric = TopAlterMetric.JOURNAL_ENTRIES; showAllTopAlters = false },
-                            label = { Text(Res.string.statistics_top_journal.compose, style = MaterialTheme.typography.labelMedium) }
+                            label = { Text(Res.string.statistics_top_journal.compose, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
                         )
                     }
                     val ranked = when (topMetric) {
@@ -435,7 +450,7 @@ private fun FrontDonut(
 ) {
     val colors = MaterialTheme.colorScheme
     val total = slices.sumOf { it.value }.toFloat()
-    val stroke = 26f
+    val stroke = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
 
     Canvas(modifier.pointerInput(slices) {
         detectTapGestures { point ->
@@ -476,6 +491,8 @@ private fun FrontDonut(
                 startAngle = currentAngle + gap / 2f,
                 sweepAngle = actualSweep,
                 useCenter = false,
+                topLeft = Offset(stroke / 2f, stroke / 2f),
+                size = Size(size.width - stroke, size.height - stroke),
                 style = Stroke(width = stroke, cap = StrokeCap.Butt)
             )
             currentAngle += sweep
@@ -485,93 +502,115 @@ private fun FrontDonut(
 }
 
 @Composable
-private fun DailyBars(values: List<Float>, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(80.dp)) {
-        if (values.isEmpty()) return@Canvas
-        val max = values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-        val slot = size.width / values.size
-        val barWidth = slot * 0.6f
-        val cornerRadius = CornerRadius(slot * 0.2f, slot * 0.2f)
-        values.forEachIndexed { index, value ->
-            val barHeight = (value / max) * (size.height - 4f)
-            val x = index * slot + (slot - barWidth) / 2f
-            val y = size.height - barHeight
-            drawRoundRect(
-                color = color.copy(alpha = 0.85f),
-                topLeft = Offset(x, y),
-                size = Size(barWidth, barHeight),
-                cornerRadius = cornerRadius
-            )
+private fun DailyBars(
+    values: List<Float>,
+    color: Color,
+    labels: List<String>,
+    allTime: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val grouped = remember(values, labels, allTime) {
+        if (!allTime || values.size <= 14) values.indices.map { values[it] to labels.getOrElse(it) { "" } }
+        else values.indices.groupBy { labels[it].take(7) }.values.map { group ->
+            group.sumOf { values[it].toDouble() }.toFloat() to labels[group.last()].take(7)
+        }
+    }
+    var selected by remember(grouped) { mutableStateOf<Int?>(null) }
+    Column(modifier.fillMaxWidth()) {
+        Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped) {
+            detectTapGestures { point ->
+                if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+            }
+        }) {
+            if (grouped.isEmpty()) return@Canvas
+            val maxValue = grouped.maxOf { it.first }.coerceAtLeast(1f)
+            val baseline = size.height - 18.dp.toPx()
+            val slot = size.width / grouped.size
+            val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
+            drawLine(color.copy(alpha = 0.5f), Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
+            grouped.forEachIndexed { index, item ->
+                val barHeight = (item.first / maxValue) * (baseline - 4.dp.toPx())
+                val x = index * slot + (slot - barWidth) / 2f
+                drawRoundRect(
+                    color = if (selected == index) color else color.copy(alpha = 0.8f),
+                    topLeft = Offset(x, baseline - barHeight),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+            }
+        }
+        if (grouped.isNotEmpty()) {
+            val ticks = if (grouped.size <= 7) grouped.indices.toList() else listOf(0, grouped.size / 2, grouped.lastIndex).distinct()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                ticks.forEach { index ->
+                    Text(grouped[index].second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            selected?.let { index ->
+                Text("${grouped[index].second}: ${grouped[index].first.toLong()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
 private fun MoodLineChart(values: List<Float?>, color: Color, modifier: Modifier = Modifier) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
-
-    Canvas(modifier.fillMaxWidth().height(100.dp)) {
-        if (values.isEmpty()) return@Canvas
-
-        val max = 4f // шкала настроения 0-4
-        val stepX = if (values.size > 1) size.width / (values.size - 1) else 0f
-        val pointRadius = 4f
-        val lineWidth = 3f
-
-        // Рисуем отдельные сегменты: дни без оценки остаются разрывами,
-        // а не превращаются в искусственное значение 0.
-        var segment = mutableListOf<Pair<Offset, Float>>()
-
-        fun drawSegment(points: List<Pair<Offset, Float>>) {
-            if (points.isEmpty()) return
-
-            if (points.size > 1) {
-                val linePath = Path()
-                points.forEachIndexed { index, point ->
-                    if (index == 0) linePath.moveTo(point.first.x, point.first.y)
-                    else linePath.lineTo(point.first.x, point.first.y)
-                }
-
-                val areaPath = Path().apply {
-                    moveTo(points.first().first.x, size.height)
-                    lineTo(points.first().first.x, points.first().first.y)
-                    points.drop(1).forEach { lineTo(it.first.x, it.first.y) }
-                    lineTo(points.last().first.x, size.height)
-                    close()
-                }
-
-                drawPath(areaPath, color = color.copy(alpha = 0.15f))
-                drawPath(
-                    path = linePath,
-                    color = color,
-                    style = Stroke(width = lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-            }
-
-            points.forEach { (point, _) ->
-                drawCircle(color = color, radius = pointRadius, center = point)
-                drawCircle(color = surfaceColor, radius = 2f, center = point)
+    val scheme = MaterialTheme.colorScheme
+    val moodLabels = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            moodLabels.forEachIndexed { index, label ->
+                Text("$index · $label", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1,
+                    textAlign = if (index == 0) androidx.compose.ui.text.style.TextAlign.Start else if (index == 4) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
-
-        values.forEachIndexed { index, value ->
-            if (value == null) {
-                drawSegment(segment)
+        Canvas(Modifier.fillMaxWidth().height(148.dp).padding(vertical = 8.dp)) {
+            if (values.isEmpty()) return@Canvas
+            val top = 8.dp.toPx()
+            val bottom = size.height - 8.dp.toPx()
+            val plotHeight = bottom - top
+            val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width / 2f
+            val radius = 5.dp.toPx()
+            for (level in 0..4) {
+                val y = bottom - level / 4f * plotHeight
+                drawLine(scheme.outlineVariant, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            }
+            var segment = mutableListOf<Offset>()
+            fun flushSegment() {
+                if (segment.size > 1) {
+                    val path = Path().apply {
+                        moveTo(segment.first().x, segment.first().y)
+                        segment.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                segment.forEach { point ->
+                    drawCircle(color, radius, point)
+                    drawCircle(scheme.surface, 2.dp.toPx(), point)
+                }
                 segment = mutableListOf()
-            } else {
-                val x = if (values.size == 1) size.width / 2f else index * stepX
-                val normalized = value.coerceIn(0f, max)
-                val y = size.height - 4f - (normalized / max) * (size.height - 8f)
-                segment.add(Offset(x, y) to normalized)
             }
+            values.forEachIndexed { index, value ->
+                if (value == null) flushSegment()
+                else {
+                    val x = if (values.size > 1) index * stepX else size.width / 2f
+                    val y = bottom - value.coerceIn(0f, 4f) / 4f * plotHeight
+                    segment.add(Offset(x, y))
+                }
+            }
+            flushSegment()
         }
-        drawSegment(segment)
+        val tickIndices = if (values.size <= 7) values.indices.toList() else listOf(0, values.size / 2, values.lastIndex).distinct()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            tickIndices.forEach { index -> Text("День ${index + 1}", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant) }
+        }
     }
 }
 
 @Composable
 private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, colors: ColorScheme) {
     val firstDay = days.firstOrNull()?.date
+    val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
     val offset = firstDay?.dayOfWeek?.ordinal ?: 0
     Column {
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.padding(bottom = 8.dp)) {
@@ -595,7 +634,8 @@ private fun FoodCalendar(days: List<app.octocon.app.statistics.StatisticsDay>, c
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(CircleShape)
-                                .background(if (isMarked) colors.primary else colors.surfaceContainerHigh),
+                                .background(if (isMarked) colors.primary else colors.surfaceContainerHigh)
+                                .then(if (day.date == today) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
