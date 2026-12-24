@@ -2,4 +2,9 @@
 <resources>
     <string name="front_widget_description">Show your currently fronting alters from Octocon.</string>
     <string name="app_name">Cipracon</string>
+    <string name="journal_reminders_channel">Journal reminders</string>
+    <string name="journal_reminders_channel_description">Private reminders for saved journal entries.</string>
+    <string name="journal_reminder_private">A reminder is ready.</string>
+    <string name="journal_reminder_empty_body">Open your journal entry.</string>
+    <string name="journal_reminder_title">Journal entry</string>
 </resources>
