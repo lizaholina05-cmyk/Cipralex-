@@ -65,6 +65,40 @@ class StatisticsCalculatorTest {
     assertEquals(60 * 60 * 1000L, result.frontMillisByAlter[2])
   }
 
+
+  @Test
+  fun simultaneousFrontTimeIsDividedEquallyBetweenTwoAndThreeAlters() {
+    val result = StatisticsCalculator.calculate(
+      fronts = listOf(
+        front("two-a", 1, "2026-12-24T09:00:00Z", "2026-12-24T10:00:00Z"),
+        front("two-b", 2, "2026-12-24T09:00:00Z", "2026-12-24T10:00:00Z"),
+        front("three-a", 3, "2026-12-24T10:00:00Z", "2026-12-24T11:00:00Z"),
+        front("three-b", 4, "2026-12-24T10:00:00Z", "2026-12-24T11:00:00Z"),
+        front("three-c", 5, "2026-12-24T10:00:00Z", "2026-12-24T11:00:00Z")
+      ),
+      messages = emptyList(),
+      journals = emptyList(),
+      period = StatisticsPeriod.ALL_TIME,
+      now = now,
+      zone = zone
+    )
+
+    // Full, unshared time remains available to cards and daily bars.
+    (1..5).forEach { assertEquals(60 * 60 * 1000L, result.frontMillisByAlter[it]) }
+    // The donut receives 30 minutes per alter in a two-way overlap,
+    // and 20 minutes per alter in a three-way overlap.
+    assertEquals(30 * 60 * 1000L, result.sharedFrontMillisByAlter[1])
+    assertEquals(30 * 60 * 1000L, result.sharedFrontMillisByAlter[2])
+    (3..5).forEach { assertEquals(20 * 60 * 1000L, result.sharedFrontMillisByAlter[it]) }
+  }
+
+  @Test
+  fun apportionedPercentagesUseLargestRemaindersAndSumToOneHundred() {
+    val percentages = StatisticsCalculator.roundedSharePercentages(mapOf(1 to 1L, 2 to 1L, 3 to 1L))
+    assertEquals(mapOf(1 to 34, 2 to 33, 3 to 33), percentages)
+    assertEquals(100, percentages.values.sum())
+  }
+
   @Test
   fun emptyInputReturnsEmptyStatisticsDaysForSelectedPeriod() {
     val result = StatisticsCalculator.calculate(
