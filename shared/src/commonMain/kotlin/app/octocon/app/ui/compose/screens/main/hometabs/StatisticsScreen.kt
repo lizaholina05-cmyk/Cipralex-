@@ -24,6 +24,26 @@ import app.octocon.app.statistics.StatisticsCalculator
 import app.octocon.app.statistics.StatisticsPeriod
 import app.octocon.app.statistics.StatisticsResult
 import app.octocon.app.utils.globalSerializer
+import app.octocon.app.utils.compose
+import octoconapp.shared.generated.resources.Res
+import octoconapp.shared.generated.resources.statistics_title
+import octoconapp.shared.generated.resources.statistics_back
+import octoconapp.shared.generated.resources.statistics_period_7_days
+import octoconapp.shared.generated.resources.statistics_period_30_days
+import octoconapp.shared.generated.resources.statistics_period_all_time
+import octoconapp.shared.generated.resources.statistics_loading
+import octoconapp.shared.generated.resources.statistics_no_data
+import octoconapp.shared.generated.resources.statistics_front_time
+import octoconapp.shared.generated.resources.statistics_simultaneous_note
+import octoconapp.shared.generated.resources.statistics_messages
+import octoconapp.shared.generated.resources.statistics_by_alter
+import octoconapp.shared.generated.resources.statistics_most_active_chats
+import octoconapp.shared.generated.resources.statistics_overall_state
+import octoconapp.shared.generated.resources.statistics_most_frequent_state
+import octoconapp.shared.generated.resources.statistics_food
+import octoconapp.shared.generated.resources.statistics_meal_days
+import octoconapp.shared.generated.resources.statistics_top_alters
+import octoconapp.shared.generated.resources.statistics_deleted_alter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
@@ -81,8 +101,8 @@ fun StatisticsScreen(
   val colors = MaterialTheme.colorScheme
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Back") }
-      Text("Statistics", style = MaterialTheme.typography.headlineSmall)
+      IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = Res.string.statistics_back.compose) }
+      Text(Res.string.statistics_title.compose, style = MaterialTheme.typography.headlineSmall)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       listOf(StatisticsPeriod.SEVEN_DAYS, StatisticsPeriod.THIRTY_DAYS, StatisticsPeriod.ALL_TIME).forEach { item ->
@@ -90,25 +110,25 @@ fun StatisticsScreen(
           selected = period == item,
           onClick = { period = item },
           label = { Text(when (item) {
-            StatisticsPeriod.SEVEN_DAYS -> "7 days"
-            StatisticsPeriod.THIRTY_DAYS -> "30 days"
-            StatisticsPeriod.ALL_TIME -> "All time"
+            StatisticsPeriod.SEVEN_DAYS -> Res.string.statistics_period_7_days.compose
+            StatisticsPeriod.THIRTY_DAYS -> Res.string.statistics_period_30_days.compose
+            StatisticsPeriod.ALL_TIME -> Res.string.statistics_period_all_time.compose
           }) }
         )
       }
     }
     Spacer(Modifier.height(12.dp))
     if (loading) {
-      Text("Loading…", color = colors.onSurfaceVariant)
+      Text(Res.string.statistics_loading.compose, color = colors.onSurfaceVariant)
     } else if (data == null) {
-      Text("No data yet")
+      Text(Res.string.statistics_no_data.compose)
     } else {
       val result = data.result
       val alterMap = data.alters.associateBy { it.id }
       val frontTotal = result.frontMillisByAlter.values.sum()
-      StatisticsCard("Front time") {
+      StatisticsCard(Res.string.statistics_front_time.compose) {
         if (result.frontMillisByAlter.isEmpty()) {
-          Text("No data yet", color = colors.onSurfaceVariant)
+          Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         } else {
           Row(verticalAlignment = Alignment.CenterVertically) {
             FrontDonut(values = result.frontMillisByAlter, modifier = Modifier.size(164.dp))
@@ -117,7 +137,7 @@ fun StatisticsScreen(
               val selected = selectedAlterId?.let { id -> result.frontMillisByAlter[id]?.let { id to it } }
               if (selected != null) {
                 val alter = alterMap[selected.first]
-                Text(alter?.name?.takeIf { it.isNotBlank() } ?: "Deleted alter")
+                Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose)
                 Text(formatDuration(selected.second), style = MaterialTheme.typography.titleLarge)
                 Text("${if (frontTotal == 0L) 0 else (selected.second * 100 / frontTotal)}%")
               }
@@ -126,43 +146,43 @@ fun StatisticsScreen(
                 FilterChip(
                   selected = selectedAlterId == entry.key,
                   onClick = { selectedAlterId = entry.key },
-                  label = { Text(alter?.name?.takeIf { it.isNotBlank() } ?: "Deleted alter") }
+                  label = { Text(alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose) }
                 )
               }
             }
           }
-          Text("The total may exceed 100% when alters front simultaneously.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+          Text(Res.string.statistics_simultaneous_note.compose, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
           DailyBars(result.days.map { it.frontMillisByAlter.values.sum().toFloat() }, colors.primary)
         }
       }
 
-      StatisticsCard("Messages") {
-        if (result.totalMessages == 0) Text("No data yet", color = colors.onSurfaceVariant)
+      StatisticsCard(Res.string.statistics_messages.compose) {
+        if (result.totalMessages == 0) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         else {
           Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium)
           DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary)
-          Text("By alter", style = MaterialTheme.typography.titleSmall)
+          Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall)
           result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
-            Text("${alterMap[id]?.name?.takeIf { it.isNotBlank() } ?: "Deleted alter"}: $count")
+            Text("${alterMap[id]?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose}: $count")
           }
-          Text("Most active chats", style = MaterialTheme.typography.titleSmall)
+          Text(Res.string.statistics_most_active_chats.compose, style = MaterialTheme.typography.titleSmall)
           result.messagesByChat.entries.sortedByDescending { it.value }.take(5).forEach { (id, count) ->
             Text("${data.chats[id]?.takeIf { it.isNotBlank() } ?: id}: $count")
           }
         }
       }
 
-      StatisticsCard("Overall state") {
-        if (result.moodByDay.isEmpty()) Text("No data yet", color = colors.onSurfaceVariant)
+      StatisticsCard(Res.string.statistics_overall_state.compose) {
+        if (result.moodByDay.isEmpty()) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         else {
           DailyBars(result.days.map { (it.moodAverage ?: 0.0).toFloat() }, colors.tertiary)
-          Text("Most frequent state: ${result.mostFrequentMood?.let { it + 1 } ?: "—"}")
+          Text("${Res.string.statistics_most_frequent_state.compose}: ${result.mostFrequentMood?.let { it + 1 } ?: "—"}")
         }
       }
 
-      StatisticsCard("Food") {
-        if (result.mealDays.isEmpty()) Text("No data yet", color = colors.onSurfaceVariant)
-        else Text("Marked ${result.mealDays.size} days out of ${result.days.size}")
+      StatisticsCard(Res.string.statistics_food.compose) {
+        if (result.mealDays.isEmpty()) Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
+        else Text("${Res.string.statistics_meal_days.compose}: ${result.mealDays.size} / ${result.days.size}")
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           result.days.takeLast(14).forEach { day ->
             Canvas(Modifier.size(14.dp)) {
@@ -173,12 +193,12 @@ fun StatisticsScreen(
       }
 
       // Low-priority block is deliberately last.
-      StatisticsCard("Top alters") {
+      StatisticsCard(Res.string.statistics_top_alters.compose) {
         if (result.frontMillisByAlter.isEmpty() && result.messagesByAlter.isEmpty()) {
-          Text("No data yet", color = colors.onSurfaceVariant)
+          Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
         } else {
           result.frontMillisByAlter.entries.sortedByDescending { it.value }.take(5).forEachIndexed { index, entry ->
-            Text("${index + 1}. ${alterMap[entry.key]?.name?.takeIf { it.isNotBlank() } ?: "Deleted alter"} — ${formatDuration(entry.value)}")
+            Text("${index + 1}. ${alterMap[entry.key]?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose} — ${formatDuration(entry.value)}")
           }
         }
       }
