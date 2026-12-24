@@ -53,7 +53,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -196,7 +195,7 @@ fun AlterViewBasicInfoTab(
 
   val focusRequester = remember { FocusRequester() }
 
-  val coroutineScope = rememberCoroutineScope()
+  val coroutineScope = api.avatarScope
   val imageCropper = component.imageCropper
 
   val cropState = imageCropper?.imageCropper?.cropState
