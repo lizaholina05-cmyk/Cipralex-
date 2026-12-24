@@ -169,6 +169,10 @@ fun JournalEntryViewScreen(
   val mood by model.mood.collectAsState()
   val reminderAt by model.reminderAt.collectAsState()
   val notificationsEnabled = component.platformUtilities.areJournalReminderNotificationsEnabled()
+  val reminderPastTimeMessage = Res.string.reminder_past_time.compose
+  val reminderSetSuccessMessage = Res.string.reminder_set_success.compose
+  val reminderSetFailureMessage = Res.string.reminder_set_failure.compose
+  val reminderApproximateWarningMessage = Res.string.reminder_approximate_warning.compose
   val entryHasChanged by model.entryHasChanged.collectAsState()
   val showUnencryptedWarning by model.showUnencryptedWarning.collectAsState()
 
@@ -524,7 +528,7 @@ fun JournalEntryViewScreen(
                 )
                 val currentDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
                 if (selectedDateTime <= currentDateTime) {
-                  showSnackbar(Res.string.reminder_past_time.compose)
+                  showSnackbar(reminderPastTimeMessage)
                 } else {
                   val triggerAt = selectedDateTime
                     .toInstant(TimeZone.currentSystemDefault())
@@ -534,8 +538,8 @@ fun JournalEntryViewScreen(
                   if (component.platformUtilities.canScheduleExactJournalReminders()) {
                     component.setReminder(triggerAt, exact = true) { success ->
                       showSnackbar(
-                        if (success) Res.string.reminder_set_success.compose
-                        else Res.string.reminder_set_failure.compose
+                        if (success) reminderSetSuccessMessage
+                        else reminderSetFailureMessage
                       )
                     }
                   } else {
@@ -575,8 +579,8 @@ fun JournalEntryViewScreen(
                 if (triggerAt != null) {
                   component.setReminder(triggerAt, exact = false) { success ->
                     showSnackbar(
-                      if (success) Res.string.reminder_approximate_warning.compose
-                      else Res.string.reminder_set_failure.compose
+                      if (success) reminderApproximateWarningMessage
+                      else reminderSetFailureMessage
                     )
                   }
                 }
