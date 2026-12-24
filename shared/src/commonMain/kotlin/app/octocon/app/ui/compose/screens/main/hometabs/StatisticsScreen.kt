@@ -1,6 +1,7 @@
 package app.octocon.app.ui.compose.screens.main.hometabs
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -12,12 +13,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -28,6 +32,7 @@ import app.octocon.app.statistics.StatisticsCalculator
 import app.octocon.app.statistics.StatisticsPeriod
 import app.octocon.app.statistics.StatisticsResult
 import app.octocon.app.utils.globalSerializer
+import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.compose
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.statistics_title
@@ -57,6 +62,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.datetime.TimeZone
+import io.kamel.image.KamelImage
+import io.kamel.image.asyncPainterResource
 import kotlin.math.atan2
 import kotlin.math.PI
 import kotlin.time.Clock
@@ -226,12 +233,7 @@ fun StatisticsScreen(
             val alter = alterMap[entry.first]
             val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              Box(
-                Modifier.size(34.dp).clip(CircleShape).background(alter?.color?.let(::parseAlterColor) ?: colors.primaryContainer),
-                contentAlignment = Alignment.Center
-              ) {
-                Text(name.take(1), color = colors.onPrimaryContainer)
-              }
+              AlterAvatarBadge(alter = alter, name = name, size = 34.dp)
               Column {
                 Text("${index + 1}. $name")
                 Text(
@@ -252,6 +254,36 @@ fun StatisticsScreen(
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun AlterAvatarBadge(alter: MyAlter?, name: String, size: androidx.compose.ui.unit.Dp) {
+  val localUrl = alter?.avatarUrl?.takeIf { it.startsWith("file://") }
+  val localAvatar by produceState<ImageBitmap?>(initialValue = null, localUrl) {
+    value = localUrl?.let { loadLocalAvatarImage(it) }
+  }
+  val background = alter?.color?.let(::parseAlterColor) ?: MaterialTheme.colorScheme.primaryContainer
+  Box(
+    Modifier.size(size).clip(CircleShape).background(background),
+    contentAlignment = Alignment.Center
+  ) {
+    when {
+      localAvatar != null -> Image(
+        bitmap = localAvatar!!,
+        contentDescription = name,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+      )
+      !alter?.avatarUrl.isNullOrBlank() && alter?.avatarUrl?.startsWith("http") == true -> KamelImage(
+        { asyncPainterResource(alter.avatarUrl!!) },
+        contentDescription = name,
+        modifier = Modifier.fillMaxSize().clip(CircleShape),
+        onLoading = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer) },
+        onFailure = { Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer) }
+      )
+      else -> Text(name.take(1), color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
   }
 }
