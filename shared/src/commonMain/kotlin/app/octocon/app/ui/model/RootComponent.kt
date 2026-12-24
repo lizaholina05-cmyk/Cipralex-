@@ -84,7 +84,9 @@ class RootComponentImpl(
   private var pendingJournalDeepLink: String? = deepLinkURL
 
   init {
-    if (!initialSettings.tokenIsProtected && !initialSettings.stealthModeEnabled) {
+    if (!initialSettings.tokenIsProtected &&
+      (!initialSettings.stealthModeEnabled || deepLinkURL != null)
+    ) {
       tryLoadClient(initialSettings.token)
     }
     coroutineScope.launch {
@@ -133,6 +135,7 @@ class RootComponentImpl(
         if (settings.data.value.tokenIsProtected) {
           navigator.replaceAll(Config.PINEntry)
         } else {
+          tryLoadClient(settings.data.value.token)
           navigator.replaceAll(Config.MainApp(pendingJournalDeepLink))
         }
       }
