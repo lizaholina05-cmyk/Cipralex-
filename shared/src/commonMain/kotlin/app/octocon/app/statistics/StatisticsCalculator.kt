@@ -83,9 +83,9 @@ object StatisticsCalculator {
     val twelveMonthsAgo = today.minus(DatePeriod(months = 12))
     val allTimeStart = maxOf(earliest, twelveMonthsAgo, resetDate ?: LocalDate(1, 1, 1))
     val startDate = period.days?.let { today.minus(DatePeriod(days = it - 1)) } ?: allTimeStart
-    val effectiveStartDate = maxOf(startDate, resetDate ?: LocalDate(1, 1, 1))
+    val effectiveStartDate = if (period == StatisticsPeriod.ALL_TIME) maxOf(startDate, resetDate ?: LocalDate(1, 1, 1)) else startDate
     val endExclusive = today.plus(DatePeriod(days = 1))
-    val startMillis = effectiveStartDate.atStartOfDayIn(zone).toEpochMilliseconds()
+    val startMillis = maxOf(effectiveStartDate.atStartOfDayIn(zone).toEpochMilliseconds(), resetMillis ?: Long.MIN_VALUE)
     val endMillis = minOf(endExclusive.atStartOfDayIn(zone).toEpochMilliseconds(), nowMillis)
 
     val intervalsByAlter = fronts.mapNotNull { front ->
