@@ -132,6 +132,8 @@ class RootComponentImpl(
       is RootComponent.Child.StealthAppChild -> {
         if (settings.data.value.tokenIsProtected) {
           navigator.replaceAll(Config.PINEntry)
+        } else {
+          navigator.replaceAll(Config.MainApp(pendingJournalDeepLink))
         }
       }
     }
@@ -141,8 +143,9 @@ class RootComponentImpl(
     return when {
       initialSettings.stealthModeEnabled && deepLinkURL == null -> listOf(Config.StealthApp)
       initialSettings.tokenIsProtected -> listOf(Config.PINEntry)
+      deepLinkURL != null -> listOf(Config.MainApp(deepLinkURL))
       initialSettings.stealthModeEnabled -> listOf(Config.StealthApp)
-      else -> listOf(Config.MainApp(deepLinkURL))
+      else -> listOf(Config.MainApp(null))
     }
   }
 
