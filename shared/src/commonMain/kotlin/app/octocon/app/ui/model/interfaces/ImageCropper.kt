@@ -80,9 +80,12 @@ class ImageCropper(
         }
       }
     }
-    val bytes = withContext(Dispatchers.Default) { image.compress() }
-    withContext(Dispatchers.Main) {
-      if (requestId == selectionRequestId) _selectedImage.value = null
+    val bytes = try {
+      withContext(Dispatchers.Default) { image.compress() }
+    } finally {
+      withContext(Dispatchers.Main) {
+        if (requestId == selectionRequestId) _selectedImage.value = null
+      }
     }
     return image to bytes
   }
