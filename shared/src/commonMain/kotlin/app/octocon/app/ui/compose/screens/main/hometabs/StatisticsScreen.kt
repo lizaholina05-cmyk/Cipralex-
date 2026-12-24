@@ -643,7 +643,7 @@ private fun DailyBars(
         val chartWidth = maxOf(maxWidth, slotWidth * grouped.size)
         Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
             val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
-            Text(Res.string.statistics_scale_max.compose.replace("%1\$d", maxValue.toInt().toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Res.string.statistics_scale_max.compose.replace("%1\$s", if (durationValues) formatDuration(maxValue.toLong()) else maxValue.toInt().toString()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped, chartWidth) {
                 detectTapGestures { point ->
                     if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
