@@ -781,7 +781,7 @@ private fun MoodLineChart(
                     val value = values[index]!!
                     val slot = chartWidth / values.size.coerceAtLeast(1)
                     val x = (slot * index + slot / 2 - 48.dp).coerceIn(0.dp, chartWidth - 96.dp)
-                    val y = (16.dp + (1f - value / 4f) * 112f).coerceIn(0f, 128f).dp
+                    val y = (16f + (1f - value / 4f) * 112f).coerceIn(0f, 128f).dp
                     Text(
                         moodLabels[value.toInt().coerceIn(0, 4)],
                         modifier = Modifier.offset(x = x, y = y),
