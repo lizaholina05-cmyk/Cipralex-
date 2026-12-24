@@ -21,7 +21,6 @@ enum class StatisticsPeriod(val days: Int?) {
 data class StatisticsDay(
   val date: LocalDate,
   val frontMillisByAlter: Map<Int, Long>,
-  val sharedFrontMillisByAlter: Map<Int, Long>,
   val messagesByAlter: Map<Int, Int>,
   val messageCount: Int,
   val moodAverage: Double?,
@@ -33,6 +32,7 @@ data class StatisticsResult(
   val endDate: LocalDate,
   val days: List<StatisticsDay>,
   val frontMillisByAlter: Map<Int, Long>,
+  val sharedFrontMillisByAlter: Map<Int, Long>,
   val messagesByAlter: Map<Int, Int>,
   val messagesByChat: Map<String, Int>,
   val journalEntriesByAlter: Map<Int, Int>,
