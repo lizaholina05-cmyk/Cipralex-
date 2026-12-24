@@ -82,6 +82,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Instant
 
 interface ApiInterface {
+  val avatarScope: CoroutineScope
   val token: StateFlow<String>
   var firebaseMessagingToken: String?
   val initComplete: StateFlow<Boolean>
@@ -231,6 +232,8 @@ internal class ApiInterfaceImpl(
   val coroutineScope: CoroutineScope,
   val platformUtilities: PlatformUtilities
 ) : ApiInterface, InstanceKeeper.Instance {
+  override val avatarScope: CoroutineScope get() = coroutineScope
+
   /* --------------- STATE --------------- */
 
   override val token = MutableStateFlow("")
