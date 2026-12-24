@@ -38,6 +38,8 @@ data class StatisticsResult(
   val totalMessages: Int,
   val moodByDay: Map<LocalDate, Double>,
   val mostFrequentMood: Int?,
+  val mostFrequentMoods: Set<Int>,
+  val moodEntryCount: Int,
   val mealDays: Set<LocalDate>
 )
 
@@ -52,30 +54,45 @@ object StatisticsCalculator {
     journals: List<GlobalJournalEntry>,
     period: StatisticsPeriod,
     now: Instant,
-    zone: TimeZone
+    zone: TimeZone,
+    resetAt: Instant? = null
   ): StatisticsResult {
     val today = now.toLocalDateTime(zone).date
-    val earliest = buildList {
-      fronts.forEach { add(it.timeStart.toLocalDateTime(zone).date) }
-      messages.forEach { add(Instant.fromEpochMilliseconds(it.createdAt).toLocalDateTime(zone).date) }
-      journals.forEach { entry ->
-        entry.mealDate?.let(::add)
-        entry.moodDate?.let(::add)
-      }
-    }.minOrNull() ?: today
-    val startDate = period.days?.let { today.minus(DatePeriod(days = it - 1)) } ?: earliest
-    val endExclusive = today.plus(DatePeriod(days = 1))
-    val startMillis = startDate.atStartOfDayIn(zone).toEpochMilliseconds()
+    val resetMillis = resetAt?.toEpochMilliseconds()
+    val resetDate = resetAt?.toLocalDateTime(zone)?.date
     val nowMillis = now.toEpochMilliseconds()
+
+    val earliestCandidates = buildList {
+      fronts.forEach { front ->
+        val start = maxOf(front.timeStart.toEpochMilliseconds(), resetMillis ?: Long.MIN_VALUE)
+        if (start <= nowMillis) add(Instant.fromEpochMilliseconds(start).toLocalDateTime(zone).date)
+      }
+      messages.forEach { message ->
+        if (message.createdAt <= nowMillis && (resetMillis == null || message.createdAt >= resetMillis)) {
+          add(Instant.fromEpochMilliseconds(message.createdAt).toLocalDateTime(zone).date)
+        }
+      }
+      journals.forEach { entry ->
+        entry.mealDate?.takeIf { resetDate == null || it >= resetDate }?.let(::add)
+        entry.moodDate?.takeIf { resetDate == null || it >= resetDate }?.let(::add)
+        val inserted = entry.insertedAt.toLocalDateTime(zone).date
+        if (resetMillis == null || entry.insertedAt.toEpochMilliseconds() >= resetMillis) add(inserted)
+      }
+    }
+    val earliest = earliestCandidates.minOrNull() ?: today
+    val twelveMonthsAgo = today.minus(DatePeriod(months = 12))
+    val allTimeStart = maxOf(earliest, twelveMonthsAgo, resetDate ?: LocalDate(1, 1, 1))
+    val startDate = period.days?.let { today.minus(DatePeriod(days = it - 1)) } ?: allTimeStart
+    val effectiveStartDate = maxOf(startDate, resetDate ?: LocalDate(1, 1, 1))
+    val endExclusive = today.plus(DatePeriod(days = 1))
+    val startMillis = effectiveStartDate.atStartOfDayIn(zone).toEpochMilliseconds()
     val endMillis = minOf(endExclusive.atStartOfDayIn(zone).toEpochMilliseconds(), nowMillis)
 
-    val intervalsByAlter = fronts
-      .mapNotNull { front ->
-        val start = front.timeStart.toEpochMilliseconds().coerceAtLeast(startMillis)
-        val end = (front.timeEnd ?: now).toEpochMilliseconds().coerceAtMost(endMillis)
-        if (end <= start) null else Triple(front.alterID, start, end)
-      }
-      .groupBy { it.first }
+    val intervalsByAlter = fronts.mapNotNull { front ->
+      val start = maxOf(front.timeStart.toEpochMilliseconds(), startMillis, resetMillis ?: Long.MIN_VALUE)
+      val end = (front.timeEnd ?: now).toEpochMilliseconds().coerceAtMost(endMillis)
+      if (end <= start) null else Triple(front.alterID, start, end)
+    }.groupBy { it.first }
 
     val frontByDay = mutableMapOf<LocalDate, MutableMap<Int, Long>>()
     val frontTotals = mutableMapOf<Int, Long>()
@@ -115,54 +132,56 @@ object StatisticsCalculator {
     val messagesByChat = mutableMapOf<String, Int>()
     var totalMessages = 0
     messages.forEach { message ->
+      if (message.createdAt < startMillis || message.createdAt > nowMillis ||
+        (resetMillis != null && message.createdAt < resetMillis)) return@forEach
       val date = Instant.fromEpochMilliseconds(message.createdAt).toLocalDateTime(zone).date
-      if (date < startDate || date >= endExclusive || message.createdAt > nowMillis) return@forEach
+      if (date < effectiveStartDate || date >= endExclusive) return@forEach
       messagesByDay.getOrPut(date) { mutableMapOf() }
         .let { it[message.senderAlterId] = (it[message.senderAlterId] ?: 0) + 1 }
       messagesByChat[message.chatId] = (messagesByChat[message.chatId] ?: 0) + 1
       totalMessages++
     }
 
-    val moodsByDay = journals
-      .filter { it.mood != null && it.moodDate != null && it.moodDate >= startDate && it.moodDate < endExclusive }
-      .groupBy { it.moodDate!! }
+    val validMoodEntries = journals.filter { entry ->
+      entry.mood != null && entry.moodDate != null &&
+        entry.moodDate!! >= effectiveStartDate && entry.moodDate!! < endExclusive &&
+        (resetDate == null || entry.moodDate!! >= resetDate)
+    }
+    val moodsByDay = validMoodEntries.groupBy { it.moodDate!! }
       .mapValues { (_, entries) -> entries.mapNotNull { it.mood }.average() }
-    val mostFrequentMood = moodsByDay.values
-      .map { it.toInt().coerceIn(0, 4) }
-      .groupingBy { it }.eachCount()
-      .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })?.key
+    val moodCounts = validMoodEntries.mapNotNull { it.mood?.toInt()?.coerceIn(0, 4) }.groupingBy { it }.eachCount()
+    val maxMoodCount = moodCounts.values.maxOrNull() ?: 0
+    val mostFrequentMoods = moodCounts.filterValues { it == maxMoodCount }.keys
+    val mostFrequentMood = mostFrequentMoods.minOrNull()
     val mealDays = journals.mapNotNull { it.mealDate }
-      .filter { it >= startDate && it < endExclusive }.toSet()
+      .filter { it >= effectiveStartDate && it < endExclusive && (resetDate == null || it >= resetDate) }.toSet()
 
-    val journalEntriesByAlter = journals
-      .filter {
-        val date = it.insertedAt.toLocalDateTime(zone).date
-        date >= startDate && date < endExclusive
-      }
-      .flatMap { it.alters.distinct() }
-      .groupingBy { it }.eachCount()
-
+    val journalEntriesByAlter = journals.filter {
+      val insertedMillis = it.insertedAt.toEpochMilliseconds()
+      val date = it.insertedAt.toLocalDateTime(zone).date
+      insertedMillis >= startMillis && insertedMillis <= nowMillis &&
+        date >= effectiveStartDate && date < endExclusive &&
+        (resetMillis == null || insertedMillis >= resetMillis)
+    }.flatMap { it.alters.distinct() }.groupingBy { it }.eachCount()
 
     val days = buildList {
-      var date = startDate
+      var date = effectiveStartDate
       while (date < endExclusive) {
         val dailyMessages = messagesByDay[date].orEmpty()
-        add(
-          StatisticsDay(
-            date = date,
-            frontMillisByAlter = frontByDay[date].orEmpty(),
-            messagesByAlter = dailyMessages,
-            messageCount = dailyMessages.values.sum(),
-            moodAverage = moodsByDay[date],
-            mealMarked = date in mealDays
-          )
-        )
+        add(StatisticsDay(
+          date = date,
+          frontMillisByAlter = frontByDay[date].orEmpty(),
+          messagesByAlter = dailyMessages,
+          messageCount = dailyMessages.values.sum(),
+          moodAverage = moodsByDay[date],
+          mealMarked = date in mealDays
+        ))
         date = date.plus(DatePeriod(days = 1))
       }
     }
 
     return StatisticsResult(
-      startDate = startDate,
+      startDate = effectiveStartDate,
       endDate = today,
       days = days,
       frontMillisByAlter = frontTotals,
@@ -173,6 +192,8 @@ object StatisticsCalculator {
       totalMessages = totalMessages,
       moodByDay = moodsByDay,
       mostFrequentMood = mostFrequentMood,
+      mostFrequentMoods = mostFrequentMoods,
+      moodEntryCount = validMoodEntries.size,
       mealDays = mealDays
     )
   }
