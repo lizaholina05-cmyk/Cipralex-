@@ -860,4 +860,22 @@
     <string name="debug_test_second_prefix">Повторный импорт: альтеров </string>
     <string name="debug_test_second_groups">, групп </string>
     <string name="debug_test_second_fronts">, записей фронта </string>
+    <string name="statistics_title">Statistics</string>
+    <string name="statistics_back">Back</string>
+    <string name="statistics_period_7_days">7 days</string>
+    <string name="statistics_period_30_days">30 days</string>
+    <string name="statistics_period_all_time">All time</string>
+    <string name="statistics_loading">Loading…</string>
+    <string name="statistics_no_data">No data yet</string>
+    <string name="statistics_front_time">Front time</string>
+    <string name="statistics_simultaneous_note">The total may exceed 100% when alters front simultaneously.</string>
+    <string name="statistics_messages">Messages</string>
+    <string name="statistics_by_alter">By alter</string>
+    <string name="statistics_most_active_chats">Most active chats</string>
+    <string name="statistics_overall_state">Overall state</string>
+    <string name="statistics_most_frequent_state">Most frequent state</string>
+    <string name="statistics_food">Food</string>
+    <string name="statistics_meal_days">Marked days</string>
+    <string name="statistics_top_alters">Top alters</string>
+    <string name="statistics_deleted_alter">Deleted alter</string>
 </resources>
