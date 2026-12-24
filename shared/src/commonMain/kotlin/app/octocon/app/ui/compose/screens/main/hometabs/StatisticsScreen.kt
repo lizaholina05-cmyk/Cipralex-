@@ -447,14 +447,15 @@ fun StatisticsScreen(
                         Text(Res.string.statistics_data_since.compose.replace("%1\$s", formatFullDate(result.startDate)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     val monthlyMoodMode = displayedPeriod == StatisticsPeriod.ALL_TIME && result.days.size > 31
+                    val monthKeys = result.days.map { "${it.date.year}-${it.date.monthNumber.toString().padStart(2, '0')}" }.distinct()
                     val moodValues: List<Float?> = if (monthlyMoodMode) {
-                        result.moodByMonth.toSortedMap().values.map { it.toFloat() }
+                        monthKeys.map { result.moodByMonth[it]?.toFloat() }
                     } else result.days.map { it.moodValue?.toFloat() }
                     if (moodValues.all { it == null }) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
                         val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
-                        val chartLabels = if (monthlyMoodMode) result.moodByMonth.toSortedMap().keys.map { key ->
+                        val chartLabels = if (monthlyMoodMode) monthKeys.map { key ->
                             val month = key.substringAfter('-').toIntOrNull() ?: 1
                             monthName(month) + " " + key.substringBefore('-')
                         } else result.days.map { formatShortDate(it.date) }
