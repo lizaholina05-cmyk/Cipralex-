@@ -128,7 +128,12 @@ fun StatisticsScreen(
     var resetAtMillis by remember { mutableStateOf<Long?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(period, resetAtMillis) {
+    val frontHistoryRevision by component.frontHistory.collectAsState()
+    val journalRevision by component.globalJournals.collectAsState()
+    val alterRevision by component.alters.collectAsState()
+    val messageRevision by component.localChatStore.messages.collectAsState()
+
+    LaunchedEffect(period, resetAtMillis, frontHistoryRevision, journalRevision, alterRevision, messageRevision) {
         loading = true
         snapshot = withContext(Dispatchers.IO) {
             val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
@@ -358,7 +363,8 @@ fun StatisticsScreen(
                             color = selectedSlice?.color ?: colors.primary,
                             labels = result.days.map { formatShortDate(it.date) },
                             allTime = period == StatisticsPeriod.ALL_TIME,
-                            durationValues = true
+                            durationValues = true,
+                            groupKeys = result.days.map { it.date.toString() }
                         )
                     }
                 }
@@ -371,7 +377,7 @@ fun StatisticsScreen(
                         Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(Res.string.statistics_total_messages_label.compose, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                         Text(Res.string.statistics_messages_by_days.compose, style = MaterialTheme.typography.titleSmall)
-                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, period == StatisticsPeriod.ALL_TIME)
+                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, period == StatisticsPeriod.ALL_TIME, groupKeys = result.days.map { it.date.toString() })
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
                             val alter = alterMap[id]
@@ -406,7 +412,7 @@ fun StatisticsScreen(
                     if (moods.all { it == null }) {
                         Text(Res.string.statistics_no_data.compose, color = colors.onSurfaceVariant)
                     } else {
-                        MoodLineChart(values = moods, dateLabels = result.days.map { it.date.toString() }, color = colors.tertiary)
+                        MoodLineChart(values = moods, dateLabels = result.days.map { formatShortDate(it.date) }, color = colors.tertiary)
                         Text(Res.string.statistics_mood_entries_count.compose + ": " + result.moodEntryCount, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         if (result.mostFrequentMoods.isNotEmpty()) {
                             val moodNames = listOf(Res.string.mood_very_bad.compose, Res.string.mood_bad.compose, Res.string.mood_normal.compose, Res.string.mood_good.compose, Res.string.mood_excellent.compose)
@@ -579,50 +585,69 @@ private fun DailyBars(
     labels: List<String>,
     allTime: Boolean,
     durationValues: Boolean = false,
+    groupKeys: List<String> = labels,
     modifier: Modifier = Modifier
 ) {
-    val grouped = remember(values, labels, allTime) {
-        if (!allTime || values.size <= 14) values.indices.map { values[it] to labels.getOrElse(it) { "" } }
-        else values.indices.groupBy { labels[it].take(7) }.values.map { group ->
-            group.sumOf { values[it].toDouble() }.toFloat() to labels[group.last()].take(7)
+    val grouped = remember(values, labels, allTime, groupKeys) {
+        if (!allTime || values.size <= 31) {
+            values.indices.map { values[it] to labels.getOrElse(it) { "" } }
+        } else {
+            values.indices.groupBy { groupKeys.getOrElse(it) { "" }.take(7) }.values.map { group ->
+                group.sumOf { values[it].toDouble() }.toFloat() to formatMonthKey(groupKeys[group.first()].take(7))
+            }
         }
     }
     var selected by remember(grouped) { mutableStateOf<Int?>(null) }
-    Column(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped) {
-            detectTapGestures { point ->
-                if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+    val scroll = rememberScrollState()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val slotWidth = 52.dp
+        val chartWidth = maxOf(maxWidth, slotWidth * grouped.size)
+        Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
+            val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
+            Text("Макс. ${maxValue.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Canvas(Modifier.fillMaxWidth().height(104.dp).pointerInput(grouped, chartWidth) {
+                detectTapGestures { point ->
+                    if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+                }
+            }) {
+                if (grouped.isEmpty()) return@Canvas
+                val max = grouped.maxOf { it.first }.coerceAtLeast(1f)
+                val baseline = size.height - 8.dp.toPx()
+                val slot = size.width / grouped.size
+                val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
+                drawLine(color.copy(alpha = 0.5f), Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
+                grouped.forEachIndexed { index, item ->
+                    val barHeight = (item.first / max) * (baseline - 4.dp.toPx())
+                    val x = index * slot + (slot - barWidth) / 2f
+                    drawRoundRect(
+                        color = if (selected == index) color else color.copy(alpha = 0.8f),
+                        topLeft = Offset(x, baseline - barHeight),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    )
+                }
             }
-        }) {
-            if (grouped.isEmpty()) return@Canvas
-            val maxValue = grouped.maxOf { it.first }.coerceAtLeast(1f)
-            val baseline = size.height - 18.dp.toPx()
-            val slot = size.width / grouped.size
-            val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
-            drawLine(color.copy(alpha = 0.5f), Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
-            grouped.forEachIndexed { index, item ->
-                val barHeight = (item.first / maxValue) * (baseline - 4.dp.toPx())
-                val x = index * slot + (slot - barWidth) / 2f
-                drawRoundRect(
-                    color = if (selected == index) color else color.copy(alpha = 0.8f),
-                    topLeft = Offset(x, baseline - barHeight),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                )
-            }
-        }
-        if (grouped.isNotEmpty()) {
-            val ticks = if (grouped.size <= 7) grouped.indices.toList() else listOf(0, grouped.size / 2, grouped.lastIndex).distinct()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                ticks.forEach { index ->
-                    Text(grouped[index].second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Row(Modifier.fillMaxWidth()) {
+                grouped.forEach { item ->
+                    Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
+                        Text(item.second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    }
                 }
             }
             selected?.let { index ->
-                Text(grouped[index].second + ": " + grouped[index].first.toLong(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val valueText = if (durationValues) formatDuration(grouped[index].first.toLong())
+                    else "${grouped[index].first.toInt()} сообщений"
+                Text("${grouped[index].second}: $valueText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
+}
+
+private fun formatMonthKey(key: String): String {
+    val month = key.substringAfter('-', "").toIntOrNull() ?: return key
+    val year = key.substringBefore('-')
+    val months = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+    return (months.getOrNull(month - 1) ?: key) + " " + year
 }
 
 @Composable
