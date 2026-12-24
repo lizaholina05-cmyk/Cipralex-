@@ -67,7 +67,7 @@ class ImageCropper(
   suspend fun getCompressedImage(): ByteArray {
     val image = selectedImage.value ?: error("No image selected")
     // Keep the cropped preview alive until the avatar upload and decoded replacement complete.
-    return withContext(coroutineScope.coroutineContext + Dispatchers.Default) {
+    return withContext(Dispatchers.Default) {
       image.compress()
     }
   }
