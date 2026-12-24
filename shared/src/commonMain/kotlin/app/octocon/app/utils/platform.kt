@@ -197,6 +197,15 @@ interface CommonPlatformUtilities {
 
   fun updateWidgets(sessionInvalidated: Boolean = false)
 
+  // Android-only local journal reminders. Defaults keep other targets source-compatible.
+  fun areJournalReminderNotificationsEnabled(): Boolean = true
+  fun openJournalReminderNotificationSettings() = Unit
+  fun canScheduleExactJournalReminders(): Boolean = true
+  fun openExactJournalReminderSettings() = Unit
+  fun scheduleJournalReminder(entryID: String, triggerAtMillis: Long, exact: Boolean): Boolean = false
+  fun cancelJournalReminder(entryID: String) = Unit
+  fun rescheduleJournalReminders() = Unit
+
   // Android can surface the local front state without requiring a network connection.
   fun updateFrontNotification(names: List<String>, frontChanged: Boolean) = Unit
 
