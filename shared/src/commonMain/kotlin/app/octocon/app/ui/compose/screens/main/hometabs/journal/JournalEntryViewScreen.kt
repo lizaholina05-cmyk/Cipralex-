@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -17,12 +18,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DinnerDining
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
@@ -33,8 +36,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.PopupProperties
 import app.octocon.app.api.model.MyAlter
 import app.octocon.app.ui.compose.LocalChildPanelsMode
@@ -85,10 +92,22 @@ import io.kamel.core.utils.cacheControl
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
 import kotlinx.coroutines.delay
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.math.roundToInt
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.confirm
 import octoconapp.shared.generated.resources.delete_journal_entry
 import octoconapp.shared.generated.resources.name_avatar
+import octoconapp.shared.generated.resources.meal_toggle_content_description
+import octoconapp.shared.generated.resources.overall_state
+import octoconapp.shared.generated.resources.mood_not_set
+import octoconapp.shared.generated.resources.mood_very_bad
+import octoconapp.shared.generated.resources.mood_bad
+import octoconapp.shared.generated.resources.mood_normal
+import octoconapp.shared.generated.resources.mood_good
+import octoconapp.shared.generated.resources.mood_excellent
 import octoconapp.shared.generated.resources.revert_changes
 import octoconapp.shared.generated.resources.saving
 import octoconapp.shared.generated.resources.tooltip_revert_changes_desc
@@ -115,6 +134,9 @@ fun JournalEntryViewScreen(
   val title by model.title.collectAsState()
   val color by model.color.collectAsState()
   val contentState by model.contentState.collectAsState()
+  val mealDate by model.mealDate.collectAsState()
+  val mood by model.mood.collectAsState()
+  val entryHasChanged by model.entryHasChanged.collectAsState()
   val showUnencryptedWarning by model.showUnencryptedWarning.collectAsState()
 
   val alters by model.alters.collectAsState()
@@ -207,7 +229,14 @@ fun JournalEntryViewScreen(
               ready = isLoaded,
               revertChanges = model::revertChanges,
               launchChangeColor = { colorDialogOpen = true },
-              launchDeleteEntry = { deleteEntryDialogOpen = true }
+              launchDeleteEntry = { deleteEntryDialogOpen = true },
+              mealMarked = mealDate != null,
+              toggleMeal = {
+                model.updateMealDate(
+                  if (mealDate == null) Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+                  else null
+                )
+              }
             )
           },
           titleTextState = titleTextState,
@@ -218,7 +247,7 @@ fun JournalEntryViewScreen(
       },
       floatingActionButton = {
         AnimatedVisibility(
-          visible = isEditing,
+          visible = isEditing || entryHasChanged,
           enter = fadeIn(effectsSpec()),
           exit = fadeOut(effectsSpec())
         ) {
@@ -351,6 +380,12 @@ fun JournalEntryViewScreen(
               )
             }
           }
+          item {
+            JournalMoodSlider(
+              mood = mood,
+              updateMood = model::updateMood
+            )
+          }
         }
 
         if (showUnencryptedWarning) {
@@ -420,6 +455,51 @@ fun JournalEntryViewScreen(
 }
 
 @Composable
+private fun JournalMoodSlider(
+  mood: Int?,
+  updateMood: (Int?) -> Unit
+) {
+  val haptics = LocalHapticFeedback.current
+  val labels = listOf(
+    Res.string.mood_very_bad.compose,
+    Res.string.mood_bad.compose,
+    Res.string.mood_normal.compose,
+    Res.string.mood_good.compose,
+    Res.string.mood_excellent.compose
+  )
+
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp, end = 8.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(8.dp)
+  ) {
+    Text(
+      text = Res.string.overall_state.compose,
+      style = MaterialTheme.typography.titleSmall,
+      textAlign = TextAlign.Center
+    )
+    Slider(
+      value = (mood ?: 2).toFloat(),
+      onValueChange = { rawValue ->
+        val nextValue = rawValue.roundToInt().coerceIn(0, 4)
+        if (nextValue != mood) {
+          updateMood(nextValue)
+          haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+      },
+      steps = 3,
+      valueRange = 0f..4f,
+      modifier = Modifier.fillMaxWidth()
+    )
+    Text(
+      text = mood?.let { labels[it] } ?: Res.string.mood_not_set.compose,
+      style = MaterialTheme.typography.bodySmall,
+      textAlign = TextAlign.Center
+    )
+  }
+}
+
+@Composable
 private fun DetachAlterContextSheet(
   onDismissRequest: () -> Unit,
   alter: MyAlter,
@@ -443,13 +523,23 @@ private fun RowScope.TopBarActions(
   ready: Boolean,
   revertChanges: () -> Unit,
   launchChangeColor: () -> Unit,
-  launchDeleteEntry: () -> Unit
+  launchDeleteEntry: () -> Unit,
+  mealMarked: Boolean,
+  toggleMeal: () -> Unit
 ) {
   var isExpanded by savedState(false)
   IconButton(onClick = launchChangeColor) {
     Icon(
       imageVector = Icons.Rounded.Brush,
       contentDescription = "Change color"
+    )
+  }
+  IconButton(onClick = toggleMeal) {
+    Icon(
+      imageVector = Icons.Rounded.DinnerDining,
+      contentDescription = Res.string.meal_toggle_content_description.compose,
+      tint = if (mealMarked) MaterialTheme.colorScheme.primary
+      else MaterialTheme.colorScheme.onSurfaceVariant
     )
   }
   Box {
