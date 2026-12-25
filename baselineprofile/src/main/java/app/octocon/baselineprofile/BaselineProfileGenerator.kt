@@ -2,6 +2,7 @@ package app.octocon.baselineprofile
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
 import androidx.test.filters.LargeTest
 
 import org.junit.Rule
@@ -54,14 +55,46 @@ class BaselineProfileGenerator {
       pressHome()
       startActivityAndWait()
 
-      // TODO Write more interactions to optimize advanced journeys of your app.
-      // For example:
-      // 1. Wait until the content is asynchronously loaded
-      // 2. Scroll the feed content
-      // 3. Navigate to detail screen
+      // Exercise the alter list, local chats list, and a conversation feed.
+      // Labels are localized, so support both bundled English and Russian resources.
+      device.waitForIdle()
 
-      // Check UiAutomator documentation for more information how to interact with the app.
-      // https://d.android.com/training/testing/other-components/ui-automator
+      val altersTab = device.findObject(By.text("Alters"))
+        ?: device.findObject(By.text("Альтеры"))
+      altersTab?.click()
+      device.waitForIdle()
+      device.swipe(
+        device.displayWidth / 2,
+        device.displayHeight * 3 / 4,
+        device.displayWidth / 2,
+        device.displayHeight / 4,
+        12
+      )
+
+      val chatsTab = device.findObject(By.text("Chats"))
+        ?: device.findObject(By.text("Чаты"))
+      chatsTab?.click()
+      device.waitForIdle()
+      device.swipe(
+        device.displayWidth / 2,
+        device.displayHeight * 3 / 4,
+        device.displayWidth / 2,
+        device.displayHeight / 4,
+        12
+      )
+
+      // Open the always-present general chat when it is visible, then exercise message scrolling.
+      device.findObject(By.text("Общий чат"))?.click()
+      device.waitForIdle()
+      device.swipe(
+        device.displayWidth / 2,
+        device.displayHeight * 3 / 4,
+        device.displayWidth / 2,
+        device.displayHeight / 4,
+        12
+      )
+
+      // UiAutomator reference: https://d.android.com/training/testing/other-components/ui-automator
     }
   }
 }
