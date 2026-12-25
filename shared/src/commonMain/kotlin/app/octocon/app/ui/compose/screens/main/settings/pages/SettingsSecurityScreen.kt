@@ -542,7 +542,11 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     onDismissRequest = {
       if (!busy) {
         confirmFileRestore = false
-        scope.launch { withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() } }
+        busy = true
+        scope.launch {
+          withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() }
+          busy = false
+        }
       }
     },
     title = { Text("Восстановить из ZIP-файла?") },
@@ -552,14 +556,16 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
         confirmFileRestore = false
         busy = true
         platform.restoreSelectedLocalBackup { result ->
-          busy = false
-          scope.launch { withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() } }
-          if (result != null && result.isEmpty()) {
-            api.logOut()
-            api.loadClient("", component.settings)
-            message = "Данные восстановлены из файла."
-          } else {
-            message = result ?: "Не удалось восстановить данные из файла."
+          scope.launch {
+            withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() }
+            busy = false
+            if (result != null && result.isEmpty()) {
+              api.logOut()
+              api.loadClient("", component.settings)
+              message = "Данные восстановлены из файла."
+            } else {
+              message = result ?: "Не удалось восстановить данные из файла."
+            }
           }
         }
       }, enabled = !busy) { Text("Восстановить") }
@@ -567,7 +573,11 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     dismissButton = {
       TextButton(onClick = {
         confirmFileRestore = false
-        scope.launch { withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() } }
+        busy = true
+        scope.launch {
+          withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() }
+          busy = false
+        }
       }, enabled = !busy) { Text("Отмена") }
     }
   )
