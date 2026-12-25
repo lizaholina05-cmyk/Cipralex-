@@ -116,10 +116,10 @@ fun JournalEntryListScreen(
   val sortedJournalEntries by derive {
     if (!journalEntries.isSuccess) return@derive emptyList()
 
-    val pinnedEntries = journalEntries.ensureData.filter { it.pinned }
-    val unpinnedEntries = journalEntries.ensureData.filter { !it.pinned }
-
-    pinnedEntries + unpinnedEntries
+    journalEntries.ensureData.sortedWith(
+      compareByDescending<GlobalJournalEntry> { it.pinned }
+        .thenByDescending { it.insertedAt }
+    )
   }
 
   var createJournalEntryDialogOpen by state(false)
