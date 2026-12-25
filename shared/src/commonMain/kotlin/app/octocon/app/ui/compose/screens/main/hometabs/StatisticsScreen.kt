@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import app.octocon.app.utils.BackHandler
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,6 +149,9 @@ fun StatisticsScreen(
     var showAllTopAlters by remember { mutableStateOf(false) }
     var resetAtMillis by remember { mutableStateOf<Long?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
+    BackHandler(enabled = true) {
+        if (showResetDialog) showResetDialog = false else onBack()
+    }
     var refreshRevision by remember { mutableIntStateOf(0) }
     val localAvatarCache = remember { mutableStateMapOf<String, ImageBitmap>() }
 
@@ -245,6 +250,17 @@ fun StatisticsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .pointerInput(showResetDialog) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { _, amount -> totalDrag += amount },
+                        onDragEnd = {
+                            if (!showResetDialog && totalDrag >= 64.dp.toPx()) onBack()
+                            totalDrag = 0f
+                        },
+                        onDragCancel = { totalDrag = 0f }
+                    )
+                }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
