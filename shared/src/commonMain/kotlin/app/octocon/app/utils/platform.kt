@@ -129,6 +129,11 @@ interface CommonPlatformUtilities {
   fun localBackupInfo(): String? = null
   fun createLocalBackup(): Boolean = false
   fun restoreLocalBackup(): Boolean = false
+  /** Null result means the system document picker was cancelled; empty string means success. */
+  fun exportLocalBackupToFile(fileName: String, onResult: (String?) -> Unit) = onResult("Экспорт резервной копии недоступен на этой платформе.")
+  fun selectLocalBackupFile(onResult: (String?) -> Unit) = onResult("Импорт резервной копии недоступен на этой платформе.")
+  fun restoreSelectedLocalBackup(onResult: (String?) -> Unit) = onResult("Импорт резервной копии недоступен на этой платформе.")
+  fun discardSelectedLocalBackup() = Unit
   fun deleteLocalBackup() = Unit
   fun shareJsonFile(fileName: String, contents: String): Boolean = false
   fun storeLocalAvatar(alterID: Int, bytes: ByteArray): String? = null
