@@ -125,6 +125,8 @@ interface CommonPlatformUtilities {
   fun readLocalData(fileName: String): String? = null
   /** Strict read for critical stores: distinguishes a missing file from an unreadable one. */
   fun readLocalDataStrict(fileName: String): String? = readLocalData(fileName)
+  /** Stable file revision token, or null when the platform cannot provide one cheaply. */
+  fun localDataRevision(fileName: String): String? = null
   fun writeLocalData(fileName: String, contents: String) = Unit
   fun localBackupInfo(): String? = null
   fun createLocalBackup(): Boolean = false
