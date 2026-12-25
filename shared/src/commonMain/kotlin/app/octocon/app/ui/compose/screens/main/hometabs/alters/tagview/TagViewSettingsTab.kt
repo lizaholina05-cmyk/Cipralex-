@@ -93,12 +93,11 @@ fun TagViewSettingsTab(
   var setParentTagDialogOpen by savedState(false)
 
   val deepChildTagIDs by derive {
-    when (tags) {
-      is APIState.Success -> getTagChildren(
-        apiTag!!,
-        tags.ensureData
-      ).map { it.id }
-      else -> emptyList()
+    val currentTag = apiTag
+    if (tags !is APIState.Success || currentTag == null) {
+      emptyList()
+    } else {
+      getTagChildren(currentTag, tags.ensureData).map { it.id }
     }
   }
 
