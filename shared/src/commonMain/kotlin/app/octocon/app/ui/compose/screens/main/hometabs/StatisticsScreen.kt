@@ -229,7 +229,10 @@ fun StatisticsScreen(
                     TextButton(onClick = {
                         val reset = Clock.System.now().toEpochMilliseconds()
                         component.platformUtilities.writeLocalData("octocon-local-stats-reset.json", reset.toString())
+                        snapshot = null
+                        selectedAlterId = null
                         resetAtMillis = reset
+                        refreshRevision++
                         showResetDialog = false
                     }) { Text(Res.string.statistics_reset_confirm.compose) }
                 },
