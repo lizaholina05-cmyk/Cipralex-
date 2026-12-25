@@ -433,8 +433,12 @@ class MainActivity : AppCompatActivity() {
           val destination = filesDir.resolve(relative)
           destination.parentFile?.mkdirs()
           val replacement = destination.resolveSibling(destination.name + ".restore-tmp")
-          staged.copyTo(replacement, overwrite = true)
-          check(replacement.renameTo(destination)) { "Не удалось заменить $relative" }
+          try {
+            staged.copyTo(replacement, overwrite = true)
+            check(replacement.renameTo(destination)) { "Не удалось заменить $relative" }
+          } finally {
+            replacement.delete()
+          }
         }
         if (!includedStatsReset) {
           val staleStatsReset = filesDir.resolve("octocon-local-stats-reset.json")
