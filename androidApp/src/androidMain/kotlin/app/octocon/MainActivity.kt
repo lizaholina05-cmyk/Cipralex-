@@ -470,7 +470,6 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
-  @OptIn(DelicateCoroutinesApi::class)
   private val platformUtilities = object : PlatformUtilities {
     override fun exitApplication(exitApplicationType: ExitApplicationType) {
       window.setFlags(
