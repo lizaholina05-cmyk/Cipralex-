@@ -158,7 +158,7 @@ fun StatisticsScreen(
     var selectedAlterId by remember { mutableStateOf<Int?>(null) }
     var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
     var showAllTopAlters by remember { mutableStateOf(false) }
-    var resetAtMillis by remember { mutableStateOf<Long?>(null) }
+    var resetAtMillis by remember { mutableStateOf(component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()) }
     var showResetDialog by remember { mutableStateOf(false) }
     BackHandler(enabled = true) {
         if (showResetDialog) showResetDialog = false else onBack()
@@ -173,8 +173,17 @@ fun StatisticsScreen(
     val journalRevision by component.globalJournals.collectAsState()
     val alterRevision by component.alters.collectAsState()
     val messageRevision by component.localChatStore.messages.collectAsState()
+    val localChatStoreLoaded by component.localChatStore.isLoaded.collectAsState()
 
-    LaunchedEffect(period, resetAtMillis, refreshRevision, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
+    LaunchedEffect(refreshRevision) {
+        component.localChatStore.load(reason = "statistics")
+    }
+
+    LaunchedEffect(period, resetAtMillis, refreshRevision, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision, localChatStoreLoaded) {
+        if (!localChatStoreLoaded) {
+            snapshot = null
+            return@LaunchedEffect
+        }
         val currentAlters = (alterRevision as? app.octocon.app.api.APIState.Success)?.data
         if (currentAlters == null) {
             // Loading/error is not evidence that every alter was deleted.
@@ -183,8 +192,6 @@ fun StatisticsScreen(
         }
         val validAlterIds = currentAlters.mapTo(mutableSetOf()) { it.id }
         val loaded = withContext(Dispatchers.IO) {
-            val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
-            val effectiveReset = savedReset ?: resetAtMillis
             val fronts = component.platformUtilities.readLocalData("octocon-local-fronts.json")
                 ?.let { runCatching { globalSerializer.decodeFromString<List<MyFront>>(it) }.getOrNull() }
                 .orEmpty()
@@ -192,7 +199,6 @@ fun StatisticsScreen(
                 ?.let { runCatching { globalSerializer.decodeFromString<List<GlobalJournalEntry>>(it) }.getOrNull() }
                 .orEmpty()
 
-            component.localChatStore.load(reason = "statistics")
             val messages = component.localChatStore.messages.value
             val chats = component.localChatStore.chats.value.associateBy { it.id }
 
@@ -204,14 +210,13 @@ fun StatisticsScreen(
                     period = period,
                     now = Clock.System.now(),
                     zone = TimeZone.currentSystemDefault(),
-                    resetAt = effectiveReset?.let { kotlin.time.Instant.fromEpochMilliseconds(it) },
+                    resetAt = resetAtMillis?.let { kotlin.time.Instant.fromEpochMilliseconds(it) },
                     existingAlterIds = validAlterIds
                 )
             }
-            StatisticsSnapshot(result, currentAlters, chats, period) to effectiveReset
+            StatisticsSnapshot(result, currentAlters, chats, period)
         }
-        snapshot = loaded.first
-        if (resetAtMillis != loaded.second) resetAtMillis = loaded.second
+        snapshot = loaded
         val availableAlterIds = snapshot?.result?.frontMillisByAlter?.keys.orEmpty()
         if (selectedAlterId == null || selectedAlterId !in availableAlterIds) {
             selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
