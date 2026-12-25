@@ -1389,18 +1389,34 @@ internal class ApiInterfaceImpl(
       val start = today.minus(DatePeriod(days = days - 1))
       val generated = buildList {
         repeat(days) { index ->
+          val date = start.plus(DatePeriod(days = index))
+          val entryTime = Instant.fromEpochMilliseconds(
+            date.atStartOfDayIn(zone).toEpochMilliseconds() + (10 + index % 9) * 60 * 60 * 1000L
+          )
+          add(GlobalJournalEntry(
+            id = "debug-diary-$days-$index",
+            title = "Тестовая запись дневника \${index + 1}",
+            content = "Автоматически созданная запись за \${date}.",
+            locked = false,
+            pinned = false,
+            insertedAt = entryTime,
+            updatedAt = entryTime,
+            userId = "local-guest",
+            alters = emptyList()
+          ))
           if (index % 6 != 2) {
             add(GlobalJournalEntry(
               id = "debug-mood-$days-$index",
               title = "Тестовое состояние",
+              content = "Тестовая отметка общего состояния за \${date}.",
               locked = false,
               pinned = false,
-              insertedAt = now,
-              updatedAt = now,
+              insertedAt = entryTime,
+              updatedAt = entryTime,
               userId = "local-guest",
               alters = emptyList(),
               mood = (index * 3 + days) % 5,
-              moodDate = start.plus(DatePeriod(days = index))
+              moodDate = date
             ))
           }
         }
@@ -1424,20 +1440,24 @@ internal class ApiInterfaceImpl(
       val mealNames = listOf("Завтрак", "Обед", "Ужин", "Перекус")
       val generated = buildList {
         repeat(days) { dayIndex ->
+          val date = start.plus(DatePeriod(days = dayIndex))
           val count = if (dayIndex % 5 == 3) 1 else 2
           repeat(count) { mealIndex ->
             val mealNumber = (dayIndex * 2 + mealIndex) % mealNames.size
+            val entryTime = Instant.fromEpochMilliseconds(
+              date.atStartOfDayIn(zone).toEpochMilliseconds() + (8 + mealIndex * 5) * 60 * 60 * 1000L
+            )
             add(GlobalJournalEntry(
               id = "debug-meal-$days-$dayIndex-$mealIndex",
-              title = "Тестовая запись: ${mealNames[mealNumber]}",
+              title = "Тестовая запись: \${mealNames[mealNumber]}",
               content = "Автоматически созданная запись для проверки статистики питания.",
               locked = false,
               pinned = false,
-              insertedAt = now,
-              updatedAt = now,
+              insertedAt = entryTime,
+              updatedAt = entryTime,
               userId = "local-guest",
               alters = emptyList(),
-              mealDate = start.plus(DatePeriod(days = dayIndex))
+              mealDate = date
             ))
           }
         }
@@ -1457,7 +1477,7 @@ internal class ApiInterfaceImpl(
       val remainingFronts = fronts.filterNot { it.front.id.startsWith("debug-front-") }
       val journals = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
       val remainingJournals = journals.filterNot {
-        it.id.startsWith("debug-mood-") || it.id.startsWith("debug-meal-")
+        it.id.startsWith("debug-mood-") || it.id.startsWith("debug-meal-") || it.id.startsWith("debug-diary-")
       }
       val removed = (fronts.size - remainingFronts.size) + (journals.size - remainingJournals.size)
       _fronts.value = APIState.Success(remainingFronts)
@@ -1521,7 +1541,7 @@ internal class ApiInterfaceImpl(
       val tags = (_tags.value as? APIState.Success)?.data.orEmpty()
         .filterNot { it.id.startsWith("debug-group-") }
       val journals = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
-        .filterNot { it.id.startsWith("debug-mood-") || it.id.startsWith("debug-meal-") }
+        .filterNot { it.id.startsWith("debug-mood-") || it.id.startsWith("debug-meal-") || it.id.startsWith("debug-diary-") }
       _globalJournals.value = APIState.Success(journals)
       platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(journals))
       _alters.value = APIState.Success(remainingAlters)
