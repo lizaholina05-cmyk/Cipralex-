@@ -183,7 +183,8 @@ object StatisticsCalculator {
     val validMoodEntries = journals.filter { entry ->
       entry.mood != null && entry.moodDate != null &&
         entry.moodDate!! >= effectiveStartDate && entry.moodDate!! < endExclusive &&
-        (resetDate == null || entry.moodDate!! >= resetDate)
+        (resetDate == null || entry.moodDate!! >= resetDate) &&
+        (resetMillis == null || entry.insertedAt.toEpochMilliseconds() >= resetMillis)
     }
     fun mostFrequentMood(entries: List<GlobalJournalEntry>): Int? {
       if (entries.isEmpty()) return null
@@ -206,8 +207,12 @@ object StatisticsCalculator {
     val moodsByMonth = validMoodEntries.groupBy { it.moodDate!!.toString().take(7) }
       .mapValues { (_, entries) -> mostFrequentMood(entries)!! }
     val mostFrequentMood = mostFrequentMood(validMoodEntries)
-    val mealDays = journals.mapNotNull { it.mealDate }
-      .filter { it >= effectiveStartDate && it < endExclusive && (resetDate == null || it >= resetDate) }.toSet()
+    val mealDays = journals.filter { entry ->
+      val date = entry.mealDate
+      date != null && date >= effectiveStartDate && date < endExclusive &&
+        (resetDate == null || date >= resetDate) &&
+        (resetMillis == null || entry.insertedAt.toEpochMilliseconds() >= resetMillis)
+    }.mapNotNull { it.mealDate }.toSet()
 
     val journalEntriesByAlter = journals.filter {
       val insertedMillis = it.insertedAt.toEpochMilliseconds()
