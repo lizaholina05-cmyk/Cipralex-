@@ -617,11 +617,9 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     val current = _messages.value
     val removed = current.filter { it.id in idsToDelete }
     if (removed.isEmpty()) return
-    val remaining = current
-      .filterNot { it.id in idsToDelete }
-      .map { message ->
-        if (message.replyToId?.let { it in idsToDelete } == true) message.copy(replyToId = null) else message
-      }
+    // Keep replyToId values that point at removed messages. The UI can still show
+    // the reply relationship and the "message deleted" placeholder instead of erasing it.
+    val remaining = current.filterNot { it.id in idsToDelete }
 
     _messages.value = remaining
     val latest = remaining.lastOrNull { it.chatId == chatId }
