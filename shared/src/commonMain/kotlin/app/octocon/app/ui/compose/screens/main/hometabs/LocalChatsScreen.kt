@@ -80,6 +80,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1420,6 +1421,7 @@ fun LocalChatsScreen(
                         val message = album[page]
                         Box(
                             Modifier.fillMaxSize()
+                                .clipToBounds()
                                 .pointerInput(page) {
                                     awaitEachGesture {
                                         var previousCentroid: Offset? = null
@@ -1509,10 +1511,11 @@ fun LocalChatsScreen(
                                     )
                                 }
                                 .graphicsLayer {
-                                    scaleX = zoomScale.floatValue
-                                    scaleY = zoomScale.floatValue
-                                    translationX = zoomOffsetX.floatValue
-                                    translationY = zoomOffsetY.floatValue
+                                    val isCurrentPage = page == pagerState.currentPage
+                                    scaleX = if (isCurrentPage) zoomScale.floatValue else 1f
+                                    scaleY = if (isCurrentPage) zoomScale.floatValue else 1f
+                                    translationX = if (isCurrentPage) zoomOffsetX.floatValue else 0f
+                                    translationY = if (isCurrentPage) zoomOffsetY.floatValue else 0f
                                 }
                         ) {
                             ChatMediaPreview(
