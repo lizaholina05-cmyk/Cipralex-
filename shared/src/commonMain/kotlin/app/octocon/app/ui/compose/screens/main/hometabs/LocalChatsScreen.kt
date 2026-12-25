@@ -208,6 +208,7 @@ fun LocalChatsScreen(
     var renameTarget by remember { mutableStateOf<ChatEntity?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ChatEntity?>(null) }
+    var clearHistoryTarget by remember { mutableStateOf<ChatEntity?>(null) }
     var actionChat by remember { mutableStateOf<ChatEntity?>(null) }
     var participantsTarget by remember { mutableStateOf<ChatEntity?>(null) }
     var editParticipantIds by remember { mutableStateOf(setOf<Int>()) }
@@ -757,16 +758,17 @@ fun LocalChatsScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (chat.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат",
-                                            style = LocalChatType.bodyMedium,
-                                            color = chatUi.danger
-                                        )
-                                    },
+                                    text = { Text("Очистить историю", style = LocalChatType.bodyMedium, color = chatUi.danger) },
                                     leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(19.dp), chatUi.danger) },
-                                    onClick = { chatMenuExpanded = false; deleteTarget = chat }
+                                    onClick = { chatMenuExpanded = false; clearHistoryTarget = chat }
                                 )
+                                if (chat.type != ChatType.GENERAL) {
+                                    DropdownMenuItem(
+                                        text = { Text("Удалить чат", style = LocalChatType.bodyMedium, color = chatUi.danger) },
+                                        leadingIcon = { Icon(Icons.Rounded.Delete, null, Modifier.size(19.dp), chatUi.danger) },
+                                        onClick = { chatMenuExpanded = false; deleteTarget = chat }
+                                    )
+                                }
                                 if (chat.avatarUri != null) {
                                     DropdownMenuItem(
                                         text = { Text("Удалить аватар", style = LocalChatType.bodyMedium, color = chatUi.danger) },
@@ -1716,18 +1718,14 @@ fun LocalChatsScreen(
         )
     }
 
-    // — удалить / очистить
-    deleteTarget?.let { target ->
-        val clearOnly = target.type == ChatType.GENERAL
+    // — очистить историю (чат и его настройки остаются)
+    clearHistoryTarget?.let { target ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = {
-                Text(if (clearOnly) "Очистить историю?" else "Удалить чат?", style = LocalChatType.titleLarge, color = chatUi.primaryText)
-            },
+            onDismissRequest = { clearHistoryTarget = null },
+            title = { Text("Очистить историю?", style = LocalChatType.titleLarge, color = chatUi.primaryText) },
             text = {
                 Text(
-                    if (clearOnly) "Все сообщения и вложения общего чата будут удалены. Сам чат и его аватар останутся."
-                    else "«${chatTitle(target)}», сообщения, аватар и локальные вложения будут удалены без возможности восстановления.",
+                    "Все сообщения и вложения чата «${chatTitle(target)}» будут удалены. Сам чат, участники и аватар останутся.",
                     style = LocalChatType.bodyMedium,
                     color = chatUi.secondaryText
                 )
@@ -1735,13 +1733,65 @@ fun LocalChatsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        runCatching { store.deleteChat(target.id, clearOnly) }
-                            .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат") }
-                        if (!clearOnly && active?.id == target.id) { active = null; onChatOpenChanged(false) }
+                        runCatching { store.deleteChat(target.id, clearOnly = true) }
+                            .onSuccess {
+                                if (active?.id == target.id) {
+                                    reply = null
+                                    editing = null
+                                    editDraft = ""
+                                    messageSearch = ""
+                                    messageSearchVisible = false
+                                    viewingMedia = null
+                                    highlighted = null
+                                }
+                            }
+                            .onFailure { platform.showAlert(it.message ?: "Не удалось очистить историю чата.") }
+                    }
+                    clearHistoryTarget = null
+                }) {
+                    Text("Очистить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearHistoryTarget = null }) {
+                    Text("Отмена", style = LocalChatType.bodyMedium, color = chatUi.secondaryText)
+                }
+            }
+        )
+    }
+
+    // — удалить чат (отдельно от очистки истории)
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить чат?", style = LocalChatType.titleLarge, color = chatUi.primaryText) },
+            text = {
+                Text(
+                    "«${chatTitle(target)}», сообщения, аватар и локальные вложения будут удалены без возможности восстановления.",
+                    style = LocalChatType.bodyMedium,
+                    color = chatUi.secondaryText
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { store.deleteChat(target.id, clearOnly = false) }
+                            .onSuccess {
+                                if (active?.id == target.id) {
+                                    active = null
+                                    onChatOpenChanged(false)
+                                    reply = null
+                                    editing = null
+                                    messageSearch = ""
+                                    messageSearchVisible = false
+                                    viewingMedia = null
+                                }
+                            }
+                            .onFailure { platform.showAlert(it.message ?: "Не удалось удалить чат.") }
                     }
                     deleteTarget = null
                 }) {
-                    Text(if (clearOnly) "Очистить" else "Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
+                    Text("Удалить", style = LocalChatType.bodyMedium, color = chatUi.danger, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -1775,11 +1825,19 @@ fun LocalChatsScreen(
                     leading = { Icon(Icons.Rounded.PushPin, null, Modifier.size(20.dp), chatUi.secondaryText) })
             }
             LocalChatAction(
-                if (target.type == ChatType.GENERAL) "Очистить историю" else "Удалить чат",
-                { actionChat = null; deleteTarget = target },
+                "Очистить историю",
+                { actionChat = null; clearHistoryTarget = target },
                 colors = chatUi, modifier = Modifier.fillMaxWidth(),
                 leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) }
             )
+            if (target.type != ChatType.GENERAL) {
+                LocalChatAction(
+                    "Удалить чат",
+                    { actionChat = null; deleteTarget = target },
+                    colors = chatUi, modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp), chatUi.danger) }
+                )
+            }
         }
     }
 
