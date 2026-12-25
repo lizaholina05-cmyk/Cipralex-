@@ -542,7 +542,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     onDismissRequest = {
       if (!busy) {
         confirmFileRestore = false
-        platform.discardSelectedLocalBackup()
+        scope.launch { withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() } }
       }
     },
     title = { Text("Восстановить из ZIP-файла?") },
@@ -553,7 +553,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
         busy = true
         platform.restoreSelectedLocalBackup { result ->
           busy = false
-          platform.discardSelectedLocalBackup()
+          scope.launch { withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() } }
           if (result != null && result.isEmpty()) {
             api.logOut()
             api.loadClient("", component.settings)
