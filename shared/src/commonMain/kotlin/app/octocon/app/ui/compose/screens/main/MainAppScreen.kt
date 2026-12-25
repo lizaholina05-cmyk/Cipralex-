@@ -58,6 +58,7 @@ fun MainAppScreen(
 
   val useTabletLayout by derive { settings.useTabletLayout }
   var localChatIsOpen by remember { mutableStateOf(false) }
+  var statisticsIsOpen by remember { mutableStateOf(false) }
 
   val innerScreenContents = @Composable {
     Box(
@@ -82,7 +83,11 @@ fun MainAppScreen(
         }
       ) {
         when (val child = it.instance) {
-          is MainAppComponent.Child.HomeTabsChild -> HomeTabsScreen(child.component) { isOpen -> localChatIsOpen = isOpen }
+          is MainAppComponent.Child.HomeTabsChild -> HomeTabsScreen(
+            child.component,
+            onLocalChatOpenChanged = { isOpen -> localChatIsOpen = isOpen },
+            onStatisticsOpenChanged = { isOpen -> statisticsIsOpen = isOpen }
+          )
           is MainAppComponent.Child.ProfileChild -> ProfileScreen(child.component)
           is MainAppComponent.Child.ResourcesChild -> ResourcesScreen(child.component)
           is MainAppComponent.Child.SettingsChild -> SettingsScreen(child.component)
@@ -129,7 +134,7 @@ fun MainAppScreen(
         OctoconModalNavigationDrawer(
           drawerState = component.drawerState,
           toggleDrawer = component::toggleDrawer,
-          gesturesEnabled = !localChatIsOpen,
+          gesturesEnabled = !localChatIsOpen && !statisticsIsOpen,
           component = component
         ) {
           CompositionLocalProvider(
