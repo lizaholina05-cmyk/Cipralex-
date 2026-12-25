@@ -32,23 +32,28 @@ object DebugTestDataFactory {
         val dayEnd = date.plus(DatePeriod(days = 1)).atStartOfDayIn(zone).toEpochMilliseconds()
         repeat(3) { slot ->
           val seed = dayIndex * 17 + slot * 31
-          val duration = (30 + ((seed * 37 + 83) % 211)) * 60_000L
-          val minute = when {
-            slot == 0 -> 7 * 60 + seed % 45
-            slot == 1 -> 12 * 60 + seed % 60
-            dayIndex % 5 == 0 -> 12 * 60 + seed % 40
-            else -> 18 * 60 + seed % 50
+          // Keep each interval within the test's four-hour limit, while assigning
+          // exactly one interval to each alter every day.
+          val duration = (90 + ((seed * 37 + 83) % 151)) * 60_000L
+          val minute = when (slot) {
+            0 -> 7 * 60 + seed % 25
+            1 -> 12 * 60 + seed % 25
+            else -> 17 * 60 + seed % 25
           }
           var start = (dayStart + minute * 60_000L).coerceAtMost(dayEnd - 60_000L)
           var end = (start + duration).coerceAtMost(dayEnd)
           if (dayEnd > now && dayStart <= now) {
-            end = minOf(end, now)
-            if (start > now) start = (now - duration).coerceAtLeast(dayStart)
-            if (end < start) start = end
+            val hoursAgo = (8 - slot * 3).coerceAtLeast(1)
+            start = (now - hoursAgo * 60 * 60 * 1000L).coerceAtLeast(dayStart)
+            end = minOf(start + duration, now, dayEnd)
+            if (end <= start) {
+              start = (now - duration).coerceAtLeast(dayStart)
+              end = now
+            }
           }
           add(MyFront(
             id = "debug-front-$days-$dayIndex-$slot",
-            alterID = ids[(dayIndex + slot + (seed / 3) % 3) % ids.size],
+            alterID = ids[slot],
             timeStart = Instant.fromEpochMilliseconds(start),
             timeEnd = Instant.fromEpochMilliseconds(end),
             userID = "local-guest"
