@@ -28,6 +28,7 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,7 +75,8 @@ import octoconapp.shared.generated.resources.menu
 @Composable
 fun HomeTabsScreen(
   component: HomeTabsComponent,
-  onLocalChatOpenChanged: (Boolean) -> Unit = {}
+  onLocalChatOpenChanged: (Boolean) -> Unit = {},
+  onStatisticsOpenChanged: (Boolean) -> Unit = {}
 ) {
   /*val topAppBarState = rememberTopAppBarState()
   val scrollBehavior =
@@ -120,7 +122,14 @@ fun HomeTabsScreen(
 
   var bottomBarIsCollapsed by state(false)
   var localChatIsOpen by state(false)
+  var statisticsIsOpen by state(false)
+  DisposableEffect(Unit) {
+    onDispose { onStatisticsOpenChanged(false) }
+  }
+  LaunchedEffect(statisticsIsOpen) { onStatisticsOpenChanged(statisticsIsOpen) }
   LaunchedEffect(currentScreen) {
+    statisticsIsOpen = false
+    onStatisticsOpenChanged(false)
     if (currentScreen !is HomeTabsComponent.Child.ChatsChild) {
       localChatIsOpen = false
       onLocalChatOpenChanged(false)
@@ -170,7 +179,7 @@ fun HomeTabsScreen(
       LocalUpdateLazyListState provides updateLazyListState
     ) {
       Row(modifier = Modifier.fillMaxSize()) {
-        if (!isSinglet && navigationType == NavigationType.RAIL && !localChatIsOpen) {
+        if (!isSinglet && navigationType == NavigationType.RAIL && !localChatIsOpen && !statisticsIsOpen) {
           // Use dual panels when on a tablet-sized screen
           NavigationRail(
             settings,
@@ -191,7 +200,10 @@ fun HomeTabsScreen(
         ) {
           when (val child = it.instance) {
             is HomeTabsComponent.Child.AltersChild -> AltersScreen(child.component)
-            is HomeTabsComponent.Child.FrontHistoryChild -> FrontHistoryScreen(child.component)
+            is HomeTabsComponent.Child.FrontHistoryChild -> FrontHistoryScreen(child.component) { isOpen ->
+              statisticsIsOpen = isOpen
+              onStatisticsOpenChanged(isOpen)
+            }
             is HomeTabsComponent.Child.JournalChild -> JournalScreen(child.component)
             is HomeTabsComponent.Child.ChatsChild -> LocalChatsScreen(
               child.api,
@@ -209,7 +221,7 @@ fun HomeTabsScreen(
     }
     if (!isSinglet && navigationType == NavigationType.BOTTOM_BAR) {
       AnimatedVisibility(
-        visible = !localChatIsOpen && !bottomBarIsCollapsed,
+        visible = !localChatIsOpen && !statisticsIsOpen && !bottomBarIsCollapsed,
         enter = if (settings.reduceMotion) fadeIn(tween(100)) else
           slideInVertically(animationSpec = tween(220)) { height -> height } + fadeIn(tween(180)),
         exit = if (settings.reduceMotion) fadeOut(tween(100)) else
