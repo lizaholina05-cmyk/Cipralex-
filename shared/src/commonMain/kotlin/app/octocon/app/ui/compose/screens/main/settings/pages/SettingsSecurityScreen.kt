@@ -595,10 +595,14 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     },
     confirmButton = { TextButton(onClick = {
       if (mathAnswer.toIntOrNull() == expected) {
-        platform.deleteLocalBackup()
-        backupInfo = null
         confirmDelete = false
-        message = "Резервная копия удалена."
+        scope.launch {
+          busy = true
+          withContext(Dispatchers.IO) { platform.deleteLocalBackup() }
+          backupInfo = withContext(Dispatchers.IO) { platform.localBackupInfo() }
+          busy = false
+          message = "Резервная копия удалена."
+        }
       } else {
         mathA = (10..29).random()
         mathB = (10..29).random()
