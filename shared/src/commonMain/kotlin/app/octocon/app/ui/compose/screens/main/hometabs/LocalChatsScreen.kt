@@ -130,10 +130,13 @@ import app.octocon.app.ui.compose.screens.GLOBAL_PADDING
 import app.octocon.app.ui.model.interfaces.ApiInterface
 import app.octocon.app.ui.model.main.hometabs.LocalChatStore
 import app.octocon.app.ui.model.main.hometabs.LocalChatDiagnostics
+import app.octocon.app.ui.model.interfaces.ImageCropper as LocalChatImageCropper
 import app.octocon.app.utils.generateUUID
 import app.octocon.app.utils.PlatformUtilities
 import app.octocon.app.utils.compose
-import app.octocon.app.utils.directlyCompressImage
+import app.octocon.app.utils.DevicePlatform
+import app.octocon.app.utils.cropImageNatively
+import app.octocon.app.utils.platformFileToImageSrc
 import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.loadLocalChatMediaImage
 import app.octocon.app.utils.LocalChatAnimatedMedia
@@ -149,6 +152,12 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.LocalDate
 import octoconapp.shared.generated.resources.Res
 import octoconapp.shared.generated.resources.chats
+import com.mr0xf00.easycrop.core.crop.AspectRatio
+import com.mr0xf00.easycrop.core.crop.RectCropShape
+import com.mr0xf00.easycrop.core.crop.cropperStyle
+import com.mr0xf00.easycrop.core.crop.cropState
+import com.mr0xf00.easycrop.ui.BareControls
+import com.mr0xf00.easycrop.ui.ImageCropperDialog
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +181,8 @@ fun LocalChatsScreen(
     val scope = rememberCoroutineScope()
     val chatUi = rememberLocalChatColors()
     val clipboard = LocalClipboardManager.current
+    val avatarCropper = remember(scope) { LocalChatImageCropper(coroutineScope = scope) }
+    val avatarCropState = avatarCropper.imageCropper.cropState
 
     var active by remember { mutableStateOf<ChatEntity?>(null) }
     var query by remember { mutableStateOf("") }
@@ -224,23 +235,48 @@ fun LocalChatsScreen(
     val listState = rememberLazyListState()
     val feedStates = remember { mutableMapOf<String, LazyListState>() }
 
+    suspend fun persistChatAvatar(selectedChat: ChatEntity, bytes: ByteArray) {
+        val newUri = platform.storeLocalChatAvatar(selectedChat.id, bytes)
+        if (newUri != null) {
+            val oldUri = selectedChat.avatarUri
+            store.setAvatar(selectedChat.id, newUri)
+            // The canonical file is overwritten in place. setAvatar invalidates the decoded
+            // cache and adds a version query so both the list and the open header refresh.
+            if (oldUri != null && oldUri != newUri &&
+                oldUri.substringBefore('?').endsWith("/avatars/chat_${selectedChat.id}.webp") &&
+                newUri.substringBefore('?') != oldUri.substringBefore('?')
+            ) {
+                platform.deleteLocalAvatar(oldUri)
+            }
+        }
+    }
+
     val chatAvatarPicker = rememberFilePickerLauncher(
         type = FileKitType.Image,
         mode = FileKitMode.Single,
         onResult = { file ->
             val selectedChat = active
             if (file != null && selectedChat != null) {
-                scope.launch {
-                    val bytes = directlyCompressImage(file, platform)
-                    if (bytes != null) {
-                        val newUri = platform.storeLocalChatAvatar(selectedChat.id, bytes)
-                        if (newUri != null) {
-                            val oldUri = selectedChat.avatarUri
-                            store.setAvatar(selectedChat.id, newUri)
-                            if (oldUri != null && oldUri != newUri &&
-                                oldUri.endsWith("/avatars/chat_${selectedChat.id}.webp")
-                            ) {
-                                platform.deleteLocalAvatar(oldUri)
+                if (DevicePlatform.usesNativeImageCropper) {
+                    cropImageNatively(
+                        file = file,
+                        platformUtilities = platform,
+                        onCompressionStart = {},
+                        onImageReady = { bytes -> scope.launch { persistChatAvatar(selectedChat, bytes) } },
+                        onCanceled = {},
+                        coroutineScope = scope
+                    )
+                } else {
+                    scope.launch {
+                        runCatching {
+                            val imageSrc = platformFileToImageSrc(file, platform)
+                                ?: error("Не удалось открыть выбранное изображение.")
+                            avatarCropper.cropAndCompress(imageSrc).second
+                        }.onSuccess { bytes ->
+                            persistChatAvatar(selectedChat, bytes)
+                        }.onFailure { error ->
+                            if (error.message?.contains("cancel", ignoreCase = true) != true) {
+                                platform.showAlert(error.message ?: "Не удалось обрезать аватар.")
                             }
                         }
                     }
@@ -1839,6 +1875,17 @@ fun LocalChatsScreen(
                 )
             }
         }
+    }
+
+    if (avatarCropState != null) {
+        ImageCropperDialog(
+            state = avatarCropState,
+            style = cropperStyle(
+                shapes = listOf(RectCropShape),
+                aspects = listOf(AspectRatio(1, 1))
+            ),
+            cropControls = { BareControls(it) }
+        )
     }
 
 
