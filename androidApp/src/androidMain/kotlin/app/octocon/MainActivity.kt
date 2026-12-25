@@ -314,10 +314,13 @@ class MainActivity : AppCompatActivity() {
       name.matches(Regex("system_avatar\\.[A-Za-z0-9]{1,8}"))
 
   private fun isBackupPathAllowed(path: String, directory: Boolean): Boolean {
-    if (path.isBlank() || path.startsWith("/") || path.contains('\\\\') || path.contains(':')) return false
+    if (path.isBlank() || path.startsWith("/") || path.contains('\\') || path.contains(':')) return false
     val parts = path.split('/')
     if (parts.any { it.isBlank() || it == "." || it == ".." }) return false
-    if (parts.size == 1) return if (directory) false else isBackupRootFile(parts[0])
+    if (parts.size == 1) {
+      return if (directory) parts[0] in setOf("avatars", "chat_media", "avatars_backup")
+      else isBackupRootFile(parts[0])
+    }
     if (parts[0] !in setOf("avatars", "chat_media", "avatars_backup")) return false
     return true
   }
@@ -384,7 +387,9 @@ class MainActivity : AppCompatActivity() {
             }
             if (name.endsWith(".json", ignoreCase = true)) {
               val json = target.readText(Charsets.UTF_8)
-              org.json.JSONTokener(json).nextValue()
+              val tokener = org.json.JSONTokener(json)
+              tokener.nextValue()
+              check(tokener.nextClean() == '\u0000') { "В JSON-файле есть лишние данные: $name" }
             }
           }
           zip.closeEntry()
@@ -768,25 +773,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun createLocalBackup(): Boolean = runCatching {
       val temp = context.filesDir.resolve("octocon-full-backup.zip.tmp")
-      java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(temp.outputStream())).use { zip ->
-        fun addFile(file: java.io.File, entry: String) {
-          if (!file.isFile) return
-          zip.putNextEntry(java.util.zip.ZipEntry(entry))
-          file.inputStream().use { it.copyTo(zip) }
-          zip.closeEntry()
-        }
-        context.filesDir.listFiles().orEmpty().forEach { file ->
-          if (file.isFile && (file.name.startsWith("octocon-local-") && file.name.endsWith(".json") ||
-              file.name == "chats.json" || file.name == "chat_messages.json")) addFile(file, file.name)
-        }
-        listOf("avatars", "chat_media").forEach { folder ->
-          val root = context.filesDir.resolve(folder)
-          root.walkTopDown().filter { it.isFile }.forEach { file ->
-            addFile(file, folder + "/" + file.relativeTo(root).path.replace(java.io.File.separatorChar, '/'))
-          }
-        }
-      }
-      check(temp.length() > 0L)
+      buildBackupArchive(temp)
       val old = context.filesDir.resolve("octocon-full-backup.zip.old")
       if (fullBackupFile.exists()) check(fullBackupFile.renameTo(old))
       if (!temp.renameTo(fullBackupFile)) {
@@ -799,53 +786,39 @@ class MainActivity : AppCompatActivity() {
 
     override fun restoreLocalBackup(): Boolean {
       val restored = runCatching {
-      check(fullBackupFile.isFile)
-      val stage = context.filesDir.resolve("backup-restore-stage").apply { deleteRecursively(); mkdirs() }
-      java.util.zip.ZipInputStream(fullBackupFile.inputStream().buffered()).use { zip ->
-        while (true) {
-          val entry = zip.nextEntry ?: break
-          val relative = java.io.File(entry.name)
-          check(!relative.isAbsolute && entry.name.split('/').none { it == ".." || it.isBlank() })
-          val target = stage.resolve(relative.path).canonicalFile
-          check(target.path.startsWith(stage.canonicalPath + java.io.File.separator))
-          if (entry.isDirectory) target.mkdirs() else {
-            target.parentFile?.mkdirs()
-            target.outputStream().use { zip.copyTo(it) }
-          }
-          zip.closeEntry()
-        }
-      }
-      check(stage.listFiles().orEmpty().isNotEmpty())
-      val targets = stage.walkTopDown().filter { it.isFile }.toList()
-      check(targets.any { it.name == "octocon-local-alters.json" })
-      val rollback = context.filesDir.resolve("backup-restore-rollback").apply { deleteRecursively(); mkdirs() }
-      val touched = linkedSetOf<String>()
-      targets.forEach { staged ->
-        val relative = staged.relativeTo(stage).path
-        val destination = context.filesDir.resolve(relative)
-        if (touched.add(relative) && destination.isFile) {
-          val old = rollback.resolve(relative); old.parentFile?.mkdirs(); destination.copyTo(old, overwrite = true)
-        }
-      }
-      try {
-        targets.forEach { staged ->
-          val destination = context.filesDir.resolve(staged.relativeTo(stage).path)
-          destination.parentFile?.mkdirs()
-          val replacement = destination.resolveSibling(destination.name + ".restore-tmp")
-          staged.copyTo(replacement, overwrite = true)
-          check(replacement.renameTo(destination))
-        }
-      } catch (error: Throwable) {
-        touched.forEach { relative ->
-          val old = rollback.resolve(relative); val destination = context.filesDir.resolve(relative)
-          if (old.isFile) old.copyTo(destination, overwrite = true) else destination.delete()
-        }
-        throw error
-      } finally { stage.deleteRecursively(); rollback.deleteRecursively() }
-      true
+        check(fullBackupFile.isFile)
+        applyBackupArchive(fullBackupFile)
+        true
       }.getOrDefault(false)
       if (restored) JournalReminderScheduler.rescheduleAll(this@MainActivity)
       return restored
+    }
+
+    override fun exportLocalBackupToFile(fileName: String, onResult: (String?) -> Unit) {
+      pendingBackupExportCallback = onResult
+      createBackupDocumentLauncher.launch(fileName)
+    }
+
+    override fun selectLocalBackupFile(onResult: (String?) -> Unit) {
+      pendingBackupImportCallback = onResult
+      openBackupDocumentLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed"))
+    }
+
+    override fun restoreSelectedLocalBackup(onResult: (String?) -> Unit) {
+      GlobalScope.launch(Dispatchers.IO) {
+        val result = runCatching {
+          check(selectedBackupArchive.isFile) { "Сначала выбери ZIP-файл." }
+          applyBackupArchive(selectedBackupArchive)
+          selectedBackupArchive.delete()
+          JournalReminderScheduler.rescheduleAll(this@MainActivity)
+          ""
+        }.getOrElse { it.message ?: "Не удалось восстановить резервную копию." }
+        withContext(Dispatchers.Main) { onResult(result) }
+      }
+    }
+
+    override fun discardSelectedLocalBackup() {
+      selectedBackupArchive.delete()
     }
 
     override fun deleteLocalBackup() {
