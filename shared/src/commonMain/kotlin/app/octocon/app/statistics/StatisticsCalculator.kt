@@ -73,19 +73,23 @@ object StatisticsCalculator {
     period: StatisticsPeriod,
     now: Instant,
     zone: TimeZone,
-    resetAt: Instant? = null
+    resetAt: Instant? = null,
+    existingAlterIds: Set<Int>? = null
   ): StatisticsResult {
+    // null means the alter list has not loaded yet; never interpret that as all alters deleted.
+    val validFronts = if (existingAlterIds == null) fronts else fronts.filter { it.alterID in existingAlterIds }
+    val validMessages = if (existingAlterIds == null) messages else messages.filter { it.senderAlterId in existingAlterIds }
     val today = now.toLocalDateTime(zone).date
     val resetMillis = resetAt?.toEpochMilliseconds()
     val resetDate = resetAt?.toLocalDateTime(zone)?.date
     val nowMillis = now.toEpochMilliseconds()
 
     val earliestCandidates = buildList {
-      fronts.forEach { front ->
+      validFronts.forEach { front ->
         val start = maxOf(front.timeStart.toEpochMilliseconds(), resetMillis ?: Long.MIN_VALUE)
         if (start <= nowMillis) add(Instant.fromEpochMilliseconds(start).toLocalDateTime(zone).date)
       }
-      messages.forEach { message ->
+      validMessages.forEach { message ->
         if (message.createdAt <= nowMillis && (resetMillis == null || message.createdAt >= resetMillis)) {
           add(Instant.fromEpochMilliseconds(message.createdAt).toLocalDateTime(zone).date)
         }
@@ -106,7 +110,7 @@ object StatisticsCalculator {
     val startMillis = maxOf(effectiveStartDate.atStartOfDayIn(zone).toEpochMilliseconds(), resetMillis ?: Long.MIN_VALUE)
     val endMillis = minOf(endExclusive.atStartOfDayIn(zone).toEpochMilliseconds(), nowMillis)
 
-    val intervalsByAlter = fronts.mapNotNull { front ->
+    val intervalsByAlter = validFronts.mapNotNull { front ->
       val start = maxOf(front.timeStart.toEpochMilliseconds(), startMillis, resetMillis ?: Long.MIN_VALUE)
       val end = (front.timeEnd ?: now).toEpochMilliseconds().coerceAtMost(endMillis)
       if (end <= start) null else Triple(front.alterID, start, end)
@@ -169,7 +173,7 @@ object StatisticsCalculator {
     val messagesByDay = mutableMapOf<LocalDate, MutableMap<Int, Int>>()
     val messagesByChat = mutableMapOf<String, Int>()
     var totalMessages = 0
-    messages.forEach { message ->
+    validMessages.forEach { message ->
       if (message.createdAt < startMillis || message.createdAt > nowMillis ||
         (resetMillis != null && message.createdAt < resetMillis)) return@forEach
       val date = Instant.fromEpochMilliseconds(message.createdAt).toLocalDateTime(zone).date
@@ -220,7 +224,9 @@ object StatisticsCalculator {
       insertedMillis >= startMillis && insertedMillis <= nowMillis &&
         date >= effectiveStartDate && date < endExclusive &&
         (resetMillis == null || insertedMillis >= resetMillis)
-    }.flatMap { it.alters.distinct() }.groupingBy { it }.eachCount()
+    }.flatMap { entry ->
+      entry.alters.distinct().filter { existingAlterIds == null || it in existingAlterIds }
+    }.groupingBy { it }.eachCount()
 
     val days = buildList {
       var date = effectiveStartDate
