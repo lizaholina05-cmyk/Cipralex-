@@ -347,14 +347,18 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
   val api: ApiInterface = component.api
   val altersState by api.alters.collectAsState()
   val alters = (altersState as? APIState.Success)?.data.orEmpty()
-  var backupInfo by remember { mutableStateOf(platform.localBackupInfo()) }
+  var backupInfo by remember { mutableStateOf<String?>(null) }
   var message by remember { mutableStateOf<String?>(null) }
   var confirmRestore by remember { mutableStateOf(false) }
   var confirmReplace by remember { mutableStateOf(false) }
   var confirmDelete by remember { mutableStateOf(false) }
   var confirmExport by remember { mutableStateOf(false) }
   var confirmFileRestore by remember { mutableStateOf(false) }
-  var busy by remember { mutableStateOf(false) }
+  var busy by remember { mutableStateOf(true) }
+  LaunchedEffect(platform) {
+    backupInfo = withContext(Dispatchers.IO) { platform.localBackupInfo() }
+    busy = false
+  }
   val scope = rememberCoroutineScope()
   var exportJson by remember { mutableStateOf<String?>(null) }
   var exportWarning by remember { mutableStateOf("") }
@@ -402,7 +406,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
                 else scope.launch {
                   busy = true
                   val ok = withContext(Dispatchers.IO) { platform.createLocalBackup() }
-                  backupInfo = platform.localBackupInfo()
+                  backupInfo = withContext(Dispatchers.IO) { platform.localBackupInfo() }
                   busy = false
                   message = if (ok) "Резервная копия создана." else "Не удалось создать резервную копию."
                 }
@@ -512,7 +516,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
       scope.launch {
         busy = true
         val ok = withContext(Dispatchers.IO) { platform.createLocalBackup() }
-        backupInfo = platform.localBackupInfo()
+        backupInfo = withContext(Dispatchers.IO) { platform.localBackupInfo() }
         busy = false
         message = if (ok) "Резервная копия обновлена." else "Не удалось создать новую копию. Старая копия сохранена."
       }
