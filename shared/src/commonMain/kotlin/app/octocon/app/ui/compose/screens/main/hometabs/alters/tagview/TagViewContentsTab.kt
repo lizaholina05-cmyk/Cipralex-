@@ -103,7 +103,7 @@ fun TagViewContentsTab(
 
   val sortedFronts: List<MyFrontItem> by derive {
     if (!fronts.isSuccess) return@derive emptyList()
-    val validFronts = fronts.ensureData.filter { it.front.alterID in tagAlters }
+    val validFronts = fronts.ensureData.filter { it.front.timeEnd == null && it.front.alterID in tagAlters }
     val primaryFront =
       (system as? APIState.Success<MySystem>)?.data?.primaryFront
     val primaryFrontItem =
@@ -139,7 +139,7 @@ fun TagViewContentsTab(
         .let { alterSortingMethod.sortAlters(it, unnamed_alter) }
         .toMutableList()
 
-    return@derive frontingAlters.plus(nonFrontingAlters)
+    return@derive frontingAlters.distinctBy { it.id }.plus(nonFrontingAlters.filter { alter -> frontingAlters.none { it.id == alter.id } })
   }
 
   val frontingData: Set<Pair<Int, String?>> = remember(sortedFronts) {
@@ -251,7 +251,7 @@ fun TagViewContentsTab(
         launchSetAsFront = api::setFront,
         launchAddToFront = api::startFront,
         launchEditFrontComment = { alterID ->
-          frontToEdit = fronts.ensureData.find { it.front.alterID == alterID }
+          frontToEdit = fronts.ensureData.firstOrNull { it.front.timeEnd == null && it.front.alterID == alterID }
         },
         launchRemoveFromFront = api::endFront,
         launchSetAsPrimaryFront = api::setPrimaryFront,
