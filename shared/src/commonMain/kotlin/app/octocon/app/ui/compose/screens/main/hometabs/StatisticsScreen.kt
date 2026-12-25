@@ -30,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -619,8 +618,7 @@ private fun FrontDonut(
     val stroke = with(density) { 26.dp.toPx() }
     val rotation = remember { Animatable(0f) }
     var isDragging by remember { mutableStateOf(false) }
-    var hasPositioned by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var previousSlices by remember { mutableStateOf<List<DonutSlice>?>(null) }
 
     fun normalizedAngle(value: Float): Float = ((value % 360f) + 360f) % 360f
     fun shortestAngle(value: Float): Float = ((value + 540f) % 360f) - 180f
@@ -657,9 +655,9 @@ private fun FrontDonut(
         if (isDragging) return@LaunchedEffect
         val target = selectedId?.let(::rotationFor) ?: return@LaunchedEffect
         val destination = rotation.value + shortestAngle(target - rotation.value)
-        if (!hasPositioned) {
+        if (previousSlices != slices) {
             rotation.snapTo(destination)
-            hasPositioned = true
+            previousSlices = slices
         } else {
             rotation.animateTo(destination, animationSpec = tween(260))
         }
@@ -700,8 +698,8 @@ private fun FrontDonut(
                                 val delta = shortestAngle(currentAngle - previousAngle)
                                 previousAngle = currentAngle
                                 val nextRotation = rotation.value + delta
-                                scope.launch { rotation.snapTo(nextRotation) }
-                                val selected = sliceAt(normalizedAngle(90f - nextRotation))
+                                rotation.snapTo(nextRotation)
+                                val selected = sliceAt(90f)
                                 if (selected != null && selected != selectedId) onSelected(selected)
                                 change.consume()
                             }
