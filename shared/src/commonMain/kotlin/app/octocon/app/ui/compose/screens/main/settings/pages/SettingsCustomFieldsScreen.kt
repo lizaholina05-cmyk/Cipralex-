@@ -37,7 +37,6 @@ import app.octocon.app.ui.compose.components.CreateCustomFieldDialog
 import app.octocon.app.ui.compose.components.CustomFieldItemCard
 import app.octocon.app.ui.compose.components.DeleteCustomFieldDialog
 import app.octocon.app.ui.compose.components.EditCustomFieldNameDialog
-import app.octocon.app.ui.compose.components.EditCustomFieldSecurityLevelSheet
 import app.octocon.app.ui.compose.components.shared.BackNavigationButton
 import app.octocon.app.ui.compose.components.shared.IndeterminateProgressSpinner
 import app.octocon.app.ui.compose.components.shared.OctoScaffold
@@ -72,7 +71,6 @@ fun SettingsCustomFieldsScreen(
 
   var fieldToDelete by state<CustomField?>()
   var fieldToEditName by state<CustomField?>()
-  var fieldToEditSecurityLevel by state<CustomField?>()
 
   if (!initComplete || !system.isSuccess) {
     IndeterminateProgressSpinner()
@@ -187,7 +185,6 @@ fun SettingsCustomFieldsScreen(
                 it.copy(locked = !it.locked)
               )
             },
-            launchEditSecurityLevel = { fieldToEditSecurityLevel = it }
           )
         }
       }
@@ -224,17 +221,5 @@ fun SettingsCustomFieldsScreen(
       )
     }
 
-    if (fieldToEditSecurityLevel != null) {
-      EditCustomFieldSecurityLevelSheet(
-        field = fieldToEditSecurityLevel!!,
-        onDismissRequest = { fieldToEditSecurityLevel = null },
-        launchEditSecurityLevel = { field, securityLevel ->
-          if (field.securityLevel != securityLevel) {
-            api.editCustomField(field.id, field.copy(securityLevel = securityLevel))
-          }
-          fieldToEditSecurityLevel = null
-        }
-      )
-    }
   }
 }
