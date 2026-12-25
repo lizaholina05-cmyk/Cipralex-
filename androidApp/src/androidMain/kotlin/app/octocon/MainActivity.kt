@@ -766,6 +766,15 @@ class MainActivity : AppCompatActivity() {
       check(file.isFile) { "Локальный файл $fileName не является обычным файлом." }
       return file.readText()
     }
+
+    override fun localDataRevision(fileName: String): String {
+      val file = context.filesDir.resolve(fileName)
+      if (!file.exists()) return "missing"
+      check(file.isFile) { "Локальный файл $fileName не является обычным файлом." }
+      val stat = Os.stat(file.absolutePath)
+      return "${stat.st_dev}:${stat.st_ino}:${stat.st_size}:${stat.st_mtime}"
+    }
+
     override fun readPerfLog(): String? = readLocalData("perf_log.txt")
     override fun clearPerfLog() = writeLocalData("perf_log.txt", "")
 
