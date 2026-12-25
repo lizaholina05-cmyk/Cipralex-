@@ -823,7 +823,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun discardSelectedLocalBackup() {
-      selectedBackupArchive.delete()
+      GlobalScope.launch(Dispatchers.IO) { selectedBackupArchive.delete() }
     }
 
     override fun deleteLocalBackup() {
