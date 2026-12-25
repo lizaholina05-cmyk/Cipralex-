@@ -1742,8 +1742,24 @@ internal class ApiInterfaceImpl(
         val updated = current.filterNot { it.front.id == frontID }
         _fronts.value = APIState.Success(updated)
         persistLocalFrontsLocked(updated)
+
+        // Rebuild every already-loaded month from the updated local front list.
+        // Keep the existing cache keys and publish the replacement map only once.
+        val updatedFronts = updated.map { it.front }
+        _frontHistory.value = _frontHistory.value.mapValues { (monthYearPair, cachedState) ->
+          if (cachedState is APIState.Success) {
+            APIState.Success(
+              clusterFrontData(
+                updatedFronts,
+                includeMonth = monthYearPair.second,
+                includeYear = monthYearPair.first
+              )
+            )
+          } else {
+            cachedState
+          }
+        }
       }
-      clearAllFrontHistory()
     }
   }
 
