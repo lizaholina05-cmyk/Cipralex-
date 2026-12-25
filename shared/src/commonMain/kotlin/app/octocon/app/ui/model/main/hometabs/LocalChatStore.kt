@@ -38,6 +38,8 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   // Exact persisted snapshots detect backup restores and any JSON writes made outside this store.
   private var persistedChatsJson: String? = null
   private var persistedMessagesJson: String? = null
+  private var persistedChatsRevision: String? = null
+  private var persistedMessagesRevision: String? = null
 
   suspend fun load(reason: String = "unspecified", force: Boolean = false) {
     val loadId = generateUUID()
@@ -60,16 +62,30 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   }
 
   private suspend fun ensureFreshFromDiskLocked() {
-    val diskChats = withContext(Dispatchers.IO) { platform.readLocalDataStrict("chats.json") }
-    val diskMessages = withContext(Dispatchers.IO) { platform.readLocalDataStrict("chat_messages.json") }
+    val revisions = withContext(Dispatchers.IO) {
+      platform.localDataRevision("chats.json") to platform.localDataRevision("chat_messages.json")
+    }
+    if (_isLoaded.value && _loadError.value == null &&
+      revisions.first != null && revisions.second != null &&
+      revisions.first == persistedChatsRevision &&
+      revisions.second == persistedMessagesRevision
+    ) return
+
+    val (diskChats, diskMessages) = withContext(Dispatchers.IO) {
+      platform.readLocalDataStrict("chats.json") to platform.readLocalDataStrict("chat_messages.json")
+    }
     if (_isLoaded.value &&
       diskChats == persistedChatsJson &&
       diskMessages == persistedMessagesJson &&
       _loadError.value == null
-    ) return
+    ) {
+      persistedChatsRevision = revisions.first
+      persistedMessagesRevision = revisions.second
+      return
+    }
 
-    // If either JSON changed outside this store (for example after restoring a backup),
-    // apply both files together before calculating or persisting the next mutation.
+    // A changed file revision indicates an external write (for example, a restored backup).
+    // Platforms without cheap revision tokens retain the exact-content comparison fallback.
     applyDiskDataLocked(diskChats, diskMessages)
   }
 
@@ -116,6 +132,11 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     _messages.value = diskMessages
     persistedChatsJson = diskChatsJson
     persistedMessagesJson = diskMessagesJson
+    val revisions = withContext(Dispatchers.IO) {
+      platform.localDataRevision("chats.json") to platform.localDataRevision("chat_messages.json")
+    }
+    persistedChatsRevision = revisions.first
+    persistedMessagesRevision = revisions.second
     _loadError.value = null
     _isLoaded.value = true
 
@@ -680,10 +701,12 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     if (chatsJson != persistedChatsJson) {
       platform.writeLocalData("chats.json", chatsJson)
       persistedChatsJson = chatsJson
+      persistedChatsRevision = platform.localDataRevision("chats.json")
     }
     if (messagesJson != persistedMessagesJson) {
       platform.writeLocalData("chat_messages.json", messagesJson)
       persistedMessagesJson = messagesJson
+      persistedMessagesRevision = platform.localDataRevision("chat_messages.json")
     }
   }
 
