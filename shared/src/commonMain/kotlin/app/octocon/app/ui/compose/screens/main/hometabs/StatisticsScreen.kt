@@ -752,13 +752,13 @@ private fun FrontDonut(
         drawCircle(color = colors.surfaceContainerLow, radius = size.minDimension * 0.35f)
         // Fixed selection marker at six o'clock.
         drawCircle(
-            color = colors.onSurface,
-            radius = 5.dp.toPx(),
+            color = colors.onSurface.copy(alpha = 0.4f),
+            radius = 3.5.dp.toPx(),
             center = Offset(size.width / 2f, size.height / 2f + size.minDimension / 2f - stroke / 2f)
         )
         drawCircle(
-            color = colors.surface,
-            radius = 2.dp.toPx(),
+            color = colors.surface.copy(alpha = 0.7f),
+            radius = 1.5.dp.toPx(),
             center = Offset(size.width / 2f, size.height / 2f + size.minDimension / 2f - stroke / 2f)
         )
     }
