@@ -175,6 +175,13 @@ fun StatisticsScreen(
     val messageRevision by component.localChatStore.messages.collectAsState()
 
     LaunchedEffect(period, resetAtMillis, refreshRevision, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
+        val currentAlters = (alterRevision as? app.octocon.app.api.APIState.Success)?.data
+        if (currentAlters == null) {
+            // Loading/error is not evidence that every alter was deleted.
+            snapshot = null
+            return@LaunchedEffect
+        }
+        val validAlterIds = currentAlters.mapTo(mutableSetOf()) { it.id }
         val loaded = withContext(Dispatchers.IO) {
             val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
             val effectiveReset = savedReset ?: resetAtMillis
@@ -183,9 +190,6 @@ fun StatisticsScreen(
                 .orEmpty()
             val journals = component.platformUtilities.readLocalData("octocon-local-journal.json")
                 ?.let { runCatching { globalSerializer.decodeFromString<List<GlobalJournalEntry>>(it) }.getOrNull() }
-                .orEmpty()
-            val alters = component.platformUtilities.readLocalData("octocon-local-alters.json")
-                ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
                 .orEmpty()
 
             component.localChatStore.load(reason = "statistics")
@@ -200,16 +204,17 @@ fun StatisticsScreen(
                     period = period,
                     now = Clock.System.now(),
                     zone = TimeZone.currentSystemDefault(),
-                    resetAt = effectiveReset?.let { kotlin.time.Instant.fromEpochMilliseconds(it) }
+                    resetAt = effectiveReset?.let { kotlin.time.Instant.fromEpochMilliseconds(it) },
+                    existingAlterIds = validAlterIds
                 )
             }
-            StatisticsSnapshot(result, alters, chats, period) to effectiveReset
+            StatisticsSnapshot(result, currentAlters, chats, period) to effectiveReset
         }
         snapshot = loaded.first
         if (resetAtMillis != loaded.second) resetAtMillis = loaded.second
-        val availableAlterIds = snapshot?.result?.frontMillisByAlter?.keys.orEmpty()
+        val availableAlterIds = currentAlters.map { it.id }.toSet()
         if (selectedAlterId == null || selectedAlterId !in availableAlterIds) {
-            selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
+            selectedAlterId = currentAlters.firstOrNull()?.id
         }
     }
 
