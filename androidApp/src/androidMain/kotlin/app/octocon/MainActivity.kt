@@ -27,6 +27,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.edit
@@ -61,9 +62,7 @@ import com.nimbusds.jose.JWEHeader
 import com.nimbusds.jose.JWEObject
 import com.nimbusds.jose.Payload
 import com.nimbusds.jose.crypto.RSAEncrypter
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -1307,7 +1306,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun updateWidgets(sessionInvalidated: Boolean) {
-      GlobalScope.launch {
+      lifecycleScope.launch {
         val manager = GlanceAppWidgetManager(context)
         val widget = FrontWidget()
         val glanceIds = manager.getGlanceIds(widget.javaClass)
@@ -1421,7 +1420,6 @@ class MainActivity : AppCompatActivity() {
     super.onDestroy()
   }
 
-  @OptIn(DelicateCoroutinesApi::class)
   override fun onCreate(savedInstanceState: Bundle?) {
     context = this@MainActivity
 
