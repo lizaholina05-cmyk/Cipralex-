@@ -20,6 +20,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -348,6 +353,9 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
   var confirmReplace by remember { mutableStateOf(false) }
   var confirmDelete by remember { mutableStateOf(false) }
   var confirmExport by remember { mutableStateOf(false) }
+  var confirmFileRestore by remember { mutableStateOf(false) }
+  var busy by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
   var exportJson by remember { mutableStateOf<String?>(null) }
   var exportWarning by remember { mutableStateOf("") }
   var mathAnswer by remember { mutableStateOf("") }
@@ -372,7 +380,12 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
       LazyColumn(modifier = Modifier.fillMaxHeight().padding(horizontal = GLOBAL_PADDING)) {
         item {
           Spacer(Modifier.height(GLOBAL_PADDING))
-          Text(backupInfo ?: "Копии пока нет", modifier = Modifier.padding(bottom = 8.dp))
+          Text(backupInfo ?: "Внутренней копии пока нет", modifier = Modifier.padding(bottom = 8.dp))
+          Text(
+            "ZIP-файл не зашифрован и содержит личные записи, чаты и вложения. Храни его в безопасном месте. Внутренняя копия находится в данных приложения и пропадает при удалении приложения.",
+            modifier = Modifier.padding(bottom = 12.dp)
+          )
+          if (busy) CircularProgressIndicator()
         }
         SettingsSection(
           null,
@@ -385,9 +398,11 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
               cardGroupPosition = it,
               onClick = {
                 if (backupInfo != null) confirmReplace = true
-                else {
-                  val ok = platform.createLocalBackup()
+                else scope.launch {
+                  busy = true
+                  val ok = withContext(Dispatchers.IO) { platform.createLocalBackup() }
                   backupInfo = platform.localBackupInfo()
+                  busy = false
                   message = if (ok) "Резервная копия создана." else "Не удалось создать резервную копию."
                 }
               }
@@ -398,9 +413,47 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
               text = "Восстановить из копии",
               buttonText = "Восстановить",
               spotlightDescription = "Заменить текущие локальные данные данными из копии",
-              enabled = backupInfo != null,
+              enabled = backupInfo != null && !busy,
               cardGroupPosition = it,
               onClick = { confirmRestore = true }
+            )
+          },
+          {
+            SettingsButtonItem(
+              text = "Сохранить копию в файл",
+              buttonText = "Сохранить",
+              spotlightDescription = "Создать ZIP-файл резервной копии",
+              enabled = !busy,
+              cardGroupPosition = it,
+              onClick = {
+                busy = true
+                platform.exportLocalBackupToFile { result ->
+                  busy = false
+                  if (result != null) message = if (result.isEmpty()) "Копия сохранена в выбранный файл." else result
+                }
+              }
+            )
+          },
+          {
+            SettingsButtonItem(
+              text = "Восстановить из файла",
+              buttonText = "Выбрать файл",
+              spotlightDescription = "Проверить ZIP-архив и восстановить из него данные",
+              enabled = !busy,
+              cardGroupPosition = it,
+              onClick = {
+                busy = true
+                platform.selectLocalBackupFile { result ->
+                  busy = false
+                  if (result == null) {
+                    // Пользователь отменил выбор файла.
+                  } else if (result.isEmpty()) {
+                    confirmFileRestore = true
+                  } else {
+                    message = result
+                  }
+                }
+              }
             )
           },
           {
@@ -408,7 +461,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
               text = "Удалить копию",
               buttonText = "Удалить",
               spotlightDescription = "Удалить только сохранённую резервную копию",
-              enabled = backupInfo != null,
+              enabled = backupInfo != null && !busy,
               cardGroupPosition = it,
               onClick = {
                 mathA = (10..29).random()
@@ -454,9 +507,13 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     text = { Text("Существующая копия будет заменена новой только после успешного создания.") },
     confirmButton = { TextButton(onClick = {
       confirmReplace = false
-      val ok = platform.createLocalBackup()
-      backupInfo = platform.localBackupInfo()
-      message = if (ok) "Резервная копия обновлена." else "Не удалось создать новую копию. Старая копия сохранена."
+      scope.launch {
+        busy = true
+        val ok = withContext(Dispatchers.IO) { platform.createLocalBackup() }
+        backupInfo = platform.localBackupInfo()
+        busy = false
+        message = if (ok) "Резервная копия обновлена." else "Не удалось создать новую копию. Старая копия сохранена."
+      }
     }) { Text("Заменить") } },
     dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Отмена") } }
   )
@@ -466,14 +523,49 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     text = { Text("Текущие чаты, сообщения, профили альтеров, система, теги и журналы будут заменены данными из резервной копии.") },
     confirmButton = { TextButton(onClick = {
       confirmRestore = false
-      val ok = platform.restoreLocalBackup()
-      if (ok) {
-        api.logOut()
-        api.loadClient("", component.settings)
+      scope.launch {
+        busy = true
+        val ok = withContext(Dispatchers.IO) { platform.restoreLocalBackup() }
+        if (ok) {
+          api.logOut()
+          api.loadClient("", component.settings)
+        }
+        busy = false
+        message = if (ok) "Данные восстановлены." else "Не удалось восстановить копию. Текущие данные сохранены."
       }
-      message = if (ok) "Данные восстановлены." else "Не удалось восстановить копию. Текущие данные сохранены."
     }) { Text("Восстановить") } },
     dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Отмена") } }
+  )
+  if (confirmFileRestore) AlertDialog(
+    onDismissRequest = {
+      confirmFileRestore = false
+      platform.discardSelectedLocalBackup()
+    },
+    title = { Text("Восстановить из ZIP-файла?") },
+    text = { Text("Текущие локальные данные будут заменены содержимым выбранного архива. Продолжить?") },
+    confirmButton = {
+      TextButton(onClick = {
+        confirmFileRestore = false
+        busy = true
+        platform.restoreSelectedLocalBackup { result ->
+          busy = false
+          platform.discardSelectedLocalBackup()
+          if (result != null && result.isEmpty()) {
+            api.logOut()
+            api.loadClient("", component.settings)
+            message = "Данные восстановлены из файла."
+          } else {
+            message = result ?: "Не удалось восстановить данные из файла."
+          }
+        }
+      }, enabled = !busy) { Text("Восстановить") }
+    },
+    dismissButton = {
+      TextButton(onClick = {
+        confirmFileRestore = false
+        platform.discardSelectedLocalBackup()
+      }, enabled = !busy) { Text("Отмена") }
+    }
   )
   if (confirmExport) AlertDialog(
     onDismissRequest = { confirmExport = false; exportJson = null },
