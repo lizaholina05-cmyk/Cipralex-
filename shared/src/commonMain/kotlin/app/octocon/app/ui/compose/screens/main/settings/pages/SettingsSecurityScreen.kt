@@ -540,8 +540,10 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
   )
   if (confirmFileRestore) AlertDialog(
     onDismissRequest = {
-      confirmFileRestore = false
-      platform.discardSelectedLocalBackup()
+      if (!busy) {
+        confirmFileRestore = false
+        platform.discardSelectedLocalBackup()
+      }
     },
     title = { Text("Восстановить из ZIP-файла?") },
     text = { Text("Текущие локальные данные будут заменены содержимым выбранного архива. Продолжить?") },
