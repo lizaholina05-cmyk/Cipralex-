@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -114,10 +115,16 @@ data class FrontHistoryItem(
 
 @Composable
 fun FrontHistoryScreen(
-  component: FrontHistoryComponent
+  component: FrontHistoryComponent,
+  onStatisticsOpenChanged: (Boolean) -> Unit = {}
 ) {
   val settings by component.settings.collectAsState()
   var showStatistics by state(false)
+
+  DisposableEffect(Unit) {
+    onDispose { onStatisticsOpenChanged(false) }
+  }
+  LaunchedEffect(showStatistics) { onStatisticsOpenChanged(showStatistics) }
 
   if (showStatistics) {
     StatisticsScreen(component = component, onBack = { showStatistics = false })
