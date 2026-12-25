@@ -636,7 +636,6 @@ private fun FrontDonut(
 }
 
 @Composable
-@Composable
 private fun ChartBubble(
     text: String,
     modifier: Modifier = Modifier
