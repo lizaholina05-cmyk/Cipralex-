@@ -64,7 +64,8 @@ import com.nimbusds.jose.Payload
 import com.nimbusds.jose.crypto.RSAEncrypter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -84,6 +85,8 @@ private const val ENCRYPTED_PREFS_FILE = "encrypted_prefs.txt"
 private const val FRONT_NOTIFICATION_CHANNEL = "local_front_status"
 private const val FRONT_NOTIFICATION_ID = 4101
 private const val FRONT_CHANGE_NOTIFICATION_ID = 4102
+// Process-lifetime scope for backup and file operations that must survive Activity recreation.
+private val mainActivityBackgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 private const val FRONT_NOTIFICATION_PERMISSION_REQUEST = 4103
 
 private val alphabet = listOf(
@@ -134,7 +137,7 @@ class MainActivity : AppCompatActivity() {
       if (uri == null) {
         callback?.invoke(null)
       } else {
-        GlobalScope.launch(Dispatchers.IO) {
+        mainActivityBackgroundScope.launch(Dispatchers.IO) {
           val result = runCatching {
             val archive = filesDir.resolve("octocon-export-backup.tmp.zip")
             buildBackupArchive(archive)
@@ -159,7 +162,7 @@ class MainActivity : AppCompatActivity() {
       if (uri == null) {
         callback?.invoke(null)
       } else {
-        GlobalScope.launch(Dispatchers.IO) {
+        mainActivityBackgroundScope.launch(Dispatchers.IO) {
           val result = runCatching {
             selectedBackupArchive.delete()
             contentResolver.openInputStream(uri)?.use { input ->
@@ -191,7 +194,7 @@ class MainActivity : AppCompatActivity() {
   private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       val callback = pendingJsonDocumentCallback
-      GlobalScope.launch(Dispatchers.IO) {
+      mainActivityBackgroundScope.launch(Dispatchers.IO) {
         val content = runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
         withContext(Dispatchers.Main) {
           if (content != null) callback?.invoke(content)
@@ -221,7 +224,7 @@ class MainActivity : AppCompatActivity() {
         if (permission.isFailure) {
           callback?.invoke(emptyList(), "Не удалось сохранить разрешение на чтение корневой папки: " + (permission.exceptionOrNull()?.message ?: "нет доступа"))
         } else {
-          GlobalScope.launch(Dispatchers.IO) {
+          mainActivityBackgroundScope.launch(Dispatchers.IO) {
             val found = linkedSetOf<String>()
             val visited = mutableSetOf<String>()
             fun logFolderError(label: String, error: Throwable) {
@@ -846,7 +849,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun restoreSelectedLocalBackup(onResult: (String?) -> Unit) {
-      GlobalScope.launch(Dispatchers.IO) {
+      mainActivityBackgroundScope.launch(Dispatchers.IO) {
         val result = runCatching {
           check(selectedBackupArchive.isFile) { "Сначала выбери ZIP-файл." }
           applyBackupArchive(selectedBackupArchive)
@@ -1307,7 +1310,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun updateWidgets(sessionInvalidated: Boolean) {
-      GlobalScope.launch {
+      mainActivityBackgroundScope.launch {
         val manager = GlanceAppWidgetManager(context)
         val widget = FrontWidget()
         val glanceIds = manager.getGlanceIds(widget.javaClass)
