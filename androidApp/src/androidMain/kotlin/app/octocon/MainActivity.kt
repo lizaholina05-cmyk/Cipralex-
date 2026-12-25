@@ -788,7 +788,7 @@ class MainActivity : AppCompatActivity() {
         runCatching {
           val directoryFd = Os.open(
             parent.absolutePath,
-            OsConstants.O_RDONLY or OsConstants.O_DIRECTORY,
+            OsConstants.O_RDONLY,
             0
           )
           try {
