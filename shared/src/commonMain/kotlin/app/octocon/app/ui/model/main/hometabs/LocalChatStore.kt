@@ -472,7 +472,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     } else {
       media.mapIndexed { index, item ->
         val existing = oldByUri[item.uri]
-        val base = if (index == 0) target else existing ?: target.copy(
+        val base = if (index == 0) target else existing?.takeIf { it.id != target.id } ?: target.copy(
           id = "msg-edit-$now-${generateUUID()}"
         )
         base.copy(
