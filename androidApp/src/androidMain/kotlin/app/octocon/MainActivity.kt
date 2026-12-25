@@ -64,6 +64,7 @@ import com.nimbusds.jose.Payload
 import com.nimbusds.jose.crypto.RSAEncrypter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -1306,7 +1307,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun updateWidgets(sessionInvalidated: Boolean) {
-      lifecycleScope.launch {
+      GlobalScope.launch {
         val manager = GlanceAppWidgetManager(context)
         val widget = FrontWidget()
         val glanceIds = manager.getGlanceIds(widget.javaClass)
@@ -1445,7 +1446,7 @@ class MainActivity : AppCompatActivity() {
 
     BuildConfig.applicationContext = context
 
-    GlobalScope.launch {
+    lifecycleScope.launch {
       try {
         withTimeout(10_000L) {
           val token = FirebaseMessaging.getInstance().token.await()
