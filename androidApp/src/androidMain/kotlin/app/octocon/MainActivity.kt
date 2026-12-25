@@ -318,10 +318,10 @@ class MainActivity : AppCompatActivity() {
     val parts = path.split('/')
     if (parts.any { it.isBlank() || it == "." || it == ".." }) return false
     if (parts.size == 1) {
-      return if (directory) parts[0] in setOf("avatars", "chat_media", "avatars_backup")
+      return if (directory) parts[0] in setOf("avatars", "avatars_small", "chat_media", "chat_avatars", "avatars_backup")
       else isBackupRootFile(parts[0])
     }
-    if (parts[0] !in setOf("avatars", "chat_media", "avatars_backup")) return false
+    if (parts[0] !in setOf("avatars", "avatars_small", "chat_media", "chat_avatars", "avatars_backup")) return false
     return true
   }
 
@@ -338,7 +338,7 @@ class MainActivity : AppCompatActivity() {
       filesDir.listFiles().orEmpty().forEach { file ->
         if (file.isFile && isBackupRootFile(file.name)) addFile(file, file.name)
       }
-      listOf("avatars", "chat_media", "avatars_backup").forEach { folder ->
+      listOf("avatars", "avatars_small", "chat_media", "chat_avatars", "avatars_backup").forEach { folder ->
         val root = filesDir.resolve(folder)
         root.walkTopDown().filter { it.isFile }.forEach { file ->
           addFile(file, folder + "/" + file.relativeTo(root).path.replace(java.io.File.separatorChar, '/'))
