@@ -212,9 +212,9 @@ fun StatisticsScreen(
         }
         snapshot = loaded.first
         if (resetAtMillis != loaded.second) resetAtMillis = loaded.second
-        val availableAlterIds = currentAlters.map { it.id }.toSet()
+        val availableAlterIds = snapshot?.result?.frontMillisByAlter?.keys.orEmpty()
         if (selectedAlterId == null || selectedAlterId !in availableAlterIds) {
-            selectedAlterId = currentAlters.firstOrNull()?.id
+            selectedAlterId = snapshot?.result?.frontMillisByAlter?.maxByOrNull { it.value }?.key
         }
     }
 
