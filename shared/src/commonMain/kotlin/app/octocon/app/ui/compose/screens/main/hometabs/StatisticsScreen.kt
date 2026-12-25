@@ -665,7 +665,7 @@ private fun FrontDonut(
 
     Canvas(
         modifier
-            .pointerInput(slices, rotation.value) {
+            .pointerInput(slices) {
                 detectTapGestures { point ->
                     val dx = point.x - size.width / 2f
                     val dy = point.y - size.height / 2f
