@@ -150,10 +150,16 @@ fun FrontHistoryScreen(
     alters.isSuccess && (frontHistoryMap[currentMonth.value]?.isSuccess == true)
   }
 
-  val collapsedStates = remember(clusteredFrontHistory) {
-    mutableStateMapOf(
-      *clusteredFrontHistory.map { it.first }.map { it to false }.toTypedArray()
-    )
+  val collapsedStates = remember {
+    mutableStateMapOf<Triple<Int, Month, Int>, Boolean>()
+  }
+
+  LaunchedEffect(clusteredFrontHistory) {
+    val currentKeys = clusteredFrontHistory.map { it.first }.toSet()
+    collapsedStates.keys.toList().filterNot { it in currentKeys }.forEach { collapsedStates.remove(it) }
+    currentKeys.forEach { key ->
+      if (key !in collapsedStates) collapsedStates[key] = false
+    }
   }
 
   // val updateTopBarActions = LocalUpdateTopBarActionsComposable.current
@@ -543,7 +549,7 @@ private fun RowScope.TopBarActions(
     properties = PopupProperties()
   ) {
     DropdownMenuItem(
-      text = { Text("Collapse all") },
+      text = { Text("Свернуть всё") },
       onClick = {
         collapseAll()
         toggleExpanded(false)
@@ -556,7 +562,7 @@ private fun RowScope.TopBarActions(
       }
     )
     DropdownMenuItem(
-      text = { Text("Expand all") },
+      text = { Text("Развернуть всё") },
       onClick = {
         expandAll()
         toggleExpanded(false)
