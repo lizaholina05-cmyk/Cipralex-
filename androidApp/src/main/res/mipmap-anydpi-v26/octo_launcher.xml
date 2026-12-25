@@ -4,6 +4,6 @@
     <foreground>
         <inset
             android:drawable="@drawable/octo_launcher_foreground"
-            android:inset="6.5%"/>
+            android:inset="8.5%"/>
     </foreground>
 </adaptive-icon>
