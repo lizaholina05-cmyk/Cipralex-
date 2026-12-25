@@ -26,6 +26,7 @@ import app.octocon.app.api.model.FriendshipContainer
 import app.octocon.app.api.model.FriendshipLevel
 import app.octocon.app.api.model.GlobalJournalEntry
 import app.octocon.app.api.model.MyAlter
+import app.octocon.app.api.model.MessageEntity
 import app.octocon.app.api.model.MyFront
 import app.octocon.app.api.model.MyFrontItem
 import app.octocon.app.api.model.MySystem
@@ -36,6 +37,7 @@ import app.octocon.app.api.model.SocketInitResponse
 import app.octocon.app.api.parseAmbiguousID
 import app.octocon.app.api.toState
 import app.octocon.app.ui.compose.screens.main.hometabs.FrontHistoryItem
+import app.octocon.app.utils.MonotonicAlterIdSequence
 import app.octocon.app.utils.MonthYearPair
 import app.octocon.app.utils.PlatformUtilities
 import app.octocon.app.utils.DebugTestDataFactory
@@ -245,6 +247,18 @@ internal class ApiInterfaceImpl(
 ) : ApiInterface, InstanceKeeper.Instance {
   override val avatarScope: CoroutineScope get() = coroutineScope
 
+  private fun nextAlterId(): Int {
+    val id = alterIdSequence.next()
+    coroutineScope.launch(Dispatchers.IO) {
+      localWriteMutex.withLock {
+        runCatching {
+          platformUtilities.writeLocalData("octocon-local-last-alter-id.json", alterIdSequence.lastIssued.toString())
+        }.onFailure { platformLog("Failed to persist last alter ID: ${it.message}") }
+      }
+    }
+    return id
+  }
+
   /* --------------- STATE --------------- */
 
   override val token = MutableStateFlow("")
@@ -258,6 +272,7 @@ internal class ApiInterfaceImpl(
   private var systemAvatarRequestId = 0L
   private val alterAvatarRequestIds = MutableStateFlow<Map<Int, Long>>(emptyMap())
   private var localFrontSequence = 0L
+  private var alterIdSequence = MonotonicAlterIdSequence()
   private var localAltersPersistJob: Job? = null
 
   private val _initComplete = MutableStateFlow(false)
@@ -367,6 +382,24 @@ internal class ApiInterfaceImpl(
           platformUtilities.readLocalData("octocon-local-alter-journals.json")
             ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
             .orEmpty()
+        }
+        val savedMessages = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("chat_messages.json")
+            ?.let { runCatching { globalSerializer.decodeFromString<List<MessageEntity>>(it) }.getOrNull() }
+            .orEmpty()
+        }
+        val persistedLastAlterId = withContext(Dispatchers.IO) {
+          platformUtilities.readLocalData("octocon-local-last-alter-id.json")?.toIntOrNull() ?: 0
+        }
+        val historicalMaxAlterId = maxOf(
+          savedAlters.maxOfOrNull { it.id } ?: 0,
+          savedFronts.maxOfOrNull { it.front.alterID } ?: 0,
+          savedMessages.maxOfOrNull { it.senderAlterId } ?: 0,
+          savedJournals.flatMap { it.alters }.maxOrNull() ?: 0
+        )
+        alterIdSequence = MonotonicAlterIdSequence(maxOf(persistedLastAlterId, historicalMaxAlterId))
+        withContext(Dispatchers.IO) {
+          platformUtilities.writeLocalData("octocon-local-last-alter-id.json", alterIdSequence.lastIssued.toString())
         }
         _tags.tryEmit(APIState.Success(savedTags))
         _globalJournals.tryEmit(APIState.Success(savedJournals))
@@ -1224,7 +1257,7 @@ internal class ApiInterfaceImpl(
     val now = kotlin.time.Clock.System.now()
     val alter = MyAlter(
       fields = emptyList(),
-      id = (current.maxOfOrNull { it.id } ?: 0) + 1,
+      id = nextAlterId(),
       name = cleanName,
       securityLevel = app.octocon.app.api.model.SecurityLevel.PRIVATE,
       insertedAt = now,
@@ -1285,12 +1318,13 @@ internal class ApiInterfaceImpl(
     require(count in setOf(100, 1000, 3200)) { "Поддерживаются наборы 100, 1000 или 3200 альтеров." }
     localWriteMutex.withLock {
       val current = (_alters.value as? APIState.Success)?.data.orEmpty()
-      val firstId = (current.maxOfOrNull { it.id } ?: 0) + 1
+      val generatedIds = List(count) { nextAlterId() }
+      val firstId = generatedIds.first()
       val now = kotlin.time.Clock.System.now()
       val generated = (0 until count).map { index ->
         app.octocon.app.api.model.MyAlter(
           fields = emptyList(),
-          id = firstId + index,
+          id = generatedIds[index],
           name = "Тестовый альтер " + (index + 1),
           alias = "debug-generated",
           color = DebugTestDataFactory.colors[index % DebugTestDataFactory.colors.size],
@@ -1332,12 +1366,12 @@ internal class ApiInterfaceImpl(
       var alters = (_alters.value as? APIState.Success)?.data.orEmpty()
       if (alters.size < 3) {
         val missing = 3 - alters.size
-        val firstId = (alters.maxOfOrNull { it.id } ?: 0) + 1
+        val generatedIds = List(missing) { nextAlterId() }
         val nowForAlters = kotlin.time.Clock.System.now()
         val generatedAlters = (0 until missing).map { index ->
           MyAlter(
             fields = emptyList(),
-            id = firstId + index,
+            id = generatedIds[index],
             name = "Тестовый альтер статистики ${index + 1}",
             alias = "debug-generated",
             color = DebugTestDataFactory.colors[index % DebugTestDataFactory.colors.size],
@@ -2316,7 +2350,6 @@ internal class ApiInterfaceImpl(
       val imported = platformUtilities.readLocalData("octocon-pk-imported.json")
         ?.let { runCatching { globalSerializer.decodeFromString<Set<String>>(it) }.getOrNull() }
         .orEmpty().toMutableSet()
-      var nextId = (altersNow.maxOfOrNull { it.id } ?: 0) + 1
       var added = 0
       members.forEach { item ->
         val obj = item.jsonObject
@@ -2324,7 +2357,7 @@ internal class ApiInterfaceImpl(
         val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
         val rawColor = text(obj, "color")
         val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
-        val id = memberMap[pkId] ?: nextId++
+        val id = memberMap[pkId] ?: nextAlterId()
         val now = kotlin.time.Clock.System.now()
         val alter = MyAlter(
           color = color, description = text(obj, "description"), fields = emptyList(),
