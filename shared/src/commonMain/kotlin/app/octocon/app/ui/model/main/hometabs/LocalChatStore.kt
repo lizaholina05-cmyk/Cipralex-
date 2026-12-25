@@ -675,10 +675,16 @@ class LocalChatStore(private val platform: PlatformUtilities) {
   private suspend fun persistLocked() = withContext(Dispatchers.IO) {
     val chatsJson = globalSerializer.encodeToString(_chats.value)
     val messagesJson = globalSerializer.encodeToString(_messages.value)
-    platform.writeLocalData("chats.json", chatsJson)
-    platform.writeLocalData("chat_messages.json", messagesJson)
-    persistedChatsJson = chatsJson
-    persistedMessagesJson = messagesJson
+
+    // Avoid rewriting an unchanged snapshot (for example, pinning a chat only changes chats.json).
+    if (chatsJson != persistedChatsJson) {
+      platform.writeLocalData("chats.json", chatsJson)
+      persistedChatsJson = chatsJson
+    }
+    if (messagesJson != persistedMessagesJson) {
+      platform.writeLocalData("chat_messages.json", messagesJson)
+      persistedMessagesJson = messagesJson
+    }
   }
 
   private fun currentTimeMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
