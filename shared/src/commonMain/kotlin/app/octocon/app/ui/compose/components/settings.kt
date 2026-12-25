@@ -73,11 +73,8 @@ import androidx.compose.ui.window.PopupProperties
 import app.octocon.app.Settings
 import app.octocon.app.api.model.CustomField
 import app.octocon.app.api.model.CustomFieldType
-import app.octocon.app.api.model.SecurityLevel
-import app.octocon.app.ui.compose.components.shared.BottomSheetListItem
 import app.octocon.app.ui.compose.components.shared.CardGroupPosition
 import app.octocon.app.ui.compose.components.shared.NoRippleInteractionSource
-import app.octocon.app.ui.compose.components.shared.OctoBottomSheet
 import app.octocon.app.ui.compose.screens.GLOBAL_PADDING
 import app.octocon.app.ui.compose.theme.getSubsectionStyle
 import app.octocon.app.ui.compose.utils.SpotlightTooltip
@@ -553,7 +550,6 @@ fun ReorderableCollectionItemScope.CustomFieldItemCard(
   launchEditName: (CustomField) -> Unit,
   launchLockField: (CustomField) -> Unit,
   launchUnlockField: (CustomField) -> Unit,
-  launchEditSecurityLevel: (CustomField) -> Unit,
 ) {
   val elevation by animateDpAsState(if (isDragging) 6.dp else 1.dp)
   val scale by animateFloatAsState(if (isDragging) 1.02f else 1f)
@@ -678,18 +674,6 @@ fun ReorderableCollectionItemScope.CustomFieldItemCard(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.fillMaxWidth()
         ) {
-          AssistChip(
-            leadingIcon = {
-              Icon(
-                customField.securityLevel.icon,
-                contentDescription = null,
-                modifier = Modifier.size(AssistChipDefaults.IconSize),
-              )
-            },
-            label = { Text(customField.securityLevel.displayName) },
-            onClick = { launchEditSecurityLevel(customField) },
-          )
-
           AssistChip(
             leadingIcon = {
               Icon(
@@ -898,27 +882,4 @@ fun DeleteCustomFieldDialog(
       }
     }
   )
-}
-
-@Composable
-fun EditCustomFieldSecurityLevelSheet(
-  onDismissRequest: () -> Unit,
-  field: CustomField,
-  launchEditSecurityLevel: (CustomField, SecurityLevel) -> Unit
-) {
-  val securityLevels = remember { enumEntries<SecurityLevel>() }
-
-  OctoBottomSheet(
-    onDismissRequest = onDismissRequest
-  ) {
-    securityLevels.forEach {
-      BottomSheetListItem(
-        imageVector = it.icon,
-        title = it.displayName
-      ) {
-        launchEditSecurityLevel(field, it)
-        onDismissRequest()
-      }
-    }
-  }
 }
