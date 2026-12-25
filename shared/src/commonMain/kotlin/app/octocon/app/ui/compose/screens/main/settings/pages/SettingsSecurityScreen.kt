@@ -567,7 +567,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
     dismissButton = {
       TextButton(onClick = {
         confirmFileRestore = false
-        platform.discardSelectedLocalBackup()
+        scope.launch { withContext(Dispatchers.IO) { platform.discardSelectedLocalBackup() } }
       }, enabled = !busy) { Text("Отмена") }
     }
   )
