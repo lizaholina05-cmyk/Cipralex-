@@ -272,7 +272,7 @@ class AlterViewComponentImpl(
     if(alter == null) {
       coroutineScope.launch {
         apiAlter.collect {
-          if(it != null && it.isSuccess) {
+          if(it != null && it.isSuccess && !_model.isLoaded.value) {
             _model.injectInitialAlter(it.ensureData)
           }
         }
@@ -327,9 +327,13 @@ class AlterViewComponentImpl(
       model.updateSaveState(SaveState.Error)
       return
     }
+    val currentAlter = (api.alters.value as? APIState.Success)
+      ?.ensureData
+      ?.find { it.id == alterID }
+      ?: initial
     model.updateSaveState(SaveState.Saving)
     (api as ApiInterfaceImpl).updateLocalAlter(
-      initial.copy(
+      currentAlter.copy(
         name = model.name.value,
         pronouns = model.pronouns.value,
         description = model.description.value,
