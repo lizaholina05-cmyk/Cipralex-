@@ -2357,7 +2357,8 @@ internal class ApiInterfaceImpl(
         val name = (text(obj, "display_name") ?: text(obj, "name"))?.takeIf { it.isNotBlank() } ?: return@forEach
         val rawColor = text(obj, "color")
         val color = rawColor?.let { if (it.startsWith("#")) it else "#$it" }?.takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
-        val id = memberMap[pkId] ?: nextAlterId()
+        val mappedId = memberMap[pkId]?.takeIf { mapped -> altersNow.any { it.id == mapped } }
+        val id = mappedId ?: nextAlterId()
         val now = kotlin.time.Clock.System.now()
         val alter = MyAlter(
           color = color, description = text(obj, "description"), fields = emptyList(),
