@@ -87,9 +87,9 @@ fun Bitmap.compressAsWebP(): ByteArray {
 }
 
 private object LocalAvatarBitmapCache {
-  private const val MAX_DECODED_SIDE = 1024
+  private const val MAX_DECODED_SIDE = 512
   private val diskScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val memory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+  private val memory = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
   }
   private val diskFilesBySource = mutableMapOf<String, MutableSet<String>>()
@@ -119,7 +119,7 @@ private object LocalAvatarBitmapCache {
     val cacheDir = File(context.cacheDir, "avatars_small").apply { mkdirs() }
     val canonicalPath = runCatching { source.canonicalPath }.getOrDefault(source.absolutePath)
     val cacheMaterial = if (source.name.startsWith("chat_") && source.parentFile?.name == "avatars") canonicalPath else key
-    val cacheKey = MessageDigest.getInstance("SHA-256").digest("$cacheMaterial:avatar-v2:$MAX_DECODED_SIDE".toByteArray()).joinToString("") { "%02x".format(it) }
+    val cacheKey = MessageDigest.getInstance("SHA-256").digest("$cacheMaterial:avatar-v3:$MAX_DECODED_SIDE".toByteArray()).joinToString("") { "%02x".format(it) }
     val cached = File(cacheDir, "$cacheKey.png")
     synchronized(diskFilesBySource) {
       diskFilesBySource.getOrPut(canonicalPath) { mutableSetOf() }.add(cached.absolutePath)
