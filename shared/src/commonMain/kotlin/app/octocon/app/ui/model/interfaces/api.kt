@@ -351,13 +351,13 @@ internal class ApiInterfaceImpl(
           showSystemTag = false, fields = emptyList(), encryptionInitialized = false
         )
         val savedSystem = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("octocon-local-system.json")
-            ?.let { runCatching { globalSerializer.decodeFromString<MySystem>(it) }.getOrNull() }
+          platformUtilities.readLocalDataStrict("octocon-local-system.json")
+            ?.let { globalSerializer.decodeFromString<MySystem>(it) }
         }
         _systemMe.tryEmit(APIState.Success(savedSystem ?: defaultSystem))
         val savedAlters = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("octocon-local-alters.json")
-            ?.let { runCatching { globalSerializer.decodeFromString<List<MyAlter>>(it) }.getOrNull() }
+          platformUtilities.readLocalDataStrict("octocon-local-alters.json")
+            ?.let { globalSerializer.decodeFromString<List<MyAlter>>(it) }
             .orEmpty()
         }
         _alters.tryEmit(APIState.Success(savedAlters))
@@ -365,10 +365,10 @@ internal class ApiInterfaceImpl(
         val savedTags = readLocalList<MyTag>("octocon-local-tags.json")
         val savedJournals = readLocalList<GlobalJournalEntry>("octocon-local-journal.json")
         val savedFronts = withContext(Dispatchers.IO) {
-          val rawFronts = platformUtilities.readLocalData("octocon-local-fronts.json")
+          val rawFronts = platformUtilities.readLocalDataStrict("octocon-local-fronts.json")
           val frontModels = rawFronts?.let { raw ->
-            runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }.getOrNull()
-              ?: runCatching { globalSerializer.decodeFromString<List<MyFrontItem>>(raw).map { it.front } }.getOrNull()
+            runCatching { globalSerializer.decodeFromString<List<MyFront>>(raw) }
+              .getOrElse { globalSerializer.decodeFromString<List<MyFrontItem>>(raw).map { it.front } }
           }.orEmpty()
           frontModels.map { front ->
             val alter = savedAlters.firstOrNull { it.id == front.alterID }
@@ -383,13 +383,13 @@ internal class ApiInterfaceImpl(
           }
         }
         val savedAlterJournals = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("octocon-local-alter-journals.json")
-            ?.let { runCatching { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }.getOrNull() }
+          platformUtilities.readLocalDataStrict("octocon-local-alter-journals.json")
+            ?.let { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }
             .orEmpty()
         }
         val savedMessages = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("chat_messages.json")
-            ?.let { runCatching { globalSerializer.decodeFromString<List<MessageEntity>>(it) }.getOrNull() }
+          platformUtilities.readLocalDataStrict("chat_messages.json")
+            ?.let { globalSerializer.decodeFromString<List<MessageEntity>>(it) }
             .orEmpty()
         }
         val persistedLastAlterId = withContext(Dispatchers.IO) {
@@ -1852,8 +1852,8 @@ internal class ApiInterfaceImpl(
 
   private suspend inline fun <reified T> readLocalList(fileName: String): List<T> =
     withContext(Dispatchers.IO) {
-      platformUtilities.readLocalData(fileName)
-        ?.let { runCatching { globalSerializer.decodeFromString<List<T>>(it) }.getOrNull() }
+      platformUtilities.readLocalDataStrict(fileName)
+        ?.let { globalSerializer.decodeFromString<List<T>>(it) }
         .orEmpty()
     }
 
