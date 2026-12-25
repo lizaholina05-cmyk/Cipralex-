@@ -433,6 +433,111 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     persistLocked()
   }
 
+  /**
+   * Replaces the caption and complete media set for one message/album in a single
+   * mutex-protected mutation. The first message keeps its ID, timestamp, sender and
+   * reply target so the conversation order and incoming replies remain stable.
+   */
+  suspend fun editMediaGroup(messageId: String, text: String, media: List<LocalChatMedia>) = mutex.withLock {
+    ensureFreshFromDiskLocked()
+    require(media.size <= 10) { "В одном сообщении можно прикрепить не более 10 изображений." }
+    require(media.map { it.uri }.distinct().size == media.size) { "Повторяющиеся вложения недопустимы." }
+
+    val current = _messages.value
+    val target = current.firstOrNull { it.id == messageId } ?: return@withLock
+    val group = target.groupId?.let { groupId ->
+      current.filter { it.chatId == target.chatId && it.groupId == groupId }
+    } ?: listOf(target)
+    val safeText = text.trim()
+    require(safeText.isNotEmpty() || media.isNotEmpty()) {
+      "Нельзя сохранить сообщение без текста и без вложений."
+    }
+
+    val now = currentTimeMillis()
+    val oldByUri = group.mapNotNull { message ->
+      message.mediaUri?.let { it to message }
+    }.toMap()
+    val newGroupId = if (media.size > 1) target.groupId ?: generateUUID() else null
+    val replacement = if (media.isEmpty()) {
+      listOf(
+        target.copy(
+          text = safeText,
+          mediaUri = null,
+          mediaType = null,
+          groupId = null,
+          replyToId = target.replyToId,
+          editedAt = now
+        )
+      )
+    } else {
+      media.mapIndexed { index, item ->
+        val existing = oldByUri[item.uri]
+        val base = if (index == 0) target else existing ?: target.copy(
+          id = "msg-edit-$now-${generateUUID()}"
+        )
+        base.copy(
+          text = if (index == 0) safeText else "",
+          replyToId = if (index == 0) target.replyToId else null,
+          mediaUri = item.uri,
+          mediaType = item.type,
+          groupId = newGroupId,
+          editedAt = now
+        )
+      }
+    }
+
+    val groupIds = group.map { it.id }.toSet()
+    val replacementIds = replacement.map { it.id }.toSet()
+    val removedIds = groupIds - replacementIds
+    val firstIndex = current.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+    val withoutGroup = current.filterNot { it.id in groupIds }
+      .map { message ->
+        if (message.replyToId != null && message.replyToId in removedIds) {
+          message.copy(replyToId = target.id)
+        } else message
+      }
+    val insertionIndex = current.take(firstIndex).count { it.id !in groupIds }
+    val updatedMessages = withoutGroup.toMutableList().apply {
+      addAll(insertionIndex.coerceIn(0, size), replacement)
+    }
+
+    val latest = updatedMessages.lastOrNull { it.chatId == target.chatId }
+    val latestGroup = if (latest?.groupId != null) {
+      updatedMessages.filter { it.chatId == target.chatId && it.groupId == latest.groupId }
+    } else latest?.let { listOf(it) }.orEmpty()
+    val caption = latestGroup.firstOrNull { it.text.isNotBlank() }?.text.orEmpty()
+    val preview = caption.ifBlank {
+      when {
+        latest?.mediaUri == null -> ""
+        latestGroup.size > 1 -> "📷 ${latestGroup.size} изображений"
+        else -> "📷 Изображение"
+      }
+    }
+    val oldMessages = _messages.value
+    val oldChats = _chats.value
+    _messages.value = updatedMessages
+    _chats.value = _chats.value.map { chat ->
+      if (chat.id == target.chatId && latest != null) chat.copy(
+        lastMessageAt = latest.createdAt,
+        lastMessagePreview = preview,
+        lastMessageSenderName = latest.senderName
+      ) else chat
+    }
+    try {
+      persistLocked()
+    } catch (error: Throwable) {
+      _messages.value = oldMessages
+      _chats.value = oldChats
+      throw error
+    }
+
+    val retainedUris = updatedMessages.mapNotNull { it.mediaUri }.toSet()
+    val obsoleteUris = group.mapNotNull { it.mediaUri }.distinct().filter { it !in retainedUris }
+    withContext(Dispatchers.IO) {
+      obsoleteUris.forEach { uri -> runCatching { platform.deleteLocalChatMedia(uri) } }
+    }
+  }
+
   suspend fun deleteMessage(messageId: String) = mutex.withLock {
     ensureFreshFromDiskLocked()
     val target = _messages.value.firstOrNull { it.id == messageId } ?: return@withLock
