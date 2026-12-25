@@ -690,7 +690,7 @@ private fun FrontDonut(
                     val outer = minOf(size.width, size.height) * 0.5f
                     val inner = outer - stroke
                     if (radius in inner..outer) {
-                        sliceAt(angleAt(point, size.width, size.height))?.let(onSelected)
+                        sliceAt(angleAt(point, size.width.toFloat(), size.height.toFloat()))?.let(onSelected)
                     }
                 }
             }
@@ -708,10 +708,10 @@ private fun FrontDonut(
                         }
                         if (dragStart != null) {
                             isDragging = true
-                            rotation.stop()
-                            var previousAngle = angleAt(dragStart.position, size.width, size.height)
+                            scope.launch { rotation.stop() }
+                            var previousAngle = angleAt(dragStart.position, size.width.toFloat(), size.height.toFloat())
                             drag(dragStart.id) { change ->
-                                val currentAngle = angleAt(change.position, size.width, size.height)
+                                val currentAngle = angleAt(change.position, size.width.toFloat(), size.height.toFloat())
                                 val delta = shortestAngle(currentAngle - previousAngle)
                                 previousAngle = currentAngle
                                 val nextRotation = rotation.value + delta
