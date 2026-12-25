@@ -259,6 +259,7 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
   var crashConfirm by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var historyDays by remember { mutableStateOf(7) }
+  var historyOpen by remember { mutableStateOf(false) }
 
   LaunchedEffect(chatStore) {
     LocalChatDiagnostics.log("SettingsDebugScreen", "loading diagnostics store=${chatStore.debugInstanceId}")
@@ -466,9 +467,9 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
     topBar = { topAppBarState, scrollBehavior, _ ->
       OctoTopBar(
         navigation = {
-          if (LocalChildPanelsMode.current == ChildPanelsMode.SINGLE) BackNavigationButton(component::navigateBack)
+          if (LocalChildPanelsMode.current == ChildPanelsMode.SINGLE) BackNavigationButton { if (historyOpen) historyOpen = false else component.navigateBack() }
         },
-        titleTextState = TitleTextState(debugText.getValue("debug_title")),
+        titleTextState = TitleTextState(if (historyOpen) debugText.getValue("debug_statistics_history_title") else debugText.getValue("debug_title")),
         topAppBarState = topAppBarState,
         scrollBehavior = scrollBehavior
       )
@@ -607,38 +608,48 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
             )
           }
         )
-        item {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Text(debugText.getValue("debug_statistics_history_title"), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-            Text(debugText.getValue("debug_statistics_history_desc"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-            Text(debugText.getValue("debug_statistics_history_days"))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              TextButton(onClick = { historyDays = 7 }, enabled = !busy) {
-                Text(if (historyDays == 7) "[7 дней]" else "7 дней")
+        if (!historyOpen) {
+          item {
+            SettingsNavigationItem(
+              cardGroupPosition = 0,
+              text = debugText.getValue("debug_statistics_history_title"),
+              spotlightDescription = debugText.getValue("debug_statistics_history_desc"),
+              onClick = { historyOpen = true }
+            )
+          }
+        } else {
+          item {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Text(debugText.getValue("debug_statistics_history_desc"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+              Text(debugText.getValue("debug_statistics_history_days"))
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { historyDays = 7 }, enabled = !busy) {
+                  Text(if (historyDays == 7) "[7 дней]" else "7 дней")
+                }
+                TextButton(onClick = { historyDays = 30 }, enabled = !busy) {
+                  Text(if (historyDays == 30) "[30 дней]" else "30 дней")
+                }
               }
-              TextButton(onClick = { historyDays = 30 }, enabled = !busy) {
-                Text(if (historyDays == 30) "[30 дней]" else "30 дней")
+              Button(onClick = { runStatisticsHistory("fronts") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(debugText.getValue("debug_generate_front_history"))
               }
+              Button(onClick = { runStatisticsHistory("meals") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(debugText.getValue("debug_generate_meal_history"))
+              }
+              Button(onClick = { runStatisticsHistory("moods") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(debugText.getValue("debug_generate_mood_history"))
+              }
+              Button(onClick = { runStatisticsHistory("all") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(debugText.getValue("debug_generate_all_history"))
+              }
+              TextButton(onClick = { runStatisticsHistory("clear") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(debugText.getValue("debug_clear_statistics_history"))
+              }
+              if (busy) Text(debugText.getValue("debug_history_running"))
             }
-            Button(onClick = { runStatisticsHistory("fronts") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-              Text(debugText.getValue("debug_generate_front_history"))
-            }
-            Button(onClick = { runStatisticsHistory("meals") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-              Text(debugText.getValue("debug_generate_meal_history"))
-            }
-            Button(onClick = { runStatisticsHistory("moods") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-              Text(debugText.getValue("debug_generate_mood_history"))
-            }
-            Button(onClick = { runStatisticsHistory("all") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-              Text(debugText.getValue("debug_generate_all_history"))
-            }
-            TextButton(onClick = { runStatisticsHistory("clear") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-              Text(debugText.getValue("debug_clear_statistics_history"))
-            }
-            if (busy) Text(debugText.getValue("debug_history_running"))
           }
         }
       }
