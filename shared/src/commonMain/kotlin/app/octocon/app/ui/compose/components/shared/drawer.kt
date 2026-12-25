@@ -225,7 +225,7 @@ fun CommonNavigationDrawer(
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
       ) {
-        Text("Об авторе Octocon")
+        Text("Автор Octocon")
       }
     }
   }
