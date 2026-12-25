@@ -275,6 +275,9 @@ internal class ApiInterfaceImpl(
   private var alterIdSequence = MonotonicAlterIdSequence()
   private var localAltersPersistJob: Job? = null
 
+  // Serialize startup requests: RootComponent and RootScreen may request the same load.
+  private val clientLoadMutex = Mutex()
+
   private val _initComplete = MutableStateFlow(false)
   override val initComplete: StateFlow<Boolean> = _initComplete
 
@@ -339,6 +342,7 @@ internal class ApiInterfaceImpl(
 
   override fun loadClient(initialToken: String, settingsInterface: SettingsInterface) =
     coroutineScope.launch {
+      clientLoadMutex.withLock {
       // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
       token.value = ""
       if (!_initComplete.value) {
@@ -412,6 +416,7 @@ internal class ApiInterfaceImpl(
         )
         _friends.tryEmit(APIState.Success(emptyList()))
         _initComplete.tryEmit(true)
+      }
       }
     }
 
