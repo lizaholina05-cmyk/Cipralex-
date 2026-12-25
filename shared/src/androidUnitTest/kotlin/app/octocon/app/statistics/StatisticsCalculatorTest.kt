@@ -2,6 +2,7 @@ package app.octocon.app.statistics
 
 import app.octocon.app.api.model.MyFront
 import app.octocon.app.api.model.GlobalJournalEntry
+import app.octocon.app.api.model.MessageEntity
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
@@ -228,6 +229,43 @@ class StatisticsCalculatorTest {
       period = StatisticsPeriod.ALL_TIME, now = now, zone = zone
     )
     assertEquals(0, result.moodByMonth["2026-12"])
+  }
+
+  @Test
+  fun deletedAlterIsExcludedFromEveryAlterScopedStatisticButNotSystemMoodOrMeals() {
+    val journal = GlobalJournalEntry(
+      id = "journal", title = "Entry", locked = false, pinned = false,
+      insertedAt = Instant.parse("2026-12-24T10:00:00Z"),
+      updatedAt = Instant.parse("2026-12-24T10:00:00Z"),
+      userId = "local", alters = listOf(1, 99),
+      mealDate = LocalDate.parse("2026-12-24"),
+      mood = 4, moodDate = LocalDate.parse("2026-12-24")
+    )
+    val messages = listOf(
+      MessageEntity("valid", "chat-valid", 1, "Existing", "hello", now.toEpochMilliseconds()),
+      MessageEntity("deleted", "chat-deleted", 99, "Deleted", "hello", now.toEpochMilliseconds())
+    )
+    val result = StatisticsCalculator.calculate(
+      fronts = listOf(
+        front("existing", 1, "2026-12-24T09:00:00Z", "2026-12-24T10:00:00Z"),
+        front("deleted", 99, "2026-12-24T10:00:00Z", "2026-12-24T11:00:00Z")
+      ),
+      messages = messages,
+      journals = listOf(journal),
+      period = StatisticsPeriod.ALL_TIME,
+      now = now,
+      zone = zone,
+      existingAlterIds = setOf(1)
+    )
+
+    assertEquals(setOf(1), result.frontMillisByAlter.keys)
+    assertEquals(setOf(1), result.sharedFrontMillisByAlter.keys)
+    assertEquals(setOf(1), result.messagesByAlter.keys)
+    assertEquals(mapOf("chat-valid" to 1), result.messagesByChat)
+    assertEquals(1, result.totalMessages)
+    assertEquals(mapOf(1 to 1), result.journalEntriesByAlter)
+    assertEquals(1, result.moodEntryCount)
+    assertEquals(setOf(LocalDate.parse("2026-12-24")), result.mealDays)
   }
 
 }
