@@ -636,6 +636,31 @@ private fun FrontDonut(
 }
 
 @Composable
+@Composable
+private fun ChartBubble(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.size(width = 120.dp, height = 28.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                text,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun DailyBars(
     values: List<Float>,
     color: Color,
@@ -660,62 +685,66 @@ private fun DailyBars(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val slotWidth = if (values.size == 7) maxWidth / 7 else 52.dp
         val chartWidth = if (values.size == 7) maxWidth else maxOf(maxWidth, slotWidth * grouped.size)
+        val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
+        val chartHeight = 132.dp
+        val baseline = chartHeight - 8.dp
+        val maxBarHeight = baseline - 36.dp
         LaunchedEffect(grouped, chartWidth) {
             withFrameNanos { }
             scroll.scrollTo(scroll.maxValue)
         }
-        val maxValue = grouped.maxOfOrNull { it.first }?.coerceAtLeast(1f) ?: 1f
-        Text(
-            Res.string.statistics_scale_max.compose.replace("%1\$s", if (durationValues) formatDuration(maxValue.toLong()) else maxValue.toInt().toString()),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
-            Box(Modifier.fillMaxWidth().height(132.dp)) {
-                Canvas(Modifier.fillMaxSize().pointerInput(grouped, chartWidth) {
-                    detectTapGestures { point ->
-                        if (grouped.isNotEmpty()) selected = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                Res.string.statistics_scale_max.compose.replace("%1\$s", if (durationValues) formatDuration(maxValue.toLong()) else maxValue.toInt().toString()),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
+                Box(Modifier.fillMaxWidth().height(chartHeight)) {
+                    Canvas(Modifier.fillMaxSize().pointerInput(grouped, chartWidth) {
+                        detectTapGestures { point ->
+                            if (grouped.isNotEmpty()) {
+                                val index = (point.x / (size.width / grouped.size)).toInt().coerceIn(grouped.indices)
+                                selected = if (selected == index) null else index
+                            } else {
+                                selected = null
+                            }
+                        }
+                    }) {
+                        if (grouped.isEmpty()) return@Canvas
+                        val max = grouped.maxOf { it.first }.coerceAtLeast(1f)
+                        val baselinePx = baseline.toPx()
+                        val maxBarHeightPx = maxBarHeight.toPx()
+                        val slot = size.width / grouped.size
+                        val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
+                        drawLine(color.copy(alpha = 0.5f), Offset(0f, baselinePx), Offset(size.width, baselinePx), 1.dp.toPx())
+                        grouped.forEachIndexed { index, item ->
+                            val barHeight = (item.first / max) * maxBarHeightPx
+                            val x = index * slot + (slot - barWidth) / 2f
+                            drawRoundRect(
+                                color = if (selected == index) color else color.copy(alpha = 0.8f),
+                                topLeft = Offset(x, baselinePx - barHeight),
+                                size = Size(barWidth, barHeight),
+                                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                            )
+                        }
                     }
-                }) {
-                    if (grouped.isEmpty()) return@Canvas
-                    val max = grouped.maxOf { it.first }.coerceAtLeast(1f)
-                    val baseline = size.height - 8.dp.toPx()
-                    val slot = size.width / grouped.size
-                    val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
-                    drawLine(color.copy(alpha = 0.5f), Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
-                    grouped.forEachIndexed { index, item ->
-                        val barHeight = (item.first / max) * (baseline - 30.dp.toPx())
-                        val x = index * slot + (slot - barWidth) / 2f
-                        drawRoundRect(
-                            color = if (selected == index) color else color.copy(alpha = 0.8f),
-                            topLeft = Offset(x, baseline - barHeight),
-                            size = Size(barWidth, barHeight),
-                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                        )
+                    selected?.let { index ->
+                        val slot = chartWidth / grouped.size.coerceAtLeast(1)
+                        val value = grouped[index].first
+                        val barHeight = ((value / maxValue) * maxBarHeight.value).dp
+                        val x = (slot * index + slot / 2 - 60.dp).coerceIn(0.dp, chartWidth - 120.dp)
+                        val y = baseline - barHeight - 32.dp
+                        val valueText = if (durationValues) formatDuration(value.toLong()) else value.toInt().toString()
+                        ChartBubble(valueText, Modifier.offset(x = x, y = y))
                     }
                 }
-                selected?.let { index ->
-                    val slot = chartWidth / grouped.size.coerceAtLeast(1)
-                    val value = grouped[index].first
-                    val baseline = 124.dp
-                    val barHeight = ((value / maxValue) * (baseline.value - 30f)).dp
-                    val x = (slot * index + slot / 2 - 48.dp).coerceIn(0.dp, chartWidth - 96.dp)
-                    val y = (baseline - barHeight - 24.dp).coerceAtLeast(0.dp)
-                    val valueText = if (durationValues) formatDuration(value.toLong()) else value.toInt().toString()
-                    Text(
-                        valueText,
-                        modifier = Modifier.offset(x = x, y = y),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
-                }
-            }
-            val labelWidth = chartWidth / grouped.size.coerceAtLeast(1)
-            Row(Modifier.fillMaxWidth()) {
-                grouped.forEach { item ->
-                    Box(Modifier.width(labelWidth), contentAlignment = Alignment.Center) {
-                        Text(item.second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                val labelWidth = chartWidth / grouped.size.coerceAtLeast(1)
+                Row(Modifier.fillMaxWidth()) {
+                    grouped.forEach { item ->
+                        Box(Modifier.width(labelWidth), contentAlignment = Alignment.Center) {
+                            Text(item.second, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -740,35 +769,48 @@ private fun MoodLineChart(
     val scheme = MaterialTheme.colorScheme
     val scroll = rememberScrollState(initial = Int.MAX_VALUE)
     var selectedPoint by remember(values, dateLabels) { mutableStateOf<Int?>(null) }
+    val chartHeight = 188.dp
+    val plotTop = 40.dp
+    val plotBottomInset = 13.dp
+    val pointRadius = 5.dp
+    val bubbleGap = 4.dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val slotWidth = 52.dp
         val chartWidth = maxOf(maxWidth, slotWidth * values.size)
+        val plotBottom = chartHeight - plotBottomInset
+        val plotHeight = plotBottom - plotTop
         LaunchedEffect(values, chartWidth) {
             withFrameNanos { }
             scroll.scrollTo(scroll.maxValue)
         }
         Column(Modifier.horizontalScroll(scroll).width(chartWidth)) {
-            Box(Modifier.fillMaxWidth().height(164.dp)) {
+            Box(Modifier.fillMaxWidth().height(chartHeight)) {
                 Canvas(Modifier.fillMaxSize().pointerInput(values) {
                     detectTapGestures { point ->
-                        val step = size.width / values.size.coerceAtLeast(1)
-                        selectedPoint = (point.x / step).toInt().coerceIn(values.indices)
+                        if (values.isNotEmpty()) {
+                            val step = size.width / values.size
+                            val index = (point.x / step).toInt().coerceIn(values.indices)
+                            selectedPoint = if (selectedPoint == index && values.getOrNull(index) != null) null
+                                else if (values.getOrNull(index) != null) index else null
+                        } else {
+                            selectedPoint = null
+                        }
                     }
                 }) {
                     if (values.isEmpty()) return@Canvas
-                    val radius = 5.dp.toPx()
+                    val radiusPx = pointRadius.toPx()
                     val stepX = size.width / values.size
                     val left = stepX / 2f
                     val right = size.width - stepX / 2f
-                    val top = radius + 16.dp.toPx()
-                    val bottom = size.height - radius - 8.dp.toPx()
-                    val plotHeight = bottom - top
+                    val topPx = plotTop.toPx()
+                    val bottomPx = plotBottom.toPx()
+                    val plotHeightPx = bottomPx - topPx
                     for (level in 0..4) {
-                        val y = bottom - level / 4f * plotHeight
+                        val y = bottomPx - level / 4f * plotHeightPx
                         drawLine(scheme.outlineVariant, Offset(left, y), Offset(right, y), 1.dp.toPx())
                     }
                     val points = values.mapIndexedNotNull { index, value ->
-                        value?.let { index to Offset(left + index * stepX, bottom - it.coerceIn(0f, 4f) / 4f * plotHeight) }
+                        value?.let { index to Offset(left + index * stepX, bottomPx - it.coerceIn(0f, 4f) / 4f * plotHeightPx) }
                     }
                     points.zipWithNext().forEach { (previous, next) ->
                         drawLine(
@@ -781,22 +823,22 @@ private fun MoodLineChart(
                         )
                     }
                     points.forEach { (_, point) ->
-                        drawCircle(color, radius, point)
+                        drawCircle(color, radiusPx, point)
                         drawCircle(scheme.surface, 2.dp.toPx(), point)
                     }
                 }
-                selectedPoint?.takeIf { values.getOrNull(it) != null }?.let { index ->
-                    val value = values[index]!!
-                    val slot = chartWidth / values.size.coerceAtLeast(1)
-                    val x = (slot * index + slot / 2 - 48.dp).coerceIn(0.dp, chartWidth - 96.dp)
-                    val y = (16f + (1f - value / 4f) * 112f).coerceIn(0f, 128f).dp
-                    Text(
-                        moodLabels[value.toInt().coerceIn(0, 4)],
-                        modifier = Modifier.offset(x = x, y = y),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = scheme.onSurface,
-                        maxLines = 1
-                    )
+                selectedPoint?.let { index ->
+                    val value = values.getOrNull(index)
+                    if (value != null) {
+                        val slot = chartWidth / values.size.coerceAtLeast(1)
+                        val x = (slot * index + slot / 2 - 60.dp).coerceIn(0.dp, chartWidth - 120.dp)
+                        val pointY = plotBottom - (value.coerceIn(0f, 4f) / 4f) * plotHeight
+                        val y = pointY - pointRadius - bubbleGap - 28.dp
+                        ChartBubble(
+                            moodLabels[value.toInt().coerceIn(0, 4)],
+                            Modifier.offset(x = x, y = y)
+                        )
+                    }
                 }
             }
             val labelWidth = chartWidth / values.size.coerceAtLeast(1)
