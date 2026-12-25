@@ -1358,6 +1358,8 @@ internal class ApiInterfaceImpl(
       val zone = TimeZone.currentSystemDefault()
       val today = now.toLocalDateTime(zone).date
       val startMs = today.minus(DatePeriod(days = days - 1)).atStartOfDayIn(zone).toEpochMilliseconds()
+      // Debug fixtures must be visible even when the user previously reset statistics.
+      platformUtilities.writeLocalData("octocon-local-stats-reset.json", startMs.toString())
       val intervals = DebugTestDataFactory.frontIntervals(selected.map { it.id }, days, startMs, nowMs)
         .mapIndexed { index, front -> front.copy(id = "debug-front-" + nowMs + "-" + index) }
       val wrappers = intervals.map { front ->
@@ -1387,6 +1389,8 @@ internal class ApiInterfaceImpl(
       val zone = TimeZone.currentSystemDefault()
       val today = now.toLocalDateTime(zone).date
       val start = today.minus(DatePeriod(days = days - 1))
+      val startMs = start.atStartOfDayIn(zone).toEpochMilliseconds()
+      platformUtilities.writeLocalData("octocon-local-stats-reset.json", startMs.toString())
       val generated = buildList {
         repeat(days) { index ->
           val date = start.plus(DatePeriod(days = index))
@@ -1435,6 +1439,8 @@ internal class ApiInterfaceImpl(
       val zone = TimeZone.currentSystemDefault()
       val today = now.toLocalDateTime(zone).date
       val start = today.minus(DatePeriod(days = days - 1))
+      val startMs = start.atStartOfDayIn(zone).toEpochMilliseconds()
+      platformUtilities.writeLocalData("octocon-local-stats-reset.json", startMs.toString())
       val mealNames = listOf("Завтрак", "Обед", "Ужин", "Перекус")
       val generated = buildList {
         repeat(days) { dayIndex ->
