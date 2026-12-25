@@ -39,6 +39,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import app.octocon.app.utils.BackHandler
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -160,6 +164,8 @@ fun StatisticsScreen(
     }
     var refreshRevision by remember { mutableIntStateOf(0) }
     val localAvatarCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    var swipeRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    val swipeBlockedBounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
 
     val frontHistoryRevision by component.frontHistory.collectAsState()
     val currentFrontsRevision by component.currentFronts.collectAsState()
@@ -256,15 +262,22 @@ fun StatisticsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .pointerInput(showResetDialog) {
+                .onGloballyPositioned { swipeRootOrigin = it.positionInRoot() }
+                .pointerInput(showResetDialog, swipeBlockedBounds.toMap(), swipeRootOrigin) {
                     var totalDrag = 0f
+                    var blockedAtStart = false
                     detectHorizontalDragGestures(
+                        onDragStart = { start ->
+                            val rootStart = start + swipeRootOrigin
+                            blockedAtStart = swipeBlockedBounds.values.any { it.contains(rootStart) }
+                        },
                         onHorizontalDrag = { _, amount -> totalDrag += amount },
                         onDragEnd = {
-                            if (!showResetDialog && totalDrag >= 64.dp.toPx()) onBack()
+                            if (!showResetDialog && !blockedAtStart && totalDrag >= 64.dp.toPx()) onBack()
                             totalDrag = 0f
+                            blockedAtStart = false
                         },
-                        onDragCancel = { totalDrag = 0f }
+                        onDragCancel = { totalDrag = 0f; blockedAtStart = false }
                     )
                 }
                 .verticalScroll(rememberScrollState())
@@ -355,7 +368,7 @@ fun StatisticsScreen(
                                 slices = slices,
                                 selectedId = selectedAlterId,
                                 onSelected = { selectedAlterId = it },
-                                modifier = Modifier.size(160.dp)
+                                modifier = Modifier.size(160.dp).onGloballyPositioned { swipeBlockedBounds["front-donut"] = it.boundsInRoot() }
                             )
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -425,6 +438,7 @@ fun StatisticsScreen(
                             color = selectedSlice?.color ?: colors.primary,
                             labels = result.days.map { formatShortDate(it.date) },
                             allTime = displayedPeriod == StatisticsPeriod.ALL_TIME,
+                            modifier = Modifier.onGloballyPositioned { swipeBlockedBounds["front-daily-bars"] = it.boundsInRoot() },
                             durationValues = true,
                             groupKeys = result.days.map { it.date.toString() }
                         )
@@ -442,7 +456,7 @@ fun StatisticsScreen(
                         Text(result.totalMessages.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(Res.string.statistics_total_messages_label.compose, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                         Text(Res.string.statistics_messages_by_days.compose, style = MaterialTheme.typography.titleSmall)
-                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, displayedPeriod == StatisticsPeriod.ALL_TIME, groupKeys = result.days.map { it.date.toString() })
+                        DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, displayedPeriod == StatisticsPeriod.ALL_TIME, groupKeys = result.days.map { it.date.toString() }, modifier = Modifier.onGloballyPositioned { swipeBlockedBounds["messages-daily-bars"] = it.boundsInRoot() })
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
                             val alter = alterMap[id]
@@ -493,7 +507,8 @@ fun StatisticsScreen(
                             values = moodValues,
                             dateLabels = chartLabels,
                             moodLabels = moodNames,
-                            color = colors.tertiary
+                            color = colors.tertiary,
+                            modifier = Modifier.onGloballyPositioned { swipeBlockedBounds["mood-chart"] = it.boundsInRoot() }
                         )
                         Text(Res.string.statistics_mood_entries_count.compose + ": " + result.moodEntryCount, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         if (result.mostFrequentMood != null) {
@@ -535,7 +550,7 @@ fun StatisticsScreen(
 
                 // --- 5. Топ альтеров ---
                 StatisticsCard(Res.string.statistics_top_alters.compose) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp).onGloballyPositioned { swipeBlockedBounds["top-alter-tabs"] = it.boundsInRoot() }) {
                         FilterChip(
                             selected = topMetric == TopAlterMetric.FRONT_TIME,
                             onClick = { topMetric = TopAlterMetric.FRONT_TIME; showAllTopAlters = false },
