@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.Text
@@ -146,6 +147,7 @@ fun StatisticsScreen(
     var showAllTopAlters by remember { mutableStateOf(false) }
     var resetAtMillis by remember { mutableStateOf<Long?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var refreshRevision by remember { mutableIntStateOf(0) }
     val localAvatarCache = remember { mutableStateMapOf<String, ImageBitmap>() }
 
     val frontHistoryRevision by component.frontHistory.collectAsState()
@@ -154,7 +156,7 @@ fun StatisticsScreen(
     val alterRevision by component.alters.collectAsState()
     val messageRevision by component.localChatStore.messages.collectAsState()
 
-    LaunchedEffect(period, resetAtMillis, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
+    LaunchedEffect(period, resetAtMillis, refreshRevision, frontHistoryRevision, currentFrontsRevision, journalRevision, alterRevision, messageRevision) {
         val loaded = withContext(Dispatchers.IO) {
             val savedReset = component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()
             val effectiveReset = savedReset ?: resetAtMillis
@@ -206,8 +208,11 @@ fun StatisticsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { refreshRevision++ }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Обновить статистику")
+                    }
                     IconButton(onClick = { showResetDialog = true }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = Res.string.statistics_reset.compose)
+                        Icon(Icons.Rounded.Delete, contentDescription = Res.string.statistics_reset.compose)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
