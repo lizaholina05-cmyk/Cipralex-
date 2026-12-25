@@ -330,7 +330,7 @@ fun AlterListScreen(
             launchSetAsFront = api::setFront,
             launchAddToFront = api::startFront,
             launchEditFrontComment = { alterID ->
-              frontToEdit = fronts.ensureData.find { it.front.alterID == alterID }
+              frontToEdit = fronts.ensureData.firstOrNull { it.front.timeEnd == null && it.front.alterID == alterID }
             },
             launchRemoveFromFront = api::endFront,
             launchSetAsPrimaryFront = api::setPrimaryFront,
