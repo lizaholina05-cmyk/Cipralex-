@@ -32,7 +32,7 @@ object DebugTestDataFactory {
         val dayEnd = date.plus(DatePeriod(days = 1)).atStartOfDayIn(zone).toEpochMilliseconds()
         repeat(3) { slot ->
           val seed = dayIndex * 17 + slot * 31
-          val duration = (90 + ((seed * 37 + 83) % 271)) * 60_000L
+          val duration = (30 + ((seed * 37 + 83) % 211)) * 60_000L
           val minute = when {
             slot == 0 -> 7 * 60 + seed % 45
             slot == 1 -> 12 * 60 + seed % 60
