@@ -301,4 +301,38 @@
     <string name="statistics_scale_max">Максимум: %1$s</string>
     <string name="statistics_data_since">Данные с %1$s</string>
     <string name="statistics_messages_suffix">сообщений</string>
+
+    <string name="remove_from_tag">Убрать из тега</string>
+    <string name="pin_journal_entry">Закрепить запись</string>
+    <string name="unpin_journal_entry">Открепить запись</string>
+    <string name="lock_journal_entry">Заблокировать запись</string>
+    <string name="unlock_journal_entry">Разблокировать запись</string>
+    <string name="type">Тип</string>
+    <string name="custom_field_type_text">Текст</string>
+    <string name="custom_field_type_number">Число</string>
+    <string name="custom_field_type_boolean">Да/Нет</string>
+    <string name="edit_name">Изменить название</string>
+    <string name="lock_field">Заблокировать поле</string>
+    <string name="unlock_field">Разблокировать поле</string>
+    <string name="delete_field">Удалить поле</string>
+    <string name="confirm_delete_field">Удалить поле «%1$s»?</string>
+
+    <string name="change_front_mode_swipe_default">Свайп (по умолчанию)</string>
+    <string name="change_front_mode_swipe">Свайп</string>
+    <string name="change_front_mode_bidirectional_swipe">Свайп в обе стороны</string>
+    <string name="change_front_mode_button">Кнопка</string>
+    <string name="onboarding_card_front_setting_title">Добавление альтеров во фронт</string>
+    <string name="onboarding_card_front_setting_body">Вы можете управлять фронтом несколькими способами. Выберите тот, который вам удобнее.</string>
+    <string name="front_setting_swipe_description">Проведите влево по альтеру, чтобы добавить его во фронт или убрать из него. Проведите ещё дальше по активному фронту, чтобы назначить его основным.</string>
+    <string name="front_setting_bidirectional_swipe_description">Проведите влево по альтеру, чтобы добавить его во фронт или убрать из него. Проведите вправо по активному фронту, чтобы назначить его основным.</string>
+    <string name="front_setting_button_description">Нажмите кнопку со стрелкой у альтера, чтобы добавить его во фронт или убрать из него. Нажмите и удерживайте кнопку активного фронта, чтобы назначить его основным.</string>
+    <string name="front_setting_try_it_out">Попробуйте на альтерах ниже!</string>
+    <string name="tooltip_change_front_mode_desc">Этот параметр определяет жесты для изменения текущего фронта.
+
+«Свайп» добавляет альтера во фронт или убирает его при проведении влево. Если провести ещё дальше, альтер станет основным фронтом.
+
+«Свайп в обе стороны» добавляет альтера во фронт или убирает его при проведении влево. Если провести вправо по активному фронту, он станет основным.
+
+«Кнопка» добавляет альтера во фронт или убирает его при нажатии на кнопку со стрелкой. Чтобы назначить активного альтера основным фронтом, нажмите и удерживайте эту кнопку.</string>
+
 </resources>
