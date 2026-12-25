@@ -1339,7 +1339,9 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun refreshFrontNotification() {
-    val names = sharedPreferences.getString("LOCAL_FRONT_NAMES", null)
+    val names = runCatching { sharedPreferences.getString("LOCAL_FRONT_NAMES", null) }
+      .onFailure { Log.e("CipraconSettings", "Не удалось открыть зашифрованные настройки уведомлений", it) }
+      .getOrNull()
       ?.split("\\n")?.filter { it.isNotBlank() }.orEmpty()
     renderFrontNotification(names, frontChanged = false)
   }
@@ -1350,7 +1352,11 @@ class MainActivity : AppCompatActivity() {
     ) return
 
     val notificationManager = NotificationManagerCompat.from(this)
-    val disablePersistentFrontNotification = getSavedSettings(sharedPreferences).disableFrontStatusNotification
+    val disablePersistentFrontNotification = runCatching {
+      getSavedSettings(sharedPreferences).disableFrontStatusNotification
+    }.onFailure {
+      Log.e("CipraconSettings", "Не удалось прочитать настройки постоянного уведомления", it)
+    }.getOrElse { return }
     if (disablePersistentFrontNotification) {
       notificationManager.cancel(FRONT_NOTIFICATION_ID)
     } else {
@@ -1442,7 +1448,18 @@ class MainActivity : AppCompatActivity() {
       setRecentsScreenshotEnabled(false)
     }
 
-    val initialSettings: Settings = handleIntent(settings)
+    val initialSettings: Settings = try {
+      handleIntent(settings)
+    } catch (error: Exception) {
+      Log.e("CipraconSettings", "Не удалось открыть зашифрованные настройки. Файл настроек не изменялся.", error)
+      Toast.makeText(
+        this,
+        "Не удалось открыть зашифрованные настройки. Они сохранены без изменений.",
+        Toast.LENGTH_LONG
+      ).show()
+      finish()
+      return
+    }
 
     BuildConfig.applicationContext = context
 
