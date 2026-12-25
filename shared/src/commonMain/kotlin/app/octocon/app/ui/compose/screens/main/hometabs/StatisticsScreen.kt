@@ -832,7 +832,7 @@ private fun MoodLineChart(
                     if (value != null) {
                         val slot = chartWidth / values.size.coerceAtLeast(1)
                         val x = (slot * index + slot / 2 - 60.dp).coerceIn(0.dp, chartWidth - 120.dp)
-                        val pointY = plotBottom - (value.coerceIn(0f, 4f) / 4f) * plotHeight
+                        val pointY = plotBottom - ((value.coerceIn(0f, 4f) / 4f) * plotHeight.value).dp
                         val y = pointY - pointRadius - bubbleGap - 28.dp
                         ChartBubble(
                             moodLabels[value.toInt().coerceIn(0, 4)],
