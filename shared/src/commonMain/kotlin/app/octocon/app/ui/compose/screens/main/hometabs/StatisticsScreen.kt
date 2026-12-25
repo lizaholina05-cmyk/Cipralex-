@@ -7,6 +7,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +28,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -608,41 +615,113 @@ private fun FrontDonut(
 ) {
     val colors = MaterialTheme.colorScheme
     val total = slices.sumOf { it.value }.toFloat()
-    val stroke = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val stroke = with(density) { 26.dp.toPx() }
+    val rotation = remember { Animatable(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var hasPositioned by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    Canvas(modifier.pointerInput(slices) {
-        detectTapGestures { point ->
-            val dx = point.x - size.width / 2f
-            val dy = point.y - size.height / 2f
-            val radius = sqrt(dx * dx + dy * dy)
-            val outer = minOf(size.width, size.height) * 0.5f
-            val inner = outer - stroke
-            if (radius in inner..outer) {
-                val pointerAngle = ((atan2(dy, dx) * 180f / PI.toFloat()) + 360f) % 360f
-                val relative = (pointerAngle + 90f + 360f) % 360f
-                var accumulated = 0f
-                slices.forEach { slice ->
-                    val sweep = if (total > 0f) slice.value / total * 360f else 0f
-                    if (relative >= accumulated && relative < accumulated + sweep) {
-                        onSelected(slice.alterId)
-                        return@detectTapGestures
+    fun normalizedAngle(value: Float): Float = ((value % 360f) + 360f) % 360f
+    fun shortestAngle(value: Float): Float = ((value + 540f) % 360f) - 180f
+    fun angleAt(point: Offset, width: Float, height: Float): Float =
+        normalizedAngle(atan2(point.y - height / 2f, point.x - width / 2f) * 180f / PI.toFloat())
+
+    fun sliceAt(angle: Float): Int? {
+        if (total <= 0f) return null
+        val relative = normalizedAngle(angle - (-90f + rotation.value))
+        var accumulated = 0f
+        slices.forEach { slice ->
+            val sweep = slice.value / total * 360f
+            if (relative >= accumulated && relative < accumulated + sweep) return slice.alterId
+            accumulated += sweep
+        }
+        return slices.lastOrNull()?.alterId
+    }
+
+    fun rotationFor(id: Int): Float? {
+        if (total <= 0f) return null
+        var accumulated = 0f
+        slices.forEach { slice ->
+            val sweep = slice.value / total * 360f
+            if (slice.alterId == id) {
+                val centerAngle = -90f + accumulated + sweep / 2f
+                return 90f - centerAngle
+            }
+            accumulated += sweep
+        }
+        return null
+    }
+
+    LaunchedEffect(slices, selectedId) {
+        if (isDragging) return@LaunchedEffect
+        val target = selectedId?.let(::rotationFor) ?: return@LaunchedEffect
+        val destination = rotation.value + shortestAngle(target - rotation.value)
+        if (!hasPositioned) {
+            rotation.snapTo(destination)
+            hasPositioned = true
+        } else {
+            rotation.animateTo(destination, animationSpec = tween(260))
+        }
+    }
+
+    Canvas(
+        modifier
+            .pointerInput(slices, rotation.value) {
+                detectTapGestures { point ->
+                    val dx = point.x - size.width / 2f
+                    val dy = point.y - size.height / 2f
+                    val radius = sqrt(dx * dx + dy * dy)
+                    val outer = minOf(size.width, size.height) * 0.5f
+                    val inner = outer - stroke
+                    if (radius in inner..outer) {
+                        sliceAt(angleAt(point, size.width, size.height))?.let(onSelected)
                     }
-                    accumulated += sweep
                 }
             }
-        }
-    }) {
+            .pointerInput(slices) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val dx = down.position.x - size.width / 2f
+                    val dy = down.position.y - size.height / 2f
+                    val radius = sqrt(dx * dx + dy * dy)
+                    val outer = minOf(size.width, size.height) * 0.5f
+                    val inner = outer - stroke
+                    if (radius in inner..outer && total > 0f) {
+                        val dragStart = awaitTouchSlopOrCancellation(down.id) { change, _ ->
+                            change.consume()
+                        }
+                        if (dragStart != null) {
+                            isDragging = true
+                            rotation.stop()
+                            var previousAngle = angleAt(dragStart.position, size.width, size.height)
+                            drag(dragStart.id) { change ->
+                                val currentAngle = angleAt(change.position, size.width, size.height)
+                                val delta = shortestAngle(currentAngle - previousAngle)
+                                previousAngle = currentAngle
+                                val nextRotation = rotation.value + delta
+                                scope.launch { rotation.snapTo(nextRotation) }
+                                val selected = sliceAt(normalizedAngle(90f - nextRotation))
+                                if (selected != null && selected != selectedId) onSelected(selected)
+                                change.consume()
+                            }
+                            isDragging = false
+                        }
+                    }
+                }
+            }
+    ) {
         if (total <= 0f) {
             drawCircle(color = colors.surfaceContainerHigh, radius = size.minDimension * 0.35f)
             return@Canvas
         }
-        var currentAngle = -90f
+        var currentAngle = -90f + rotation.value
         val isSingle = slices.size == 1
         slices.forEach { slice ->
             val sweep = (slice.value / total) * 360f
             val gap = if (isSingle) 0f else 2.5f
             val actualSweep = (sweep - gap).coerceAtLeast(0.5f)
-            val isActive = selectedId == null || selectedId == slice.alterId
+            val isActive = selectedId == slice.alterId
             val drawColor = if (isActive) slice.color else slice.color.copy(alpha = 0.25f)
             drawArc(
                 color = drawColor,
@@ -656,6 +735,17 @@ private fun FrontDonut(
             currentAngle += sweep
         }
         drawCircle(color = colors.surfaceContainerLow, radius = size.minDimension * 0.35f)
+        // Fixed selection marker at six o'clock.
+        drawCircle(
+            color = colors.onSurface,
+            radius = 5.dp.toPx(),
+            center = Offset(size.width / 2f, size.height / 2f + size.minDimension / 2f - stroke / 2f)
+        )
+        drawCircle(
+            color = colors.surface,
+            radius = 2.dp.toPx(),
+            center = Offset(size.width / 2f, size.height / 2f + size.minDimension / 2f - stroke / 2f)
+        )
     }
 }
 
