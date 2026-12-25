@@ -878,7 +878,7 @@ fun DeleteCustomFieldDialog(
       TextButton(
         onClick = onDismissRequest
       ) {
-        Text("Cancel")
+        Text("Отмена")
       }
     }
   )
