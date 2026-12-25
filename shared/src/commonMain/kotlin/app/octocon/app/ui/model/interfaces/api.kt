@@ -1404,7 +1404,7 @@ internal class ApiInterfaceImpl(
             userId = "local-guest",
             alters = emptyList()
           ))
-          if (index % 6 != 2) {
+          {
             add(GlobalJournalEntry(
               id = "debug-mood-$days-$index",
               title = "Тестовое состояние",
