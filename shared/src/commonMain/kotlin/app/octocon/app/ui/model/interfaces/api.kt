@@ -55,6 +55,7 @@ import io.ktor.http.HttpMethod.Companion.Get
 import io.ktor.http.HttpMethod.Companion.Post
 import io.ktor.http.HttpMethod.Companion.Put
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -343,6 +344,7 @@ internal class ApiInterfaceImpl(
   override fun loadClient(initialToken: String, settingsInterface: SettingsInterface) =
     coroutineScope.launch {
       clientLoadMutex.withLock {
+        try {
       // Local guest mode: deliberately do not parse JWTs or create a Phoenix socket.
       token.value = ""
       if (!_initComplete.value) {
@@ -417,6 +419,14 @@ internal class ApiInterfaceImpl(
         _friends.tryEmit(APIState.Success(emptyList()))
         _initComplete.tryEmit(true)
       }
+        } catch (error: CancellationException) {
+          throw error
+        } catch (error: Throwable) {
+          platformLog("Local startup data was not loaded: ${error.message}")
+          platformUtilities.showAlert(
+            "Не удалось прочитать локальные данные. Исходные файлы не изменены; проверьте резервную копию."
+          )
+        }
       }
     }
 
