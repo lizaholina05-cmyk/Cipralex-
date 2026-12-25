@@ -1395,8 +1395,8 @@ internal class ApiInterfaceImpl(
           )
           add(GlobalJournalEntry(
             id = "debug-diary-$days-$index",
-            title = "Тестовая запись дневника \${index + 1}",
-            content = "Автоматически созданная запись за \${date}.",
+            title = "Тестовая запись дневника " + (index + 1),
+            content = "Автоматически созданная запись за " + date + ".",
             locked = false,
             pinned = false,
             insertedAt = entryTime,
@@ -1408,7 +1408,7 @@ internal class ApiInterfaceImpl(
             add(GlobalJournalEntry(
               id = "debug-mood-$days-$index",
               title = "Тестовое состояние",
-              content = "Тестовая отметка общего состояния за \${date}.",
+              content = "Тестовая отметка общего состояния за " + date + ".",
               locked = false,
               pinned = false,
               insertedAt = entryTime,
@@ -1449,7 +1449,7 @@ internal class ApiInterfaceImpl(
             )
             add(GlobalJournalEntry(
               id = "debug-meal-$days-$dayIndex-$mealIndex",
-              title = "Тестовая запись: \${mealNames[mealNumber]}",
+              title = "Тестовая запись: " + mealNames[mealNumber],
               content = "Автоматически созданная запись для проверки статистики питания.",
               locked = false,
               pinned = false,
