@@ -214,6 +214,10 @@ fun LocalChatsScreen(
     var reply by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<MessageEntity?>(null) }
     var editDraft by remember { mutableStateOf("") }
+    var editMedia by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
+    var editAddedMediaUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var draftBeforeEdit by remember { mutableStateOf("") }
+    var pendingMediaBeforeEdit by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
     var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
     var messageDeleteTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var messageSearchVisible by remember { mutableStateOf(false) }
@@ -296,12 +300,19 @@ fun LocalChatsScreen(
         mode = FileKitMode.Multiple(maxItems = 10),
         onResult = { files ->
             if (!files.isNullOrEmpty()) scope.launch {
-                val availableSlots = (10 - pendingMedia.size).coerceAtLeast(0)
+                val isEditingMessage = editing != null
+                val currentAttachments = if (isEditingMessage) editMedia else pendingMedia
+                val availableSlots = (10 - currentAttachments.size).coerceAtLeast(0)
                 var failedCount = 0
                 val saved = files.take(availableSlots).mapNotNull { file ->
                     saveLocalChatMedia(file, platform).also { if (it == null) failedCount++ }
                 }
-                pendingMedia = (pendingMedia + saved).take(10)
+                if (isEditingMessage) {
+                    editMedia = (editMedia + saved).take(10)
+                    editAddedMediaUris = editAddedMediaUris + saved.map { it.uri }
+                } else {
+                    pendingMedia = (pendingMedia + saved).take(10)
+                }
                 if (failedCount > 0) {
                     platform.showAlert("Не удалось сохранить файлов: $failedCount. Остальные вложения сохранены.")
                 }
@@ -321,12 +332,7 @@ fun LocalChatsScreen(
         }
     }
     BackHandler(enabled = active != null) {
-        active = null
-        onChatOpenChanged(false)
-        messageSearch = ""
-        messageSearchVisible = false
-        reply = null
-        editing = null
+        closeChat()
     }
     LaunchedEffect(store) {
         LocalChatDiagnostics.log("LocalChatsScreen", "INITIAL LOAD REQUESTED screen=$screenInstanceId store=${store.debugInstanceId}")
@@ -379,22 +385,39 @@ fun LocalChatsScreen(
         return if (message.mediaUri != null) "📷 Изображение" else ""
     }
 
+    fun cancelMessageEdit() {
+        val filesToDelete = editAddedMediaUris.toList()
+        if (filesToDelete.isNotEmpty()) scope.launch {
+            filesToDelete.forEach { uri -> runCatching { platform.deleteLocalChatMedia(uri) } }
+        }
+        draft = draftBeforeEdit
+        pendingMedia = pendingMediaBeforeEdit
+        editing = null
+        editDraft = ""
+        editMedia = emptyList()
+        editAddedMediaUris = emptySet()
+    }
+
     fun beginCaptionEdit(message: MessageEntity) {
-        val target = message.groupId?.let { groupId ->
-            messages.firstOrNull { it.chatId == message.chatId && it.groupId == groupId }
-        } ?: message
+        val group = message.groupId?.let { groupId ->
+            messages.filter { it.chatId == message.chatId && it.groupId == groupId }
+        } ?: listOf(message)
+        val target = group.firstOrNull() ?: message
+        draftBeforeEdit = draft
+        pendingMediaBeforeEdit = pendingMedia
         editing = target
         editDraft = target.text
+        editMedia = group.mapNotNull { item ->
+            item.mediaUri?.let { uri -> app.octocon.app.utils.LocalChatMedia(uri, item.mediaType ?: "IMAGE") }
+        }
+        editAddedMediaUris = emptySet()
         reply = null
         messageAction = null
     }
 
     fun clearDeletedUiReferences(messageId: String, mediaUri: String? = null) {
         if (reply == messageId) reply = null
-        if (editing?.id == messageId) {
-            editing = null
-            editDraft = ""
-        }
+        if (editing?.id == messageId) cancelMessageEdit()
         if (messageAction?.id == messageId) messageAction = null
         if (viewingMedia != null && viewingMedia == mediaUri) viewingMedia = null
     }
@@ -406,7 +429,7 @@ fun LocalChatsScreen(
         messageSearch = ""
         messageSearchVisible = false
         reply = null
-        editing = null
+        cancelMessageEdit()
     }
 
     /* ══════════════════════════════════════════════════════════════════════════════════════
@@ -710,9 +733,10 @@ fun LocalChatsScreen(
 
         val editTarget = editing
         val composerValue = if (editTarget != null) editDraft else draft
+        val composerMedia = if (editTarget != null) editMedia else pendingMedia
         val replyMessage = reply?.let { id -> messages.firstOrNull { it.id == id } }
         val canSend = if (editTarget != null) {
-            editDraft.isNotBlank() || editTarget.mediaUri != null
+            editDraft.isNotBlank() || editMedia.isNotEmpty()
         } else (draft.isNotBlank() || pendingMedia.isNotEmpty()) && sender != null
 
         OctoScaffold(
@@ -846,18 +870,21 @@ fun LocalChatsScreen(
                         )
                     ) {
                         // вложения
-                        if (pendingMedia.isNotEmpty()) {
+                        if (composerMedia.isNotEmpty()) {
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(pendingMedia, key = { it.uri }) { media ->
+                                items(composerMedia, key = { it.uri }) { media ->
                                     Box(Modifier.size(LocalChatDimens.thumbSize).clip(RoundedCornerShape(13.dp))) {
                                         ChatMediaPreview(media.uri, Modifier.fillMaxSize(), 160, ContentScale.Crop, fixedBounds = true)
                                         Box(
                                             modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp)
                                                 .clip(CircleShape).background(Color.Black.copy(alpha = .72f))
-                                                .clickable { pendingMedia = pendingMedia.filterNot { it.uri == media.uri } },
+                                                .clickable {
+                                                    if (editTarget != null) editMedia = editMedia.filterNot { it.uri == media.uri }
+                                                    else pendingMedia = pendingMedia.filterNot { it.uri == media.uri }
+                                                },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Rounded.Close, "Убрать вложение", Modifier.size(12.dp), Color.White)
@@ -874,7 +901,7 @@ fun LocalChatsScreen(
                                 else previewText(replyMessage).ifBlank { "📷 Изображение" },
                                 colors = chatUi,
                                 onCancel = {
-                                    if (editTarget != null) { editing = null; editDraft = "" } else reply = null
+                                    if (editTarget != null) cancelMessageEdit() else reply = null
                                 },
                                 modifier = Modifier.padding(bottom = 8.dp),
                                 leading = {
@@ -926,13 +953,23 @@ fun LocalChatsScreen(
                                     val target = editing
                                     if (target != null) {
                                         val textToSave = editDraft
-                                        if (textToSave.isNotBlank() || target.mediaUri != null) {
+                                        val mediaToSave = editMedia
+                                        val addedUris = editAddedMediaUris
+                                        if (textToSave.isNotBlank() || mediaToSave.isNotEmpty()) {
                                             scope.launch {
-                                                runCatching { store.edit(target.id, textToSave) }
+                                                runCatching { store.editMediaGroup(target.id, textToSave, mediaToSave) }
+                                                    .onSuccess {
+                                                        val retainedUris = mediaToSave.map { it.uri }.toSet()
+                                                        addedUris.filterNot { it in retainedUris }.forEach { uri ->
+                                                            runCatching { platform.deleteLocalChatMedia(uri) }
+                                                        }
+                                                        editing = null
+                                                        editDraft = ""
+                                                        editMedia = emptyList()
+                                                        editAddedMediaUris = emptySet()
+                                                    }
                                                     .onFailure { platform.showAlert(it.message ?: "Не удалось изменить сообщение.") }
                                             }
-                                            editing = null
-                                            editDraft = ""
                                         }
                                     } else if ((draft.isNotBlank() || pendingMedia.isNotEmpty()) && current != null) {
                                         val textToSend = draft
@@ -1637,10 +1674,7 @@ fun LocalChatsScreen(
                     leading = { Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(20.dp), chatUi.secondaryText) })
                 if (message.senderAlterId == validSenderId) {
                     LocalChatAction("Изменить", {
-                        editing = message
-                        editDraft = message.text
-                        reply = null
-                        messageAction = null
+                        beginCaptionEdit(message)
                     }, colors = chatUi, modifier = Modifier.fillMaxWidth(),
                         leading = { Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), chatUi.secondaryText) })
                 }
@@ -1887,8 +1921,7 @@ fun LocalChatsScreen(
                             .onSuccess {
                                 if (active?.id == target.id) {
                                     reply = null
-                                    editing = null
-                                    editDraft = ""
+                                    cancelMessageEdit()
                                     messageSearch = ""
                                     messageSearchVisible = false
                                     viewingMedia = null
@@ -1931,7 +1964,7 @@ fun LocalChatsScreen(
                                     active = null
                                     onChatOpenChanged(false)
                                     reply = null
-                                    editing = null
+                                    cancelMessageEdit()
                                     messageSearch = ""
                                     messageSearchVisible = false
                                     viewingMedia = null
