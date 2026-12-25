@@ -330,9 +330,6 @@ fun LocalChatsScreen(
             onChatOpenChanged(false)
         }
     }
-    BackHandler(enabled = active != null) {
-        closeChat()
-    }
     LaunchedEffect(store) {
         LocalChatDiagnostics.log("LocalChatsScreen", "INITIAL LOAD REQUESTED screen=$screenInstanceId store=${store.debugInstanceId}")
         store.load("initial-screen-load")
@@ -438,6 +435,9 @@ fun LocalChatsScreen(
         cancelMessageEdit()
     }
 
+    BackHandler(enabled = active != null) {
+        closeChat()
+    }
     /* ══════════════════════════════════════════════════════════════════════════════════════
      * СПИСОК ЧАТОВ
      * ══════════════════════════════════════════════════════════════════════════════════════ */
