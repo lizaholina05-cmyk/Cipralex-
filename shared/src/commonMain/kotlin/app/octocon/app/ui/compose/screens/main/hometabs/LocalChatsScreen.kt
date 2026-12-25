@@ -387,7 +387,11 @@ fun LocalChatsScreen(
     fun cancelMessageEdit() {
         val filesToDelete = editAddedMediaUris.toList()
         if (filesToDelete.isNotEmpty()) scope.launch {
-            filesToDelete.forEach { uri -> runCatching { platform.deleteLocalChatMedia(uri) } }
+            filesToDelete.forEach { uri ->
+                if (store.messages.value.none { it.mediaUri == uri }) {
+                    runCatching { platform.deleteLocalChatMedia(uri) }
+                }
+            }
         }
         draft = draftBeforeEdit
         pendingMedia = pendingMediaBeforeEdit
@@ -960,7 +964,9 @@ fun LocalChatsScreen(
                                                     .onSuccess {
                                                         val retainedUris = mediaToSave.map { it.uri }.toSet()
                                                         addedUris.filterNot { it in retainedUris }.forEach { uri ->
-                                                            runCatching { platform.deleteLocalChatMedia(uri) }
+                                                            if (store.messages.value.none { it.mediaUri == uri }) {
+                                                                runCatching { platform.deleteLocalChatMedia(uri) }
+                                                            }
                                                         }
                                                         editing = null
                                                         editDraft = ""
