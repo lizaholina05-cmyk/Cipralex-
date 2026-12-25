@@ -480,6 +480,7 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
         modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
       ) {
+        if (!historyOpen) {
         SettingsSection(
           debugText.getValue("debug_section_diagnostics"),
           settingsData,
@@ -609,22 +610,10 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
             )
           }
         )
-        if (!historyOpen) {
-          item {
-            SettingsNavigationItem(
-              cardGroupPosition = CardGroupPosition.SINGLE,
-              text = debugText.getValue("debug_statistics_history_title"),
-              spotlightDescription = debugText.getValue("debug_statistics_history_desc"),
-              onClick = { historyOpen = true }
-            )
-          }
         } else {
           item {
             Column(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Text(debugText.getValue("debug_statistics_history_desc"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+              modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),              Text(debugText.getValue("debug_statistics_history_desc"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
               Text(debugText.getValue("debug_statistics_history_days"))
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { historyDays = 7 }, enabled = !busy) {
