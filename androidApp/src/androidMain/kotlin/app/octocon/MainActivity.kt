@@ -121,6 +121,70 @@ class MainActivity : AppCompatActivity() {
   }
   private var pendingJsonDocumentCallback: ((String) -> Unit)? = null
   private var pendingDebugAvatarFolderCallback: ((List<String>, String?) -> Unit)? = null
+  private var pendingBackupImportCallback: ((String?) -> Unit)? = null
+  private var pendingBackupExportCallback: ((String?) -> Unit)? = null
+  private val selectedBackupArchive get() = filesDir.resolve("octocon-selected-backup.zip")
+
+  private val createBackupDocumentLauncher =
+    registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+      val callback = pendingBackupExportCallback
+      pendingBackupExportCallback = null
+      if (uri == null) {
+        callback?.invoke(null)
+      } else {
+        GlobalScope.launch(Dispatchers.IO) {
+          val result = runCatching {
+            val archive = filesDir.resolve("octocon-export-backup.tmp.zip")
+            buildBackupArchive(archive)
+            try {
+              contentResolver.openOutputStream(uri)?.use { output ->
+                archive.inputStream().buffered().use { input -> input.copyTo(output) }
+              } ?: error("Не удалось открыть выбранный файл для записи")
+            } finally {
+              archive.delete()
+            }
+            ""
+          }.getOrElse { it.message ?: "Не удалось сохранить резервную копию." }
+          withContext(Dispatchers.Main) { callback?.invoke(result) }
+        }
+      }
+    }
+
+  private val openBackupDocumentLauncher =
+    registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      val callback = pendingBackupImportCallback
+      pendingBackupImportCallback = null
+      if (uri == null) {
+        callback?.invoke(null)
+      } else {
+        GlobalScope.launch(Dispatchers.IO) {
+          val result = runCatching {
+            selectedBackupArchive.delete()
+            contentResolver.openInputStream(uri)?.use { input ->
+              java.io.FileOutputStream(selectedBackupArchive).use { output ->
+                val buffer = ByteArray(32 * 1024)
+                var total = 0L
+                while (true) {
+                  val count = input.read(buffer)
+                  if (count < 0) break
+                  total += count
+                  require(total <= 512L * 1024L * 1024L) { "Архив превышает лимит 512 МБ." }
+                  output.write(buffer, 0, count)
+                }
+              }
+            } ?: error("Не удалось прочитать выбранный архив")
+            val validationStage = validateBackupArchive(selectedBackupArchive)
+            validationStage.deleteRecursively()
+            ""
+          }.getOrElse {
+            selectedBackupArchive.delete()
+            it.message ?: "Не удалось проверить резервную копию."
+          }
+          withContext(Dispatchers.Main) { callback?.invoke(result) }
+        }
+      }
+    }
+
   private var debugAvatarTreeUri: Uri? = null
   private val openJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
@@ -242,6 +306,155 @@ class MainActivity : AppCompatActivity() {
     get() = getSavedSettings(sharedPreferences)
 
   private val platformEventFlow = MutableSharedFlow<PlatformEvent>(replay = 3)
+
+  private fun isBackupRootFile(name: String): Boolean =
+    name == "chats.json" || name == "chat_messages.json" ||
+      name == "octocon-pk-member-map.json" || name == "octocon-pk-imported.json" ||
+      name.matches(Regex("octocon-local-[A-Za-z0-9._-]+\\.json")) ||
+      name.matches(Regex("system_avatar\\.[A-Za-z0-9]{1,8}"))
+
+  private fun isBackupPathAllowed(path: String, directory: Boolean): Boolean {
+    if (path.isBlank() || path.startsWith("/") || path.contains('\\\\') || path.contains(':')) return false
+    val parts = path.split('/')
+    if (parts.any { it.isBlank() || it == "." || it == ".." }) return false
+    if (parts.size == 1) return if (directory) false else isBackupRootFile(parts[0])
+    if (parts[0] !in setOf("avatars", "chat_media", "avatars_backup")) return false
+    return true
+  }
+
+  private fun buildBackupArchive(destination: java.io.File) {
+    destination.parentFile?.mkdirs()
+    destination.delete()
+    java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(destination.outputStream())).use { zip ->
+      fun addFile(file: java.io.File, entry: String) {
+        if (!file.isFile) return
+        zip.putNextEntry(java.util.zip.ZipEntry(entry))
+        file.inputStream().buffered().use { it.copyTo(zip) }
+        zip.closeEntry()
+      }
+      filesDir.listFiles().orEmpty().forEach { file ->
+        if (file.isFile && isBackupRootFile(file.name)) addFile(file, file.name)
+      }
+      listOf("avatars", "chat_media", "avatars_backup").forEach { folder ->
+        val root = filesDir.resolve(folder)
+        root.walkTopDown().filter { it.isFile }.forEach { file ->
+          addFile(file, folder + "/" + file.relativeTo(root).path.replace(java.io.File.separatorChar, '/'))
+        }
+      }
+    }
+    check(destination.isFile && destination.length() > 0L) { "Резервная копия пуста." }
+  }
+
+  private fun validateBackupArchive(archive: java.io.File): java.io.File {
+    check(archive.isFile && archive.length() > 0L) { "Файл резервной копии пуст." }
+    val stage = filesDir.resolve("backup-restore-stage")
+    stage.deleteRecursively()
+    check(stage.mkdirs() || stage.isDirectory) { "Не удалось подготовить проверку архива." }
+    var totalBytes = 0L
+    var entries = 0
+    val seen = mutableSetOf<String>()
+    try {
+      java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
+        while (true) {
+          val entry = zip.nextEntry ?: break
+          entries++
+          require(entries <= 20_000) { "В архиве слишком много файлов." }
+          val name = entry.name
+          require(isBackupPathAllowed(name.removeSuffix("/"), entry.isDirectory)) {
+            "Недопустимый путь в архиве: $name"
+          }
+          require(seen.add(name)) { "Повторяющийся файл в архиве: $name" }
+          val target = stage.resolve(name).canonicalFile
+          require(target.path.startsWith(stage.canonicalPath + java.io.File.separator)) {
+            "Недопустимый путь в архиве: $name"
+          }
+          if (entry.isDirectory) {
+            check(target.mkdirs() || target.isDirectory)
+          } else {
+            target.parentFile?.mkdirs()
+            java.io.FileOutputStream(target).use { output ->
+              val buffer = ByteArray(32 * 1024)
+              while (true) {
+                val count = zip.read(buffer)
+                if (count < 0) break
+                totalBytes += count
+                require(totalBytes <= 512L * 1024L * 1024L) { "Распакованный архив превышает лимит 512 МБ." }
+                output.write(buffer, 0, count)
+              }
+            }
+            if (name.endsWith(".json", ignoreCase = true)) {
+              val json = target.readText(Charsets.UTF_8)
+              org.json.JSONTokener(json).nextValue()
+            }
+          }
+          zip.closeEntry()
+        }
+      }
+      check(stage.resolve("octocon-local-alters.json").isFile) {
+        "В архиве нет обязательного файла octocon-local-alters.json."
+      }
+      check(stage.walkTopDown().any { it.isFile }) { "В архиве нет данных." }
+      return stage
+    } catch (error: Throwable) {
+      stage.deleteRecursively()
+      throw error
+    }
+  }
+
+  private fun applyBackupArchive(archive: java.io.File) {
+    val stage = validateBackupArchive(archive)
+    val rollback = filesDir.resolve("backup-restore-rollback")
+    rollback.deleteRecursively()
+    check(rollback.mkdirs() || rollback.isDirectory)
+    val targets = stage.walkTopDown().filter { it.isFile }.toList()
+    val includedStatsReset = targets.any { it.relativeTo(stage).path == "octocon-local-stats-reset.json" }
+    val touched = linkedSetOf<String>().apply {
+      addAll(targets.map { it.relativeTo(stage).path })
+      if (!includedStatsReset) add("octocon-local-stats-reset.json")
+    }
+    try {
+      touched.forEach { relative ->
+        val destination = filesDir.resolve(relative)
+        check(!destination.exists() || destination.isFile) { "Путь назначения не является файлом: $relative" }
+        if (destination.isFile) {
+          val old = rollback.resolve(relative)
+          old.parentFile?.mkdirs()
+          destination.copyTo(old, overwrite = true)
+        }
+      }
+      try {
+        targets.forEach { staged ->
+          val relative = staged.relativeTo(stage).path
+          val destination = filesDir.resolve(relative)
+          destination.parentFile?.mkdirs()
+          val replacement = destination.resolveSibling(destination.name + ".restore-tmp")
+          staged.copyTo(replacement, overwrite = true)
+          check(replacement.renameTo(destination)) { "Не удалось заменить $relative" }
+        }
+        if (!includedStatsReset) {
+          val staleStatsReset = filesDir.resolve("octocon-local-stats-reset.json")
+          check(!staleStatsReset.exists() || staleStatsReset.delete()) {
+            "Не удалось удалить отсутствующий в копии файл статистики."
+          }
+        }
+      } catch (error: Throwable) {
+        touched.forEach { relative ->
+          val old = rollback.resolve(relative)
+          val destination = filesDir.resolve(relative)
+          if (old.isFile) {
+            destination.parentFile?.mkdirs()
+            old.copyTo(destination, overwrite = true)
+          } else {
+            destination.delete()
+          }
+        }
+        throw error
+      }
+    } finally {
+      stage.deleteRecursively()
+      rollback.deleteRecursively()
+    }
+  }
 
   @OptIn(DelicateCoroutinesApi::class)
   private val platformUtilities = object : PlatformUtilities {
