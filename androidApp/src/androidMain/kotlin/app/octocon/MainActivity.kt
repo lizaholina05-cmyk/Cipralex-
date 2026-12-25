@@ -794,9 +794,10 @@ class MainActivity : AppCompatActivity() {
       return restored
     }
 
-    override fun exportLocalBackupToFile(fileName: String, onResult: (String?) -> Unit) {
+    override fun exportLocalBackupToFile(onResult: (String?) -> Unit) {
       pendingBackupExportCallback = onResult
-      createBackupDocumentLauncher.launch(fileName)
+      val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+      createBackupDocumentLauncher.launch("cipracon-backup-$date.zip")
     }
 
     override fun selectLocalBackupFile(onResult: (String?) -> Unit) {
