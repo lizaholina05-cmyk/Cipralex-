@@ -608,6 +608,14 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
               spotlightDescription = debugText.getValue("debug_avatar_test_desc"),
               onClick = component::navigateToAvatarTest
             )
+          },
+          {
+            SettingsNavigationItem(
+              cardGroupPosition = it,
+              text = debugText.getValue("debug_statistics_history_title"),
+              spotlightDescription = debugText.getValue("debug_statistics_history_desc"),
+              onClick = { historyOpen = true }
+            )
           }
         )
         } else {
