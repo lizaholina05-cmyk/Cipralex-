@@ -389,13 +389,19 @@ internal class ApiInterfaceImpl(
             ?.let { globalSerializer.decodeFromString<Map<Int, List<AlterJournalEntry>>>(it) }
             .orEmpty()
         }
-        val savedMessages = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalDataStrict("chat_messages.json")
-            ?.let { globalSerializer.decodeFromString<List<MessageEntity>>(it) }
-            .orEmpty()
-        }
         val persistedLastAlterId = withContext(Dispatchers.IO) {
-          platformUtilities.readLocalData("octocon-local-last-alter-id.json")?.toIntOrNull() ?: 0
+          platformUtilities.readLocalDataStrict("octocon-local-last-alter-id.json")?.toIntOrNull()
+        }
+        // Older installations may not have the sequence file. Only then scan message history
+        // to recover the maximum ID; current installs avoid loading the entire chat log at startup.
+        val savedMessages = if (persistedLastAlterId == null) {
+          withContext(Dispatchers.IO) {
+            platformUtilities.readLocalDataStrict("chat_messages.json")
+              ?.let { globalSerializer.decodeFromString<List<MessageEntity>>(it) }
+              .orEmpty()
+          }
+        } else {
+          emptyList()
         }
         val historicalMaxAlterId = maxOf(
           savedAlters.maxOfOrNull { it.id } ?: 0,
@@ -403,7 +409,7 @@ internal class ApiInterfaceImpl(
           savedMessages.maxOfOrNull { it.senderAlterId } ?: 0,
           savedJournals.flatMap { it.alters }.maxOrNull() ?: 0
         )
-        alterIdSequence = MonotonicAlterIdSequence(maxOf(persistedLastAlterId, historicalMaxAlterId))
+        alterIdSequence = MonotonicAlterIdSequence(maxOf(persistedLastAlterId ?: 0, historicalMaxAlterId))
         withContext(Dispatchers.IO) {
           platformUtilities.writeLocalData("octocon-local-last-alter-id.json", alterIdSequence.lastIssued.toString())
         }
