@@ -515,13 +515,18 @@ fun LocalChatsScreen(
                     }
                 )
 
-                val visibleChats = chats.filter { chat ->
-                    chatTitle(chat).contains(debouncedQuery, true) ||
-                        messages.lastOrNull { it.chatId == chat.id }?.text?.contains(debouncedQuery, true) == true
-                }.sortedWith(
-                    compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
-                        .thenByDescending { it.lastMessageAt }
-                )
+                val latestMessageByChat = remember(messages) {
+                    messages.groupBy { it.chatId }.mapValues { (_, chatMessages) -> chatMessages.lastOrNull() }
+                }
+                val visibleChats = remember(chats, latestMessageByChat, debouncedQuery) {
+                    chats.filter { chat ->
+                        chatTitle(chat).contains(debouncedQuery, true) ||
+                            latestMessageByChat[chat.id]?.text?.contains(debouncedQuery, true) == true
+                    }.sortedWith(
+                        compareBy<ChatEntity> { if (it.type == ChatType.GENERAL) 0 else if (it.userPinned) 1 else 2 }
+                            .thenByDescending { it.lastMessageAt }
+                    )
+                }
 
                 if (!isLoaded || loadError != null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -683,9 +688,13 @@ fun LocalChatsScreen(
         if (senderId != validSenderId) senderId = validSenderId
         val sender = alters.firstOrNull { it.id == validSenderId }
 
-        val visibleMessages = messages
-            .filter { it.chatId == chat.id && (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
-            .sortedBy { it.createdAt }
+        val visibleMessages = remember(messages, chat.id, messageSearch) {
+            messages
+                .asSequence()
+                .filter { it.chatId == chat.id && (messageSearch.isBlank() || it.text.contains(messageSearch, true)) }
+                .sortedBy { it.createdAt }
+                .toList()
+        }
         val visibleMessageGroups = remember(visibleMessages) { groupLocalChatMessages(visibleMessages) }
         val sections = remember(visibleMessageGroups, firstUnreadId, messageSearch) {
             buildLocalChatSections(visibleMessageGroups, if (messageSearch.isBlank()) firstUnreadId else null)
