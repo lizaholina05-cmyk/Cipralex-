@@ -190,19 +190,25 @@ private fun LazyJournalEntryList(
   val fuse = remember { Fuse() }
   var isSearching by state(false)
   var searchQuery by state("")
-  var searchResults by state(journalEntries)
+  val sortedJournalEntries = remember(journalEntries) {
+    journalEntries.sortedWith(
+      compareByDescending<AlterJournalEntry> { it.pinned }
+        .thenByDescending { it.insertedAt }
+    )
+  }
+  var searchResults by state(sortedJournalEntries)
 
-  LaunchedEffect(searchQuery, journalEntries) {
+  LaunchedEffect(searchQuery, sortedJournalEntries) {
     var setSearchingJob: Job? = null
     val result = if (searchQuery.isBlank()) {
-      journalEntries
+      sortedJournalEntries
     } else {
       // Set isSearching if search takes more than 100ms
       setSearchingJob = launch {
         delay(100)
         isSearching = true
       }
-      journalEntries.sortBySimilarity({ it.title }, searchQuery, fuse = fuse)
+      sortedJournalEntries.sortBySimilarity({ it.title }, searchQuery, fuse = fuse)
     }
 
     setSearchingJob?.cancel()
