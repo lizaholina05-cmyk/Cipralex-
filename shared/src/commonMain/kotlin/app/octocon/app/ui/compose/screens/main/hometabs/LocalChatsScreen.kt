@@ -385,6 +385,7 @@ fun LocalChatsScreen(
     }
 
     fun cancelMessageEdit() {
+        val wasEditing = editing != null
         val filesToDelete = editAddedMediaUris.toList()
         if (filesToDelete.isNotEmpty()) scope.launch {
             filesToDelete.forEach { uri ->
@@ -393,8 +394,10 @@ fun LocalChatsScreen(
                 }
             }
         }
-        draft = draftBeforeEdit
-        pendingMedia = pendingMediaBeforeEdit
+        if (wasEditing) {
+            draft = draftBeforeEdit
+            pendingMedia = pendingMediaBeforeEdit
+        }
         editing = null
         editDraft = ""
         editMedia = emptyList()
