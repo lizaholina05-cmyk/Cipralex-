@@ -1404,25 +1404,23 @@ internal class ApiInterfaceImpl(
             userId = "local-guest",
             alters = emptyList()
           ))
-          {
-            add(GlobalJournalEntry(
-              id = "debug-mood-$days-$index",
-              title = "Тестовое состояние",
-              content = "Тестовая отметка общего состояния за " + date + ".",
-              locked = false,
-              pinned = false,
-              insertedAt = entryTime,
-              updatedAt = entryTime,
-              userId = "local-guest",
-              alters = emptyList(),
-              mood = (index * 3 + days) % 5,
-              moodDate = date
-            ))
-          }
+          add(GlobalJournalEntry(
+            id = "debug-mood-$days-$index",
+            title = "Тестовое состояние",
+            content = "Тестовая отметка общего состояния за " + date + ".",
+            locked = false,
+            pinned = false,
+            insertedAt = entryTime,
+            updatedAt = entryTime,
+            userId = "local-guest",
+            alters = emptyList(),
+            mood = (index * 3 + days) % 5,
+            moodDate = date
+          ))
         }
       }
       val existing = (_globalJournals.value as? APIState.Success)?.data.orEmpty()
-        .filterNot { it.id.startsWith("debug-mood-") }
+        .filterNot { it.id.startsWith("debug-mood-") || it.id.startsWith("debug-diary-") }
       val updated = existing + generated
       _globalJournals.value = APIState.Success(updated)
       platformUtilities.writeLocalData("octocon-local-journal.json", globalSerializer.encodeToString(updated))
