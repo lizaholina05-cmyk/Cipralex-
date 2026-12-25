@@ -563,7 +563,7 @@ class LocalChatStore(private val platform: PlatformUtilities) {
     }.orEmpty()
     val isAlbumFirst = album.size > 1 && album.firstOrNull()?.id == target.id
     val successor = if (isAlbumFirst) album.getOrNull(1) else null
-    val replyReplacement = successor?.id ?: album.firstOrNull { it.id != target.id }?.id
+    val replyReplacement = successor?.id ?: album.firstOrNull { it.id != target.id }?.id ?: target.id
 
     var remaining = current.filterNot { it.id == target.id }
     if (successor != null) {
