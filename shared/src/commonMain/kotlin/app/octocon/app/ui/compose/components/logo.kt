@@ -233,7 +233,7 @@ fun octoconLogoVectorPainter(
     viewportHeight = 800f,
     autoMirror = false
   ) { _, _ ->
-    Group(name = "logo") {
+    Group(name = "logo", scaleX = 0.96f, scaleY = 0.96f, pivotX = 400f, pivotY = 400f) {
       Path(
         name = "background",
         pathData = OctoconLogoPaths.backgroundPath,
