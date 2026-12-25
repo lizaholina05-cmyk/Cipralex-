@@ -78,11 +78,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.awaitEachGesture
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.awaitFirstDown
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.detectTapGestures
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -1303,6 +1309,16 @@ fun LocalChatsScreen(
             ) { album.size }
             val current = album.getOrNull(pagerState.currentPage)
             val author = current?.senderAlterId?.let { id -> alters.firstOrNull { it.id == id } }
+            val zoomScale = remember { mutableFloatStateOf(1f) }
+            val zoomOffsetX = remember { mutableFloatStateOf(0f) }
+            val zoomOffsetY = remember { mutableFloatStateOf(0f) }
+            var zoomAnimationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+            LaunchedEffect(pagerState.currentPage) {
+                zoomAnimationJob?.cancel()
+                zoomScale.floatValue = 1f
+                zoomOffsetX.floatValue = 0f
+                zoomOffsetY.floatValue = 0f
+            }
             val offsetY = remember { mutableFloatStateOf(0f) }
             val density = LocalDensity.current
             val scope = rememberCoroutineScope()
@@ -1322,7 +1338,7 @@ fun LocalChatsScreen(
                 BoxWithConstraints(
                     Modifier.fillMaxSize()
                         .draggable(
-                            enabled = !pagerState.isScrollInProgress,
+                            enabled = !pagerState.isScrollInProgress && zoomScale.floatValue <= 1.001f,
                             orientation = Orientation.Vertical,
                             state = dragState,
                             onDragStopped = { velocity ->
@@ -1353,19 +1369,117 @@ fun LocalChatsScreen(
                         state = pagerState,
                         key = { page -> album[page].id },
                         beyondViewportPageCount = 1,
-                        userScrollEnabled = offsetY.floatValue == 0f,
+                        userScrollEnabled = offsetY.floatValue == 0f && zoomScale.floatValue <= 1.001f,
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             translationY = offsetY.floatValue
                         }
                     ) { page ->
                         val message = album[page]
-                        ChatMediaPreview(
-                            message.mediaUri.orEmpty(),
-                            Modifier.fillMaxSize().padding(12.dp),
-                            2048,
-                            ContentScale.Fit,
-                            fixedBounds = true
-                        )
+                        Box(
+                            Modifier.fillMaxSize()
+                                .pointerInput(page) {
+                                    awaitEachGesture {
+                                        var previousCentroid: Offset? = null
+                                        var previousDistance = 0f
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val pressed = event.changes.filter { it.pressed }
+                                            if (pressed.size >= 2) {
+                                                val centroid = Offset(
+                                                    pressed.map { it.position.x }.average().toFloat(),
+                                                    pressed.map { it.position.y }.average().toFloat()
+                                                )
+                                                val distance = pressed.map { (it.position - centroid).getDistance() }
+                                                    .average().toFloat()
+                                                val previous = previousCentroid
+                                                if (previous != null && previousDistance > 0f) {
+                                                    zoomAnimationJob?.cancel()
+                                                    zoomAnimationJob = null
+                                                    val ratio = distance / previousDistance
+                                                    val nextScale = (zoomScale.floatValue * ratio).coerceIn(1f, 5f)
+                                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                                    val previousLocal = previous - center
+                                                    val currentLocal = centroid - center
+                                                    if (nextScale <= 1.001f) {
+                                                        zoomScale.floatValue = 1f
+                                                        zoomOffsetX.floatValue = 0f
+                                                        zoomOffsetY.floatValue = 0f
+                                                    } else {
+                                                        zoomScale.floatValue = nextScale
+                                                        zoomOffsetX.floatValue = (currentLocal.x - (previousLocal.x - zoomOffsetX.floatValue) * ratio)
+                                                            .coerceIn(-size.width * (nextScale - 1f) / 2f, size.width * (nextScale - 1f) / 2f)
+                                                        zoomOffsetY.floatValue = (currentLocal.y - (previousLocal.y - zoomOffsetY.floatValue) * ratio)
+                                                            .coerceIn(-size.height * (nextScale - 1f) / 2f, size.height * (nextScale - 1f) / 2f)
+                                                    }
+                                                }
+                                                previousCentroid = centroid
+                                                previousDistance = distance
+                                                event.changes.forEach { if (it.pressed) it.consume() }
+                                            } else if (pressed.size == 1 && zoomScale.floatValue > 1.001f) {
+                                                zoomAnimationJob?.cancel()
+                                                zoomAnimationJob = null
+                                                val change = pressed.first()
+                                                val delta = change.position - change.previousPosition
+                                                zoomOffsetX.floatValue = (zoomOffsetX.floatValue + delta.x)
+                                                    .coerceIn(-size.width * (zoomScale.floatValue - 1f) / 2f, size.width * (zoomScale.floatValue - 1f) / 2f)
+                                                zoomOffsetY.floatValue = (zoomOffsetY.floatValue + delta.y)
+                                                    .coerceIn(-size.height * (zoomScale.floatValue - 1f) / 2f, size.height * (zoomScale.floatValue - 1f) / 2f)
+                                                change.consume()
+                                                previousCentroid = null
+                                                previousDistance = 0f
+                                            } else {
+                                                previousCentroid = null
+                                                previousDistance = 0f
+                                            }
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
+                                .pointerInput(page) {
+                                    detectTapGestures(
+                                        onDoubleTap = { tap ->
+                                            zoomAnimationJob?.cancel()
+                                            val targetScale = if (zoomScale.floatValue > 1.001f) 1f else 2.5f
+                                            val center = Offset(size.width / 2f, size.height / 2f)
+                                            val localTap = tap - center
+                                            val targetX = if (targetScale == 1f) 0f else localTap.x * (1f - targetScale)
+                                            val targetY = if (targetScale == 1f) 0f else localTap.y * (1f - targetScale)
+                                            val boundedX = targetX.coerceIn(-size.width * (targetScale - 1f) / 2f, size.width * (targetScale - 1f) / 2f)
+                                            val boundedY = targetY.coerceIn(-size.height * (targetScale - 1f) / 2f, size.height * (targetScale - 1f) / 2f)
+                                            zoomAnimationJob = scope.launch {
+                                                launch {
+                                                    animate(zoomScale.floatValue, targetScale, animationSpec = tween(220)) { value, _ ->
+                                                        zoomScale.floatValue = value
+                                                    }
+                                                }
+                                                launch {
+                                                    animate(zoomOffsetX.floatValue, boundedX, animationSpec = tween(220)) { value, _ ->
+                                                        zoomOffsetX.floatValue = value
+                                                    }
+                                                }
+                                                launch {
+                                                    animate(zoomOffsetY.floatValue, boundedY, animationSpec = tween(220)) { value, _ ->
+                                                        zoomOffsetY.floatValue = value
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                                .graphicsLayer {
+                                    scaleX = zoomScale.floatValue
+                                    scaleY = zoomScale.floatValue
+                                    translationX = zoomOffsetX.floatValue
+                                    translationY = zoomOffsetY.floatValue
+                                }
+                        ) {
+                            ChatMediaPreview(
+                                message.mediaUri.orEmpty(),
+                                Modifier.fillMaxSize().padding(12.dp),
+                                2048,
+                                ContentScale.Fit,
+                                fixedBounds = true
+                            )
+                        }
                     }
 
                     Column(
