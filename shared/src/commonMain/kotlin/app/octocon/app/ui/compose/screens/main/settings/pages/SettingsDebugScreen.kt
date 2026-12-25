@@ -29,6 +29,7 @@ import app.octocon.app.api.model.ChatType
 import app.octocon.app.ui.compose.LocalChildPanelsMode
 import app.octocon.app.ui.compose.components.SettingsNavigationItem
 import app.octocon.app.ui.compose.components.SettingsSection
+import app.octocon.app.ui.compose.components.shared.CardGroupPosition
 import app.octocon.app.ui.compose.components.shared.BackNavigationButton
 import app.octocon.app.ui.compose.components.shared.OctoScaffold
 import app.octocon.app.ui.compose.components.shared.OctoTopBar
@@ -611,7 +612,7 @@ fun SettingsDebugScreen(component: SettingsDebugComponent) {
         if (!historyOpen) {
           item {
             SettingsNavigationItem(
-              cardGroupPosition = 0,
+              cardGroupPosition = CardGroupPosition.SINGLE,
               text = debugText.getValue("debug_statistics_history_title"),
               spotlightDescription = debugText.getValue("debug_statistics_history_desc"),
               onClick = { historyOpen = true }
