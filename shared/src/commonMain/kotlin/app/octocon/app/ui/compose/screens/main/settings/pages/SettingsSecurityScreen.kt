@@ -395,6 +395,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
               text = "Создать резервную копию",
               buttonText = "Создать",
               spotlightDescription = "Сохранить локальные данные, чаты и вложения",
+              enabled = !busy,
               cardGroupPosition = it,
               onClick = {
                 if (backupInfo != null) confirmReplace = true
@@ -477,6 +478,7 @@ fun SettingsBackupScreen(component: SettingsBackupComponent) {
               text = "Экспорт для PluralKit",
               buttonText = "Экспорт",
               spotlightDescription = "Создать JSON-файл участников для импорта в PluralKit",
+              enabled = !busy,
               cardGroupPosition = it,
               onClick = {
                 val longNames = alters.filter {
