@@ -60,6 +60,7 @@ import app.octocon.app.utils.globalSerializer
 import app.octocon.app.utils.loadLocalAvatarImage
 import app.octocon.app.utils.compose
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.LocalDate
@@ -632,6 +633,7 @@ private fun FrontDonut(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val stroke = with(density) { 26.dp.toPx() }
     val rotation = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     var isDragging by remember { mutableStateOf(false) }
     var previousSlices by remember { mutableStateOf<List<DonutSlice>?>(null) }
 
@@ -640,9 +642,9 @@ private fun FrontDonut(
     fun angleAt(point: Offset, width: Float, height: Float): Float =
         normalizedAngle(atan2(point.y - height / 2f, point.x - width / 2f) * 180f / PI.toFloat())
 
-    fun sliceAt(angle: Float): Int? {
+    fun sliceAt(angle: Float, currentRotation: Float = rotation.value): Int? {
         if (total <= 0f) return null
-        val relative = normalizedAngle(angle - (-90f + rotation.value))
+        val relative = normalizedAngle(angle - (-90f + currentRotation))
         var accumulated = 0f
         slices.forEach { slice ->
             val sweep = slice.value / total * 360f
@@ -713,8 +715,8 @@ private fun FrontDonut(
                                 val delta = shortestAngle(currentAngle - previousAngle)
                                 previousAngle = currentAngle
                                 val nextRotation = rotation.value + delta
-                                rotation.snapTo(nextRotation)
-                                val selected = sliceAt(90f)
+                                scope.launch { rotation.snapTo(nextRotation) }
+                                val selected = sliceAt(90f, nextRotation)
                                 if (selected != null && selected != selectedId) onSelected(selected)
                                 change.consume()
                             }
