@@ -20,6 +20,8 @@ import android.view.FrameMetrics
 import android.view.Window
 import android.os.Handler
 import android.os.Looper
+import android.system.Os
+import android.system.OsConstants
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -765,7 +767,41 @@ class MainActivity : AppCompatActivity() {
     override fun clearPerfLog() = writeLocalData("perf_log.txt", "")
 
     override fun writeLocalData(fileName: String, contents: String) {
-      context.filesDir.resolve(fileName).apply { parentFile?.mkdirs() }.writeText(contents)
+      val target = context.filesDir.resolve(fileName)
+      val parent = target.parentFile ?: context.filesDir
+      check(parent.isDirectory || parent.mkdirs()) {
+        "Не удалось создать каталог для локального файла ${target.name}."
+      }
+
+      // Keep the temporary file beside the target so rename stays on the same filesystem.
+      val temp = java.io.File.createTempFile(".${target.name}.", ".tmp", parent)
+      try {
+        java.io.FileOutputStream(temp).use { output ->
+          output.write(contents.toByteArray(Charsets.UTF_8))
+          output.fd.sync()
+        }
+
+        // POSIX rename atomically replaces an existing regular file on the same filesystem.
+        Os.rename(temp.absolutePath, target.absolutePath)
+
+        // Persist the directory entry where supported; the data file itself was already fsynced.
+        runCatching {
+          val directoryFd = Os.open(
+            parent.absolutePath,
+            OsConstants.O_RDONLY or OsConstants.O_DIRECTORY,
+            0
+          )
+          try {
+            Os.fsync(directoryFd)
+          } finally {
+            Os.close(directoryFd)
+          }
+        }.onFailure {
+          Log.w("CipraconStorage", "Не удалось синхронизировать каталог локальных данных", it)
+        }
+      } finally {
+        if (temp.exists()) temp.delete()
+      }
     }
 
     private val fullBackupFile get() = context.filesDir.resolve("octocon-full-backup.zip")
