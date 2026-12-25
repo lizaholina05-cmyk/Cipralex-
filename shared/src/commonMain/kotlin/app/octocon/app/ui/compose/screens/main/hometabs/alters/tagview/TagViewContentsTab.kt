@@ -129,7 +129,7 @@ fun TagViewContentsTab(
 
     sortedFronts.forEach { front ->
       if (front.front.alterID in alterIds) {
-        frontingAlters.add(validAlters.find { it.id == front.front.alterID }!!)
+        validAlters.firstOrNull { it.id == front.front.alterID }?.let(frontingAlters::add)
       }
     }
 
@@ -227,8 +227,12 @@ fun TagViewContentsTab(
       )
     }
 
-    if (selectedAlter != null) {
-      val alterData = allAlters.ensureData.find { it.id == selectedAlter }!!
+    val selectedAlterData = selectedAlter?.let { id ->
+      allAlters.ensureData.firstOrNull { it.id == id }
+    }
+
+    if (selectedAlter != null && selectedAlterData != null) {
+      val alterData = selectedAlterData
 
       AlterContextSheet(
         onDismissRequest = { selectedAlter = null },
@@ -301,15 +305,19 @@ fun TagViewContentsTab(
       )
     }
 
-    if (frontToEdit != null) {
+    val frontToEditValue = frontToEdit
+    val frontAlterName = frontToEditValue?.let { item ->
+      allAlters.ensureData.firstOrNull { it.id == item.front.alterID }?.name
+    }
+
+    if (frontToEditValue != null) {
       EditFrontDialog(
-        frontID = frontToEdit!!.front.id,
-        comment = frontToEdit!!.front.comment.orEmpty(),
+        frontID = frontToEditValue.front.id,
+        comment = frontToEditValue.front.comment.orEmpty(),
         launchEditComment = { frontID, editedComment ->
           api.editFrontComment(frontID, editedComment)
         },
-        alterName = allAlters.ensureData.find { it.id == frontToEdit!!.front.alterID }!!.name
-          ?: Res.string.unnamed_alter.compose,
+        alterName = frontAlterName ?: Res.string.unnamed_alter.compose,
         onDismissRequest = { frontToEdit = null }
       )
     }
