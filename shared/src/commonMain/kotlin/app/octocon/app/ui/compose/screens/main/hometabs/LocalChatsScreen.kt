@@ -204,6 +204,7 @@ fun LocalChatsScreen(
     var groupError by remember { mutableStateOf<String?>(null) }
     var groupCreating by remember { mutableStateOf(false) }
     var senderId by remember { mutableIntStateOf(0) }
+    var senderInitializedChatId by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var pendingMedia by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
     var viewingMedia by remember { mutableStateOf<String?>(null) }
@@ -338,7 +339,21 @@ fun LocalChatsScreen(
     LaunchedEffect(directSearch) { delay(LocalChatMotion.debounceMs); debouncedDirectSearch = directSearch }
     LaunchedEffect(groupSearch) { delay(LocalChatMotion.debounceMs); debouncedGroupSearch = groupSearch }
     LaunchedEffect(participantSearch) { delay(LocalChatMotion.debounceMs); debouncedParticipantSearch = participantSearch }
-    LaunchedEffect(alters) { if (senderId == 0) senderId = alters.firstOrNull()?.id ?: 0 }
+    LaunchedEffect(active?.id, isLoaded, alters, messages) {
+        val opened = active ?: return@LaunchedEffect
+        if (!isLoaded || alters.isEmpty() || senderInitializedChatId == opened.id) return@LaunchedEffect
+        val existingAlterIds = alters.map { it.id }.toSet()
+        val allowedSenderIds = when (opened.type) {
+            ChatType.GENERAL -> existingAlterIds
+            ChatType.GROUP, ChatType.DIRECT -> opened.participantIds.filter { it in existingAlterIds }.toSet()
+        }
+        val lastSenderId = messages.asSequence()
+            .filter { it.chatId == opened.id && it.senderAlterId in allowedSenderIds }
+            .maxByOrNull { it.createdAt }
+            ?.senderAlterId
+        senderId = lastSenderId ?: allowedSenderIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+        senderInitializedChatId = opened.id
+    }
     LaunchedEffect(highlighted) {
         if (highlighted != null) { delay(LocalChatMotion.flashMs); highlighted = null }
     }
@@ -588,7 +603,8 @@ fun LocalChatsScreen(
                                                     }?.id
                                                     active = opened
                                                     onChatOpenChanged(true)
-                                                    senderId = opened.participantIds.firstOrNull() ?: alters.firstOrNull()?.id ?: 0
+                                                    senderId = 0
+                                                    senderInitializedChatId = null
                                                     reply = null
                                                     editing = null
                                                     scope.launch { store.markOpened(opened.id) }
@@ -680,9 +696,10 @@ fun LocalChatsScreen(
          * ЧАТ
          * ══════════════════════════════════════════════════════════════════════════════════ */
         val chat = chats.firstOrNull { it.id == displayedChat.id } ?: displayedChat
+        val existingAlterIds = alters.map { it.id }.toSet()
         val allowedSenderIds = when (chat.type) {
-            ChatType.GENERAL -> alters.map { it.id }
-            ChatType.GROUP, ChatType.DIRECT -> chat.participantIds.distinct()
+            ChatType.GENERAL -> existingAlterIds
+            ChatType.GROUP, ChatType.DIRECT -> chat.participantIds.filter { it in existingAlterIds }.toSet()
         }
         val validSenderId = senderId.takeIf { it in allowedSenderIds } ?: allowedSenderIds.firstOrNull() ?: 0
         if (senderId != validSenderId) senderId = validSenderId
@@ -1106,13 +1123,21 @@ fun LocalChatsScreen(
                                             var mediaWidthPx by remember(message.id) { mutableIntStateOf(0) }
                                             val density = LocalDensity.current
 
-                                            Row(
-                                                Modifier.fillMaxWidth().padding(
-                                                    top = if (row.firstInRun) LocalChatDimens.bubbleRunGap else LocalChatDimens.bubbleGroupGap
-                                                ),
-                                                horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
-                                                verticalAlignment = Alignment.Bottom
+                                            SwipeToReply(
+                                                messageId = message.id,
+                                                colors = chatUi,
+                                                onReply = { id ->
+                                                    reply = id
+                                                    editing = null
+                                                }
                                             ) {
+                                                Row(
+                                                    Modifier.fillMaxWidth().padding(
+                                                        top = if (row.firstInRun) LocalChatDimens.bubbleRunGap else LocalChatDimens.bubbleGroupGap
+                                                    ),
+                                                    horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
+                                                    verticalAlignment = Alignment.Bottom
+                                                ) {
                                                 if (showAvatarColumn && !own) {
                                                     Box(Modifier.width(LocalChatDimens.messageAvatar), contentAlignment = Alignment.BottomCenter) {
                                                         if (row.lastInRun) AlterChatAvatar(senderAlter, Modifier.size(LocalChatDimens.messageAvatar))
@@ -1163,6 +1188,7 @@ fun LocalChatsScreen(
                                                                             end = if (hasMedia) 5.dp else 0.dp,
                                                                             top = 2.dp, bottom = 5.dp
                                                                         ).widthIn(max = 240.dp),
+                                                                        outgoing = own,
                                                                         onClick = {
                                                                             val index = indexOfMessage(id)
                                                                             if (index >= 0) {
@@ -1278,6 +1304,7 @@ fun LocalChatsScreen(
                                                     Box(Modifier.width(LocalChatDimens.messageAvatar), contentAlignment = Alignment.BottomCenter) {
                                                         if (row.lastInRun) AlterChatAvatar(senderAlter, Modifier.size(LocalChatDimens.messageAvatar))
                                                     }
+                                                }
                                                 }
                                             }
                                         }
@@ -2200,7 +2227,7 @@ private fun TextWithTime(
 ) {
     val chatUi = rememberLocalChatColors()
     val label = if (edited) "изменено · $time" else time
-    val metaColor = if (own) chatUi.tick else chatUi.secondaryText
+    val metaColor = if (own) chatUi.outgoingMeta else chatUi.secondaryText
     val density = LocalDensity.current
     val gapPx = with(density) { 6.dp.roundToPx() }
     val fitPaddingPx = with(density) { 2.dp.roundToPx() }
@@ -2272,7 +2299,7 @@ private fun TextWithTime(
             if (text.isNotBlank()) {
                 BasicText(
                     text = text,
-                    style = LocalChatType.bubble.copy(color = chatUi.primaryText, textAlign = TextAlign.Start)
+                    style = LocalChatType.bubble.copy(color = if (own) chatUi.outgoingText else chatUi.primaryText, textAlign = TextAlign.Start)
                 )
             }
             Row(
