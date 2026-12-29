@@ -723,16 +723,27 @@ fun LocalChatsScreen(
 
         fun Modifier.chatBackSwipe(): Modifier = pointerInput(chat.id) {
             var horizontalDistance = 0f
+            var startedAtEdge = false
             detectHorizontalDragGestures(
-                onHorizontalDrag = { change, dragAmount ->
-                    horizontalDistance += dragAmount
-                    if (horizontalDistance > 8.dp.toPx()) change.consume()
-                },
-                onDragEnd = {
-                    if (horizontalDistance >= 64.dp.toPx()) closeChat()
+                onDragStart = { start ->
+                    startedAtEdge = start.x <= 24.dp.toPx()
                     horizontalDistance = 0f
                 },
-                onDragCancel = { horizontalDistance = 0f }
+                onHorizontalDrag = { change, dragAmount ->
+                    if (startedAtEdge) {
+                        horizontalDistance += dragAmount
+                        if (horizontalDistance > 8.dp.toPx()) change.consume()
+                    }
+                },
+                onDragEnd = {
+                    if (startedAtEdge && horizontalDistance >= 64.dp.toPx()) closeChat()
+                    horizontalDistance = 0f
+                    startedAtEdge = false
+                },
+                onDragCancel = {
+                    horizontalDistance = 0f
+                    startedAtEdge = false
+                }
             )
         }
 
