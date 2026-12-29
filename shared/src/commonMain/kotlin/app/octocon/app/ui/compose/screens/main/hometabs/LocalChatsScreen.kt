@@ -218,7 +218,6 @@ fun LocalChatsScreen(
     var draftBeforeEdit by remember { mutableStateOf("") }
     var pendingMediaBeforeEdit by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
     var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
-    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var messageDeleteTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var messageSearchVisible by remember { mutableStateOf(false) }
     var messageSearch by remember { mutableStateOf("") }
@@ -433,7 +432,6 @@ fun LocalChatsScreen(
         messageSearch = ""
         messageSearchVisible = false
         reply = null
-        selectedMessageIds = emptySet()
         cancelMessageEdit()
     }
 
@@ -1119,11 +1117,11 @@ fun LocalChatsScreen(
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
                                             var mediaWidthPx by remember(message.id) { mutableIntStateOf(0) }
                                             val density = LocalDensity.current
-                                            val messageSelected = message.id in selectedMessageIds
+                                            val messageSelected = reply == message.id
                                             val selectionTranslation by animateFloatAsState(
-                                                targetValue = if (messageSelected) with(density) { 22.dp.toPx() } else 0f,
+                                                targetValue = if (messageSelected) with(density) { (-22).dp.toPx() } else 0f,
                                                 animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                                                label = "message-selection-offset"
+                                                label = "message-reply-offset"
                                             )
 
                                             Row(
@@ -1160,10 +1158,9 @@ fun LocalChatsScreen(
                                                                 detectHorizontalDragGestures(
                                                                     onHorizontalDrag = { change, dragAmount ->
                                                                         dragDistance += dragAmount
-                                                                        if (dragDistance > with(density) { 48.dp.toPx() }) {
-                                                                            selectedMessageIds = selectedMessageIds + message.id
-                                                                            change.consume()
-                                                                        } else if (dragDistance < 0f) {
+                                                                        if (dragDistance < -with(density) { 48.dp.toPx() }) {
+                                                                            reply = message.id
+                                                                            editing = null
                                                                             change.consume()
                                                                         }
                                                                     },
@@ -1173,12 +1170,8 @@ fun LocalChatsScreen(
                                                             }
                                                             .combinedClickable(
                                                                 onClick = {
-                                                                    if (selectedMessageIds.isNotEmpty()) {
-                                                                        selectedMessageIds = if (messageSelected) selectedMessageIds - message.id else selectedMessageIds + message.id
-                                                                    } else {
-                                                                        reply = message.id
-                                                                        editing = null
-                                                                    }
+                                                                    reply = message.id
+                                                                    editing = null
                                                                 },
                                                                 onLongClick = { messageAction = message }
                                                             )
