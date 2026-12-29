@@ -26,7 +26,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -721,27 +720,16 @@ fun LocalChatsScreen(
 
         fun Modifier.chatBackSwipe(): Modifier = pointerInput(chat.id) {
             var horizontalDistance = 0f
-            var startedAtEdge = false
             detectHorizontalDragGestures(
-                onDragStart = { start ->
-                    startedAtEdge = start.x <= 24.dp.toPx()
-                    horizontalDistance = 0f
-                },
                 onHorizontalDrag = { change, dragAmount ->
-                    if (startedAtEdge) {
-                        horizontalDistance += dragAmount
-                        if (horizontalDistance > 8.dp.toPx()) change.consume()
-                    }
+                    horizontalDistance += dragAmount
+                    if (horizontalDistance > 8.dp.toPx()) change.consume()
                 },
                 onDragEnd = {
-                    if (startedAtEdge && horizontalDistance >= 64.dp.toPx()) closeChat()
+                    if (horizontalDistance >= 64.dp.toPx()) closeChat()
                     horizontalDistance = 0f
-                    startedAtEdge = false
                 },
-                onDragCancel = {
-                    horizontalDistance = 0f
-                    startedAtEdge = false
-                }
+                onDragCancel = { horizontalDistance = 0f }
             )
         }
 
@@ -1117,12 +1105,6 @@ fun LocalChatsScreen(
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
                                             var mediaWidthPx by remember(message.id) { mutableIntStateOf(0) }
                                             val density = LocalDensity.current
-                                            val messageSelected = reply == message.id
-                                            val selectionTranslation by animateFloatAsState(
-                                                targetValue = if (messageSelected) with(density) { (-22).dp.toPx() } else 0f,
-                                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                                                label = "message-reply-offset"
-                                            )
 
                                             Row(
                                                 Modifier.fillMaxWidth().padding(
@@ -1151,30 +1133,10 @@ fun LocalChatsScreen(
                                                         )
                                                     }
                                                     Box(
-                                                        Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
-                                                            .graphicsLayer { translationX = selectionTranslation }
-                                                            .pointerInput(message.id, density) {
-                                                                var dragDistance = 0f
-                                                                detectHorizontalDragGestures(
-                                                                    onHorizontalDrag = { change, dragAmount ->
-                                                                        dragDistance += dragAmount
-                                                                        if (dragDistance < -with(density) { 48.dp.toPx() }) {
-                                                                            reply = message.id
-                                                                            editing = null
-                                                                            change.consume()
-                                                                        }
-                                                                    },
-                                                                    onDragEnd = { dragDistance = 0f },
-                                                                    onDragCancel = { dragDistance = 0f }
-                                                                )
-                                                            }
-                                                            .combinedClickable(
-                                                                onClick = {
-                                                                    reply = message.id
-                                                                    editing = null
-                                                                },
-                                                                onLongClick = { messageAction = message }
-                                                            )
+                                                        Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth).combinedClickable(
+                                                            onClick = { reply = message.id; editing = null },
+                                                            onLongClick = { messageAction = message }
+                                                        )
                                                     ) {
                                                         LocalChatBubble(
                                                             outgoing = own,
@@ -1184,7 +1146,7 @@ fun LocalChatsScreen(
                                                             firstInGroup = row.firstInRun,
                                                             lastInGroup = row.lastInRun,
                                                             hasMedia = hasMedia,
-                                                            highlighted = highlighted == message.id || messageSelected
+                                                            highlighted = highlighted == message.id
                                                         ) {
                                                             Column(
                                                                 Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
@@ -1196,7 +1158,6 @@ fun LocalChatsScreen(
                                                                         name = parent?.senderName ?: "Ответ",
                                                                         text = previewText(parent).ifBlank { "сообщение удалено" },
                                                                         colors = chatUi,
-                                                                        outgoing = own,
                                                                         modifier = Modifier.padding(
                                                                             start = if (hasMedia) 5.dp else 0.dp,
                                                                             end = if (hasMedia) 5.dp else 0.dp,
@@ -2239,7 +2200,7 @@ private fun TextWithTime(
 ) {
     val chatUi = rememberLocalChatColors()
     val label = if (edited) "изменено · $time" else time
-    val metaColor = if (own) chatUi.outgoingText else chatUi.secondaryText
+    val metaColor = if (own) chatUi.tick else chatUi.secondaryText
     val density = LocalDensity.current
     val gapPx = with(density) { 6.dp.roundToPx() }
     val fitPaddingPx = with(density) { 2.dp.roundToPx() }
@@ -2311,7 +2272,7 @@ private fun TextWithTime(
             if (text.isNotBlank()) {
                 BasicText(
                     text = text,
-                    style = LocalChatType.bubble.copy(color = if (own) chatUi.outgoingText else chatUi.primaryText, textAlign = TextAlign.Start)
+                    style = LocalChatType.bubble.copy(color = chatUi.primaryText, textAlign = TextAlign.Start)
                 )
             }
             Row(
