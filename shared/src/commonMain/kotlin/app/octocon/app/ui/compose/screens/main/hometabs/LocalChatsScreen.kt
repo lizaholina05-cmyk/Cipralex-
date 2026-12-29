@@ -1158,6 +1158,7 @@ fun LocalChatsScreen(
                                                                         name = parent?.senderName ?: "Ответ",
                                                                         text = previewText(parent).ifBlank { "сообщение удалено" },
                                                                         colors = chatUi,
+                                                                        outgoing = own,
                                                                         modifier = Modifier.padding(
                                                                             start = if (hasMedia) 5.dp else 0.dp,
                                                                             end = if (hasMedia) 5.dp else 0.dp,
@@ -2200,7 +2201,7 @@ private fun TextWithTime(
 ) {
     val chatUi = rememberLocalChatColors()
     val label = if (edited) "изменено · $time" else time
-    val metaColor = if (own) chatUi.tick else chatUi.secondaryText
+    val metaColor = if (own) chatUi.outgoingText else chatUi.secondaryText
     val density = LocalDensity.current
     val gapPx = with(density) { 6.dp.roundToPx() }
     val fitPaddingPx = with(density) { 2.dp.roundToPx() }
@@ -2272,7 +2273,7 @@ private fun TextWithTime(
             if (text.isNotBlank()) {
                 BasicText(
                     text = text,
-                    style = LocalChatType.bubble.copy(color = chatUi.primaryText, textAlign = TextAlign.Start)
+                    style = LocalChatType.bubble.copy(color = if (own) chatUi.outgoingText else chatUi.primaryText, textAlign = TextAlign.Start)
                 )
             }
             Row(
