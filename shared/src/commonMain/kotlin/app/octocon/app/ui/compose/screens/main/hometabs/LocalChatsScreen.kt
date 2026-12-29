@@ -26,6 +26,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -217,6 +218,7 @@ fun LocalChatsScreen(
     var draftBeforeEdit by remember { mutableStateOf("") }
     var pendingMediaBeforeEdit by remember { mutableStateOf<List<app.octocon.app.utils.LocalChatMedia>>(emptyList()) }
     var messageAction by remember { mutableStateOf<MessageEntity?>(null) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var messageDeleteTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var messageSearchVisible by remember { mutableStateOf(false) }
     var messageSearch by remember { mutableStateOf("") }
@@ -1105,6 +1107,12 @@ fun LocalChatsScreen(
                                             val bubbleModifier = Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
                                             var mediaWidthPx by remember(message.id) { mutableIntStateOf(0) }
                                             val density = LocalDensity.current
+                                            val messageSelected = message.id in selectedMessageIds
+                                            val selectionTranslation by animateFloatAsState(
+                                                targetValue = if (messageSelected) with(density) { 22.dp.toPx() } else 0f,
+                                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                                label = "message-selection-offset"
+                                            )
 
                                             Row(
                                                 Modifier.fillMaxWidth().padding(
@@ -1133,10 +1141,35 @@ fun LocalChatsScreen(
                                                         )
                                                     }
                                                     Box(
-                                                        Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth).combinedClickable(
-                                                            onClick = { reply = message.id; editing = null },
-                                                            onLongClick = { messageAction = message }
-                                                        )
+                                                        Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
+                                                            .graphicsLayer { translationX = selectionTranslation }
+                                                            .pointerInput(message.id, density) {
+                                                                var dragDistance = 0f
+                                                                detectHorizontalDragGestures(
+                                                                    onHorizontalDrag = { change, dragAmount ->
+                                                                        dragDistance += dragAmount
+                                                                        if (dragDistance > with(density) { 48.dp.toPx() }) {
+                                                                            selectedMessageIds = selectedMessageIds + message.id
+                                                                            change.consume()
+                                                                        } else if (dragDistance < 0f) {
+                                                                            change.consume()
+                                                                        }
+                                                                    },
+                                                                    onDragEnd = { dragDistance = 0f },
+                                                                    onDragCancel = { dragDistance = 0f }
+                                                                )
+                                                            }
+                                                            .combinedClickable(
+                                                                onClick = {
+                                                                    if (selectedMessageIds.isNotEmpty()) {
+                                                                        selectedMessageIds = if (messageSelected) selectedMessageIds - message.id else selectedMessageIds + message.id
+                                                                    } else {
+                                                                        reply = message.id
+                                                                        editing = null
+                                                                    }
+                                                                },
+                                                                onLongClick = { messageAction = message }
+                                                            )
                                                     ) {
                                                         LocalChatBubble(
                                                             outgoing = own,
