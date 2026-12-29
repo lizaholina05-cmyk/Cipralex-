@@ -433,6 +433,7 @@ fun LocalChatsScreen(
         messageSearch = ""
         messageSearchVisible = false
         reply = null
+        selectedMessageIds = emptySet()
         cancelMessageEdit()
     }
 
@@ -1179,7 +1180,7 @@ fun LocalChatsScreen(
                                                             firstInGroup = row.firstInRun,
                                                             lastInGroup = row.lastInRun,
                                                             hasMedia = hasMedia,
-                                                            highlighted = highlighted == message.id
+                                                            highlighted = highlighted == message.id || messageSelected
                                                         ) {
                                                             Column(
                                                                 Modifier.widthIn(max = LocalChatDimens.bubbleMaxWidth)
