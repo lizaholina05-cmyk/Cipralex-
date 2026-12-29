@@ -101,7 +101,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -458,7 +457,7 @@ internal fun LocalChatSwipeRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = offset.value },
+                .graphicsLayer { translationX = if (dragOffset != 0f) dragOffset else offset.value },
             content = content
         )
     }
@@ -478,6 +477,8 @@ internal fun SwipeToReply(
     val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
     val offset = remember(messageId) { Animatable(0f) }
     val haptics = LocalHapticFeedback.current
+    val animationScope = rememberCoroutineScope()
+    var dragOffset by remember(messageId) { mutableStateOf(0f) }
     val latestOnReply by rememberUpdatedState(onReply)
 
     Box(
@@ -519,7 +520,7 @@ internal fun SwipeToReply(
                                 change.consume()
                             }
 
-                            if (dragging) offset.snapTo(current)
+                            if (dragging) dragOffset = current
                             if (dragging && !thresholdHapticSent && current <= -thresholdPx) {
                                 thresholdHapticSent = true
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -533,13 +534,17 @@ internal fun SwipeToReply(
                         if (released && dragging && current <= -thresholdPx) {
                             latestOnReply(messageId)
                         }
-                        offset.animateTo(
-                            0f,
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
+                        animationScope.launch {
+                            offset.snapTo(dragOffset)
+                            offset.animateTo(
+                                0f,
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
                             )
-                        )
+                            dragOffset = 0f
+                        }
                     }
                 }
             }
