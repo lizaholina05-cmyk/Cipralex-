@@ -457,7 +457,7 @@ internal fun LocalChatSwipeRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = if (dragOffset != 0f) dragOffset else offset.value },
+                .graphicsLayer { translationX = offset.value },
             content = content
         )
     }
