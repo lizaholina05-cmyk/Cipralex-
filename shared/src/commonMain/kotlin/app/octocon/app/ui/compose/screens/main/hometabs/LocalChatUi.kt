@@ -87,6 +87,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -518,6 +519,7 @@ internal fun SwipeToReply(
                                 change.consume()
                             }
 
+                            if (dragging) offset.snapTo(current)
                             if (dragging && !thresholdHapticSent && current <= -thresholdPx) {
                                 thresholdHapticSent = true
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
