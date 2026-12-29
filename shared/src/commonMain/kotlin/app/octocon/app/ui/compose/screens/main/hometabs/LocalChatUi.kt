@@ -100,6 +100,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
@@ -142,7 +145,8 @@ internal data class LocalChatColors(
     val accentDeep: Color = accent,          // второй стоп градиента кнопок/FAB
     val outgoingBubbleDeep: Color = outgoingBubble, // нижний стоп градиента исходящего пузыря
     val tick: Color = accent,                // галочки «прочитано/сохранено»
-    val outgoingText: Color = primaryText,   // текст и метаданные в исходящих пузырях
+    val outgoingText: Color = primaryText,   // текст исходящих пузырей
+    val outgoingMeta: Color = outgoingText.copy(alpha = .7f), // время и статус исходящих сообщений
     val success: Color = Color(0xFF4CD97B),
     val warning: Color = Color(0xFFF5A623),
     val scrim: Color = Color(0x8C040A10),    // затемнение под листами/диалогами
@@ -174,6 +178,7 @@ internal fun rememberLocalChatColors(): LocalChatColors {
         outgoingBubbleDeep = scheme.primaryContainer,
         tick = scheme.onPrimaryContainer,
         outgoingText = scheme.onPrimaryContainer,
+        outgoingMeta = scheme.onPrimaryContainer.copy(alpha = .7f),
         chip = scheme.surfaceVariant,
         wallpaperTop = scheme.background,
         wallpaperBottom = scheme.background,
@@ -459,6 +464,107 @@ internal fun LocalChatSwipeRow(
 }
 
 @Composable
+internal fun SwipeToReply(
+    messageId: String,
+    colors: LocalChatColors,
+    onReply: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val limitPx = with(density) { 72.dp.toPx() }
+    val thresholdPx = with(density) { 48.dp.toPx() }
+    val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    val offset = remember(messageId) { Animatable(0f) }
+    val haptics = LocalHapticFeedback.current
+    val latestOnReply by rememberUpdatedState(onReply)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .pointerInput(messageId) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var last = down.position
+                    var dragging = false
+                    var released = false
+                    var current = 0f
+                    var thresholdHapticSent = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val total = change.position - down.position
+                            val delta = change.position - last
+                            last = change.position
+
+                            if (!dragging) {
+                                if (kotlin.math.abs(total.x) > touchSlop ||
+                                    kotlin.math.abs(total.y) > touchSlop
+                                ) {
+                                    if (total.x < -touchSlop &&
+                                        kotlin.math.abs(total.x) > kotlin.math.abs(total.y)
+                                    ) {
+                                        dragging = true
+                                        current = total.x.coerceIn(-limitPx, 0f)
+                                        change.consume()
+                                    } else {
+                                        break
+                                    }
+                                }
+                            } else {
+                                current = (current + delta.x).coerceIn(-limitPx, 0f)
+                                change.consume()
+                            }
+
+                            if (dragging && !thresholdHapticSent && current <= -thresholdPx) {
+                                thresholdHapticSent = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            if (!change.pressed) {
+                                released = true
+                                break
+                            }
+                        }
+                    } finally {
+                        if (released && dragging && current <= -thresholdPx) {
+                            latestOnReply(messageId)
+                        }
+                        offset.animateTo(
+                            0f,
+                            spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    }
+                }
+            }
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(end = 18.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Text(
+                "↶",
+                style = LocalChatType.titleLarge,
+                color = colors.accent.copy(alpha = (-offset.value / limitPx).coerceIn(0f, 1f))
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offset.value }
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 internal fun LocalChatAction(
     text: String,
     onClick: () -> Unit,
@@ -669,7 +775,7 @@ internal fun LocalChatBubble(
         }
     }
     val borderColor by animateColorAsState(
-        if (highlighted) colors.accent else if (outgoing) Color.Transparent else colors.divider,
+        if (highlighted) (if (outgoing) colors.outgoingText else colors.accent) else if (outgoing) Color.Transparent else colors.divider,
         tween(LocalChatMotion.normal),
         label = "bubbleBorder"
     )
