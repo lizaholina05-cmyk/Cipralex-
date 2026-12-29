@@ -142,6 +142,7 @@ internal data class LocalChatColors(
     val accentDeep: Color = accent,          // второй стоп градиента кнопок/FAB
     val outgoingBubbleDeep: Color = outgoingBubble, // нижний стоп градиента исходящего пузыря
     val tick: Color = accent,                // галочки «прочитано/сохранено»
+    val outgoingText: Color = primaryText,   // текст и метаданные в исходящих пузырях
     val success: Color = Color(0xFF4CD97B),
     val warning: Color = Color(0xFFF5A623),
     val scrim: Color = Color(0x8C040A10),    // затемнение под листами/диалогами
@@ -171,7 +172,8 @@ internal fun rememberLocalChatColors(): LocalChatColors {
         danger = scheme.error,
         accentDeep = scheme.primary,
         outgoingBubbleDeep = scheme.primaryContainer,
-        tick = scheme.primary,
+        tick = scheme.onPrimaryContainer,
+        outgoingText = scheme.onPrimaryContainer,
         chip = scheme.surfaceVariant,
         wallpaperTop = scheme.background,
         wallpaperBottom = scheme.background,
@@ -775,12 +777,15 @@ internal fun LocalChatReplyQuote(
     text: String,
     colors: LocalChatColors,
     modifier: Modifier = Modifier,
+    outgoing: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
+    val quoteColor = if (outgoing) colors.outgoingText else colors.accent
+    val quoteTextColor = if (outgoing) colors.outgoingText else colors.secondaryText
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(colors.accent.copy(alpha = .10f))
+            .background(quoteColor.copy(alpha = .10f))
             .then(
                 if (onClick != null) Modifier.clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -791,13 +796,13 @@ internal fun LocalChatReplyQuote(
             .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(Modifier.width(2.5.dp).height(30.dp).clip(CircleShape).background(colors.accent))
+        Box(Modifier.width(2.5.dp).height(30.dp).clip(CircleShape).background(quoteColor))
         Column(Modifier.weight(1f, fill = false)) {
-            Text(name, style = LocalChatType.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+            Text(name, style = LocalChatType.bodySmall, color = quoteColor, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
             Text(
                 text,
                 style = LocalChatType.bodySmall,
-                color = colors.secondaryText,
+                color = quoteTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
