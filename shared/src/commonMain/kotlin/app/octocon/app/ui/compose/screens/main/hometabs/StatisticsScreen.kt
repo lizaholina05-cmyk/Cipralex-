@@ -158,6 +158,8 @@ fun StatisticsScreen(
     var selectedAlterId by remember { mutableStateOf<Int?>(null) }
     var topMetric by remember { mutableStateOf(TopAlterMetric.FRONT_TIME) }
     var showAllTopAlters by remember { mutableStateOf(false) }
+    var showAllFrontLegend by remember { mutableStateOf(false) }
+    var showAllMessageAlters by remember { mutableStateOf(false) }
     var resetAtMillis by remember { mutableStateOf(component.platformUtilities.readLocalData("octocon-local-stats-reset.json")?.toLongOrNull()) }
     var showResetDialog by remember { mutableStateOf(false) }
     BackHandler(enabled = true) {
@@ -307,7 +309,12 @@ fun StatisticsScreen(
                     val selected = period == item
                     Surface(
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                            .clickable { period = item; showAllTopAlters = false },
+                            .clickable {
+                                period = item
+                                showAllTopAlters = false
+                                showAllFrontLegend = false
+                                showAllMessageAlters = false
+                            },
                         color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -385,7 +392,7 @@ fun StatisticsScreen(
                                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                slices.forEach { slice ->
+                                slices.take(if (showAllFrontLegend) slices.size else 5).forEach { slice ->
                                     val isSelected = selectedAlterId == slice.alterId
                                     val alter = alterMap[slice.alterId]
                                     val pct = frontPercentages[slice.alterId] ?: 0
@@ -405,6 +412,17 @@ fun StatisticsScreen(
                                             Text(slice.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(pctLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                                         }
+                                    }
+                                }
+                                if (slices.size > 5) {
+                                    TextButton(
+                                        onClick = { showAllFrontLegend = !showAllFrontLegend },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    ) {
+                                        Text(
+                                            if (showAllFrontLegend) Res.string.statistics_show_top_five.compose
+                                            else "${Res.string.statistics_show_all.compose} (${slices.size})"
+                                        )
                                     }
                                 }
                             }
@@ -469,13 +487,25 @@ fun StatisticsScreen(
                         Text(Res.string.statistics_messages_by_days.compose, style = MaterialTheme.typography.titleSmall)
                         DailyBars(result.days.map { it.messageCount.toFloat() }, colors.secondary, result.days.map { formatShortDate(it.date) }, displayedPeriod == StatisticsPeriod.ALL_TIME, groupKeys = result.days.map { it.date.toString() }, modifier = Modifier.onGloballyPositioned { swipeBlockedBounds["messages-daily-bars"] = it.boundsInRoot() })
                         Text(Res.string.statistics_by_alter.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                        result.messagesByAlter.entries.sortedByDescending { it.value }.forEach { (id, count) ->
+                        val messageAlters = result.messagesByAlter.entries.sortedByDescending { it.value }
+                        messageAlters.take(if (showAllMessageAlters) messageAlters.size else 5).forEach { (id, count) ->
                             val alter = alterMap[id]
                             val name = alter?.name?.takeIf { it.isNotBlank() } ?: Res.string.statistics_deleted_alter.compose
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                                 AlterAvatarBadge(alter = alter, name = name, size = 32.dp, avatarCache = localAvatarCache)
                                 Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 Text(count.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        if (messageAlters.size > 5) {
+                            TextButton(
+                                onClick = { showAllMessageAlters = !showAllMessageAlters },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            ) {
+                                Text(
+                                    if (showAllMessageAlters) Res.string.statistics_show_top_five.compose
+                                    else "${Res.string.statistics_show_all.compose} (${messageAlters.size})"
+                                )
                             }
                         }
                         Text(Res.string.statistics_most_active_chats.compose, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
